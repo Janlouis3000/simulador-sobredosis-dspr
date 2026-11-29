@@ -347,6 +347,11 @@ def preparar_reloj():
 
 
 solo = {s for s in args.solo.split(",") if s}
+if solo - set(OBJETOS) - {"reloj_pulsera"}:
+    raise SystemExit(f"--solo: no hay ningún objeto llamado {', '.join(sorted(solo - set(OBJETOS) - {'reloj_pulsera'}))}. "
+                     f"Usa uno o varios de: {', '.join(list(OBJETOS) + ['reloj_pulsera'])}.")
+if not os.path.isdir(args.fuente):
+    raise SystemExit(f"No existe la carpeta {args.fuente} (--fuente): ahí deben estar los .zip de Poly Haven tal como se bajaron.")
 for nombre, cfg in OBJETOS.items():
     if not solo or nombre in solo:
         preparar(nombre, cfg)

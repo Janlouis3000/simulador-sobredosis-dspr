@@ -45,9 +45,15 @@ ap.add_argument("--texturas", default="", help="carpeta donde guardar las textur
 ap.add_argument("--unity", default=os.path.join(os.path.expanduser("~"), "UnityProjects", "SimuladorDSPR-assets", "Assets"),
                 help="carpeta Assets del proyecto de Unity con House Interior (nappin) y Appliances (Alstra Infinite)")
 ap.add_argument("--objetos", default="", help="carpeta de modelos/objetos, si el script se corre desde otra carpeta")
+ap.add_argument("--revisar", action="store_true",
+                help="solo arma los escenarios, comprueba que estén sus archivos y mide lo que se lee de cada uno "
+                     "(triángulos, vértices, materiales, texturas, peso); no hornea ni exporta (npm run fuentes)")
 args = ap.parse_args(argv)
 
 ESCENAS = ["fentanilo", "pastillas", "xilazina", "tardio"]
+SOLO = [s for s in args.solo.split(",") if s]
+if any(s not in ESCENAS for s in SOLO):
+    raise SystemExit(f"--solo {args.solo}: no es un escenario. Usa uno o varios de: {', '.join(ESCENAS)} (separados por coma).")
 # Área del piso visible (coordenadas de scene.js): de la pared izquierda a x = 3.4 y de la de fondo a z = 3.2.
 X0, X1, Z0, Z1, ALTO = -1.45, 3.4, -1.75, 3.2, 2.6
 # Giro que deja de frente a la cámara los enseres de Appliances (Alstra Infinite), y alto del gavetero de House
@@ -323,14 +329,60 @@ def charco(nombre, R, pos, mat, semilla=3):
 # ---------- Objetos de modelos/objetos (pastillas, jeringuilla, frasco, cigarrillos, botella) ----------
 OBJETOS = args.objetos or os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "modelos", "objetos")
 
+# ---------- Revisión de los archivos de origen ----------
+# Antes de hornear (varios minutos por escenario) se arma cada escenario sin hornear: así un archivo que falta se
+# sabe en segundos, con la lista completa, y no a mitad del horneado. Mientras se revisa (REVISANDO), un archivo
+# que falta se anota y se salta; fuera de la revisión, termina el script con un mensaje claro.
+REVISANDO = False
+FALTAN = []   # textos de los archivos que faltan
+FUENTES = []  # una fila por modelo leído de un archivo: lo que se mide con --revisar
+
+
+def _falta(texto):
+    if REVISANDO:
+        FALTAN.append(texto)
+        return
+    raise SystemExit("Falta un archivo para los escenarios: " + texto)
+
+
+def _tris(objs, evaluado=False):
+    """Triángulos de las mallas; con evaluado=True cuenta también los modificadores (biseles) sin aplicarlos."""
+    dg = bpy.context.evaluated_depsgraph_get() if evaluado else None
+    total = 0
+    for o in objs:
+        if o.type != 'MESH':
+            continue
+        me = o.evaluated_get(dg).data if dg else o.data
+        total += sum(len(p.vertices) - 2 for p in me.polygons)
+    return total
+
+
+def _anotar(tipo, nombre, ruta, objs, tris_fuente=None):
+    """Guarda las medidas de un modelo leído de un archivo (para la tabla de --revisar)."""
+    mallas = [o for o in objs if o.type == 'MESH']
+    mats = {s.material for o in mallas for s in o.material_slots if s.material}
+    tex = {max(nd.image.size) for m in mats if m.node_tree for nd in m.node_tree.nodes
+           if nd.type == 'TEX_IMAGE' and nd.image}
+    tris = _tris(mallas)
+    FUENTES.append(dict(escena=ESCENA_ACTUAL, tipo=tipo, nombre=nombre, tris_fuente=tris if tris_fuente is None else tris_fuente,
+                        tris=tris, verts=sum(len(o.data.vertices) for o in mallas), mats=len(mats),
+                        tex=sorted(tex, reverse=True), kb=round(os.path.getsize(ruta) / 1024)))
+
+
+ESCENA_ACTUAL = ""
+
 
 def objeto_glb(archivo, pos, rot=(0, 0, 0), escala=1.0, nitido=False):
     """Importa un objeto GLB y lo coloca. Queda dinámico: conserva su textura y no se hornea, pero está en la
     escena al hornear, así que su sombra queda en la mesa o el piso. Sus texturas son pequeñas y vienen con
     filtro 'más cercano' (se ven pixeladas); se cambian a lineal, salvo con nitido=True (cuadros de colores
     como los del cubo de Rubik, que se ven mejor con bordes duros)."""
+    ruta = os.path.join(OBJETOS, archivo + ".glb")
+    if not os.path.isfile(ruta):
+        return _falta(f"{archivo}.glb en {os.path.abspath(OBJETOS)} (objeto de modelos/objetos; con --objetos se usa otra carpeta)")
     antes = set(bpy.data.objects)
-    bpy.ops.import_scene.gltf(filepath=os.path.join(OBJETOS, archivo + ".glb"))
+    bpy.ops.import_scene.gltf(filepath=ruta)
+    _anotar("objeto", archivo, ruta, set(bpy.data.objects) - antes)
     for o in set(bpy.data.objects) - antes:
         if o.type != 'MESH':
             continue
@@ -348,9 +400,13 @@ def pieza(archivo, pos, rot_y=0.0, escala=1.0):
     y lo hornea con el cuarto, como los muebles de Unity: su textura de color se lee de su UV ("textura") y la luz va
     a una UV nueva. Base (o espalda, si va en la pared) en pos; rot_y gira alrededor de la vertical como en scene.js.
     Con rot_y = 0 el frente mira a la cámara (+z de scene.js)."""
+    ruta = os.path.join(OBJETOS, archivo + ".glb")
+    if not os.path.isfile(ruta):
+        return _falta(f"{archivo}.glb en {os.path.abspath(OBJETOS)} (se prepara con npm run objetos)")
     antes = set(bpy.data.objects)
-    bpy.ops.import_scene.gltf(filepath=os.path.join(OBJETOS, archivo + ".glb"))
+    bpy.ops.import_scene.gltf(filepath=ruta)
     nuevos = set(bpy.data.objects) - antes
+    _anotar("pieza", archivo, ruta, nuevos)
     for o in [o for o in nuevos if o.type != 'MESH']:
         bpy.data.objects.remove(o)
     o = next(o for o in nuevos if o.name in bpy.data.objects and o.type == 'MESH')
@@ -427,7 +483,11 @@ def mueble(fbx, pos, rot_y=0.0, medida=("largo", 1.0), max_tris=15000, dinamico=
     con el respaldo o la cabecera hacia la pared de fondo y el frente hacia la cámara.
     max_tris: los modelos muy densos (camas, sofá) se simplifican para que el GLB no crezca de más."""
     U = _indice_unity()
-    ruta = U["fbx"].get(fbx.lower() + ".fbx") or U["fbx"]["(msh)" + fbx.lower() + ".fbx"]
+    ruta = U["fbx"].get(fbx.lower() + ".fbx") or U["fbx"].get("(msh)" + fbx.lower() + ".fbx")
+    if not ruta:
+        donde = args.unity if os.path.isdir(args.unity) else f"{args.unity}, que no existe"
+        return _falta(f"{fbx}.fbx en {donde} (carpeta Assets del proyecto de Unity con House Interior y Appliances; "
+                      "se cambia con --unity)")
     antes = set(bpy.data.objects)
     bpy.ops.import_scene.fbx(filepath=ruta)
     nuevos = [o for o in set(bpy.data.objects) - antes]
@@ -463,6 +523,7 @@ def mueble(fbx, pos, rot_y=0.0, medida=("largo", 1.0), max_tris=15000, dinamico=
     if tris > max_tris:
         md = o.modifiers.new("Simplificar", 'DECIMATE'); md.ratio = max_tris / tris
         bpy.ops.object.modifier_apply(modifier=md.name)
+    _anotar("Unity", fbx, ruta, [o], tris_fuente=tris)
     # Escala por la medida pedida y base en el piso, centrado en x/y.
     vs = [Vector(v) for v in o.bound_box]
     mn = Vector((min(v.x for v in vs), min(v.y for v in vs), min(v.z for v in vs)))
@@ -751,13 +812,48 @@ def hornear(grupo, nombre, tam, muestras):
         bpy.data.images.remove(img)
 
 
-def construir(nombre):
-    global COL
+def armar(nombre):
+    """Escena vacía con las luces y el escenario `nombre`, sin hornear."""
+    global COL, ESCENA_ACTUAL
     bpy.ops.wm.read_homefile(use_empty=True)
     _UNITY.pop("hechos", None)  # los materiales de Unity se borraron con la escena anterior
     COL = bpy.context.scene.collection
+    ESCENA_ACTUAL = nombre
     luces()
     globals()[nombre]()
+
+
+def revisar(escenas):
+    """Arma cada escenario sin hornear (unos segundos cada uno): comprueba que estén todos sus archivos e imprime lo
+    que se lee de cada uno. Los triángulos son antes de hornear: al hornear se borran además las caras que no se
+    ven (quitar_ocultas). Si falta algún archivo, termina con la lista completa."""
+    global REVISANDO
+    REVISANDO = True
+    totales = []
+    for n in escenas:
+        armar(n)
+        mallas = [o for o in COL.objects if o.type == 'MESH']
+        est = [o for o in mallas if not o.get("dinamico")]
+        mats = {s.material for o in mallas for s in o.material_slots if s.material}
+        totales.append((n, len(mallas), _tris(est, evaluado=True), _tris([o for o in mallas if o not in est], evaluado=True), len(mats)))
+    REVISANDO = False
+    print("\nModelos leídos de archivos (triángulos del archivo -> los que entran al escenario):")
+    print("escenario".ljust(10), "tipo".ljust(7), "archivo".ljust(24), "triáng.".rjust(16), "vért.".rjust(7),
+          "mat.".rjust(5), "KB".rjust(6), "  texturas (px)")
+    for f in FUENTES:
+        tri = f"{f['tris_fuente']}" + (f" -> {f['tris']}" if f["tris"] != f["tris_fuente"] else "")
+        print(f["escena"].ljust(10), f["tipo"].ljust(7), f["nombre"][:24].ljust(24), tri.rjust(16), str(f["verts"]).rjust(7),
+              str(f["mats"]).rjust(5), str(f["kb"]).rjust(6), " ", f["tex"] or "-")
+    print("\nPor escenario, antes de hornear (con biseles):")
+    print("escenario".ljust(10), "mallas".rjust(7), "triáng. horneados".rjust(18), "triáng. dinámicos".rjust(18), "materiales".rjust(11))
+    for n, m, te, td, nm in totales:
+        print(n.ljust(10), str(m).rjust(7), str(te).rjust(18), str(td).rjust(18), str(nm).rjust(11))
+    if FALTAN:
+        raise SystemExit("\nFaltan archivos para los escenarios (no se horneó nada):\n  " + "\n  ".join(FALTAN))
+
+
+def construir(nombre):
+    armar(nombre)
     estaticos = [o for o in COL.objects if o.type == 'MESH' and not o.get("dinamico")]
     piso = [o for o in estaticos if o.name == "Piso"]
     # Las alfombras quedan junto a la cabeza o debajo de la persona: en la vista de la cara se ven de muy cerca.
@@ -784,8 +880,9 @@ def construir(nombre):
         print("GLB exportado:", ruta, round(os.path.getsize(ruta) / 1024), "KB")
 
 
-os.makedirs(args.out, exist_ok=True)
-for n in ESCENAS:
-    if args.solo and n != args.solo:
-        continue
-    construir(n)
+escenas = [n for n in ESCENAS if not SOLO or n in SOLO]
+revisar(escenas)
+if not args.revisar:
+    os.makedirs(args.out, exist_ok=True)
+    for n in escenas:
+        construir(n)

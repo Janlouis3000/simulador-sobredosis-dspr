@@ -72,8 +72,11 @@ export function Escena3D({ motor, estado, marcas, lugar, descripcion, pupilas, h
   useEffect(() => {
     let vivo = true;
     let fundido = 0;
+    // Se destapa una sola vez: por la espera máxima o cuando terminan los modelos, lo que pase primero.
+    let destapada = false;
     const destapar = () => {
-      if (!vivo) return;
+      if (!vivo || destapada) return;
+      destapada = true;
       clearTimeout(espera);
       setCarga((c) => (c === 'cargando' ? 'saliendo' : c));
       fundido = window.setTimeout(() => { if (vivo) setCarga('lista'); }, movimientoReducido() ? 0 : FUNDIDO_MS);
@@ -91,9 +94,10 @@ export function Escena3D({ motor, estado, marcas, lugar, descripcion, pupilas, h
         // Un cuadro más, para que el personaje ya esté dibujado en su pose cuando se quite la cortina.
         void modelos.finally(() => requestAnimationFrame(destapar));
       } catch {
+        clearTimeout(espera);
         setFallo(true); // sin WebGL: el simulador sigue con la lista de opciones
       }
-    }).catch(() => setFallo(true));
+    }).catch(() => { clearTimeout(espera); setFallo(true); });
     return () => { vivo = false; api.current?.pausar(); api.current = null; clearTimeout(espera); clearTimeout(fundido); };
   }, [motor]);
 

@@ -28,6 +28,12 @@ EMBOLO = 0.075       # base del émbolo, donde empuja el pulgar
 BOQUILLA = 0.0104    # diámetro de la boquilla, que pasa entre los dos dedos
 GROSOR_DEDO = 0.009  # del centro del hueso a la piel
 
+if not os.path.isfile(args.glb):
+    raise SystemExit(f"No existe {args.glb} (--glb): hace falta una persona de generar_personajes_mpfb.py.")
+with open(args.glb, "rb") as _f:
+    if b"EXT_meshopt_compression" in _f.read(1 << 16):  # el JSON del GLB va al principio del archivo
+        raise SystemExit(f"{args.glb} ya está comprimido con meshopt (npm run comprimir) y Blender no lo lee. "
+                         "Usa la persona tal como sale de generar_personajes_mpfb.py, antes de comprimirla.")
 bpy.ops.wm.read_homefile(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=os.path.abspath(args.glb))
 sc = bpy.context.scene

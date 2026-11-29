@@ -35,6 +35,8 @@ function setCam(v) { if (!has3D) return; Scene3D.setView(v); $('cam-wide').setAt
 
 function show(screen) {
   for (const s of ['intro', 'sim', 'result']) $('screen-' + s).hidden = s !== screen;
+  // Fuera de la simulación la escena no se ve: deja de dibujarla (startSim la vuelve a empezar con Scene3D.init).
+  if (screen !== 'sim' && has3D) Scene3D.pausar();
   window.scrollTo({ top: 0 });
 }
 

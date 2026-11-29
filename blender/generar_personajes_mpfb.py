@@ -25,11 +25,15 @@ Todo lo que usa (MPFB, pieles, ropa, pelo) produce personajes CC0.
 """
 import bpy, sys, os, argparse, re
 import numpy as np
-from bl_ext.user_default.mpfb.services.humanservice import HumanService
-from bl_ext.user_default.mpfb.services.targetservice import TargetService
-from bl_ext.user_default.mpfb.services.faceservice import FaceService
-from bl_ext.user_default.mpfb.services.exportservice import ExportService
-from bl_ext.user_default.mpfb.services.locationservice import LocationService
+try:
+    from bl_ext.user_default.mpfb.services.humanservice import HumanService
+    from bl_ext.user_default.mpfb.services.targetservice import TargetService
+    from bl_ext.user_default.mpfb.services.faceservice import FaceService
+    from bl_ext.user_default.mpfb.services.exportservice import ExportService
+    from bl_ext.user_default.mpfb.services.locationservice import LocationService
+except ImportError as e:
+    raise SystemExit("Falta la extensión MPFB 2 en este Blender (extensions.blender.org/add-ons/mpfb), instalada en el "
+                     f"repositorio 'user_default'. Detalle: {e}")
 
 argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 ap = argparse.ArgumentParser()
@@ -283,6 +287,10 @@ def exportar(rig, ruta, calidad):
         export_vertex_color='ACTIVE', export_image_format='WEBP', export_image_quality=calidad)
 
 
+_ids = [v["id"] for v in VARIANTES]
+_desconocidos = [s for s in args.solo.split(",") if s and s not in _ids]
+if _desconocidos:
+    raise SystemExit(f"--solo: no hay ninguna variante llamada {', '.join(_desconocidos)}. Usa una o varias de: {', '.join(_ids)}.")
 os.makedirs(args.out, exist_ok=True)
 calidades = [int(c) for c in args.calidad.split(",")]
 for v in VARIANTES:

@@ -21,6 +21,7 @@
     "objetos": "node scripts/blender.js blender/preparar_objetos.py",
     "saliva": "node scripts/blender.js blender/generar_saliva.py",
     "escenarios": "node scripts/blender.js blender/generar_escenarios.py --out modelos",
+    "fuentes": "node scripts/blender.js blender/generar_escenarios.py --out modelos --revisar",
     "miniaturas": "node scripts/blender.js blender/miniaturas_escenarios.py --glb modelos --out src/assets"
   },
   "dependencies": {

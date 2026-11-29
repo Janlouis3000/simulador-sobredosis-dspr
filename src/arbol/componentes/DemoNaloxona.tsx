@@ -26,15 +26,19 @@ export function DemoNaloxona({ onFin, textoFin }: Props) {
   const { t, idioma } = useT();
   const [i, setI] = useState(0);
   const [voz, setVoz] = useState(false);
+  // Sube con "Repetir": vuelve a narrar el primer paso aunque ya se estuviera en él.
+  const [repeticion, setRepeticion] = useState(0);
   const titulo = useRef<HTMLHeadingElement>(null);
   const paso = PASOS_NALOXONA[i] ?? PASOS_NALOXONA[0];
   const total = PASOS_NALOXONA.length;
   const ultimo = i === total - 1;
 
   useEffect(() => { titulo.current?.focus(); }, [i]);
+  // Narración: con la casilla marcada lee el paso; al desmarcarla calla lo que se estaba leyendo.
   useEffect(() => {
     if (voz && paso) narrar(t(paso.textKey), idioma);
-  }, [voz, paso, t, idioma]);
+    else if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+  }, [voz, paso, t, idioma, repeticion]);
   useEffect(() => {
     registrar('naloxone_demo_started');
     return () => { if ('speechSynthesis' in window) window.speechSynthesis.cancel(); };
@@ -58,7 +62,7 @@ export function DemoNaloxona({ onFin, textoFin }: Props) {
         {ultimo
           ? <button type="button" className="btn primary" onClick={() => { registrar('naloxone_demo_completed'); onFin(true); }}>{textoFin ?? t('demo.terminar')}</button>
           : <button type="button" className="btn primary" onClick={() => setI(i + 1)}>{t('demo.siguiente')}</button>}
-        <button type="button" className="btn" onClick={() => setI(0)}>{t('demo.repetir')}</button>
+        <button type="button" className="btn" onClick={() => { setI(0); setRepeticion((n) => n + 1); }}>{t('demo.repetir')}</button>
         <button type="button" className="btn ghost" onClick={() => onFin(false)}>{t('demo.omitir')}</button>
         <label className="toggle-inline">
           <input type="checkbox" checked={voz} onChange={(e) => {
