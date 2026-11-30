@@ -15,7 +15,10 @@ export interface EstadoEscena {
   cons: number;
   vomit: boolean;
   phone: boolean;
+  /** Dispositivos usados, también el que se perdió en el aire (deja de verse en el piso). */
   dosesUsed: number;
+  /** Dosis que entraron por la nariz (f > 0): solo estas se ven con la mano que lleva el dispositivo a la nariz. */
+  dosisAplicadas: number;
   pupil: number;
   agit: number;
   emocion: string | null;
@@ -42,6 +45,7 @@ export function estadoEscena(p: Partida, anim: AccionMotor, dialogo: DialoguePro
     vomit: s.vomitAt !== null && s.t - s.vomitAt < 600,
     phone: s.called911 !== null,
     dosesUsed: s.doses.length,
+    dosisAplicadas: s.doses.filter((d) => d.f > 0).length,
     pupil: d.pupil,
     agit: (p.dialogo?.agitacion ?? 0) / 100,
     emocion: p.dialogo ? (p.dialogo.fin === 'calma' ? 'gratitud' : variante?.emocion ?? null) : null,

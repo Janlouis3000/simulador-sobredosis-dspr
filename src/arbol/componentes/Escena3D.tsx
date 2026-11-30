@@ -101,13 +101,14 @@ export function Escena3D({ motor, estado, marcas, lugar, descripcion, pupilas, h
     return () => { vivo = false; api.current?.pausar(); api.current = null; clearTimeout(espera); clearTimeout(fundido); };
   }, [motor]);
 
-  // Estado del cuerpo. Una dosis nueva se ve: la mano lleva el dispositivo a la nariz.
-  const dosisVistas = useRef(estado.dosesUsed);
+  // Estado del cuerpo. Una dosis nueva que entró se ve: la mano lleva el dispositivo a la nariz. La que se perdió en
+  // el aire no se anima (antes se veía entrar en la nariz y la siguiente iba "a la otra fosa nasal").
+  const dosisVistas = useRef(estado.dosisAplicadas);
   useEffect(() => {
     if (!lista) return;
     api.current?.update(estado);
-    if (estado.dosesUsed > dosisVistas.current && !movimientoReducido()) api.current?.darNaloxona(naloxFija);
-    dosisVistas.current = estado.dosesUsed;
+    if (estado.dosisAplicadas > dosisVistas.current && !movimientoReducido()) api.current?.darNaloxona(naloxFija);
+    dosisVistas.current = estado.dosisAplicadas;
   }, [estado, lista]);
 
   useEffect(() => {

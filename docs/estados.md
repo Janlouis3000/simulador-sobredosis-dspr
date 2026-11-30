@@ -52,7 +52,7 @@ El foco va al título de cada pantalla menos en `sim` y `repaso`, que ponen el f
 - `destapar()` corre **una sola vez** (`destapada`): lo que llegue primero, la espera máxima (`ESPERA_MAXIMA_MS`) o la promesa de `Scene3D.init`. Antes podía correr dos veces y dejar un segundo temporizador de fundido sin cancelar.
 - Si falla el import o `init` lanza un error (sin WebGL), se cancela la espera y se pasa a `fallo`.
 - Al desmontar (salir del caso o reiniciar): `vivo = false`, se cancelan los dos temporizadores y se llama `Scene3D.pausar()` (deja de dibujar).
-- **Dosis vista** (`dosisVistas`): cuando `dosesUsed` sube y no hay movimiento reducido, se llama `darNaloxona()`. Si la dosis se dio mientras la escena aún cargaba, la animación se ve al quedar lista la escena, posiblemente todavía bajo la cortina. Es solo visual.
+- **Dosis vista** (`dosisVistas`): cuando `dosisAplicadas` (dosis que entraron, `f > 0`) sube y no hay movimiento reducido, se llama `darNaloxona()`. Una dosis perdida en el aire sube `dosesUsed` (el dispositivo deja de verse en el piso) pero no se anima. Si la dosis se dio mientras la escena aún cargaba, la animación se ve al quedar lista la escena, posiblemente todavía bajo la cortina. Es solo visual.
 
 ### 1.5 Demostración de la naloxona (`src/arbol/componentes/DemoNaloxona.tsx`)
 
@@ -72,6 +72,7 @@ El foco va al título de cada pantalla menos en `sim` y `repaso`, que ponen el f
 | `arcada` | `null` / `{ t0, mira, vista, volvio }` | empieza cuando `state.vomit` y no hay `nalox`; se borra si `vomit` vuelve a falso | Secuencia de `ARCADA`: boca y saliva, charco a los 2.2 s, cámara de vuelta a los 3.8 s, boca cerrada a los 4.5 s. Espera a que termine la mano de la naloxona. |
 | `camGoal` | `null` / `{ pos, target }` | `setView`, `darNaloxona`, `vistaBoca`; se borra al llegar o cuando la persona mueve la cámara | |
 | `view` | `wide` / `face` | `setView()` | Solo cambia con `setView`; las vistas de la naloxona y de la boca usan `camGoal` y después vuelven a `view`. |
+| `porCompilar` / `compilacion` | sin pendientes → por compilar → compilando → sin pendientes | `compilarDespues()` al poner escenario, persona, reloj, saliva o mano; `compilando()` en `loop` empieza `compileAsync` | Mientras compila no se dibuja (la cortina tapa el lienzo; en el clásico queda el último cuadro) y la página responde. Sin `KHR_parallel_shader_compile` se dibuja como antes. Si no termina en 15 s, se vuelve a dibujar igual. La promesa de `init()` espera a que termine (`compilado()`). |
 
 Una dosis no puede empezar durante la arcada: en el árbol el vómito lleva a su propio nodo, y en el clásico abre un diálogo que bloquea las acciones.
 
@@ -82,6 +83,7 @@ Una dosis no puede empezar durante la arcada: en el árbol el vómito lleva a su
   - `busy`: mientras `run()` avanza el tiempo en bloques con `setTimeout`.
   - `modalOpen`: mientras hay un diálogo abierto (vómito, despertar, Narcan paso a paso).
   - `doAction` y `rtTick` no hacen nada si `S.ended`, `busy` o `modalOpen`.
+  - Foco (`bloqueado`, `focoAntes`): al bloquearse, `render()` recuerda la acción que tenía el foco; al desbloquearse, si el foco quedó en el cuerpo de la página, vuelve a ella (o a la primera acción disponible). Con `modalOpen` el resto de la página queda `inert`.
 - **Tiempo real** (`cfg.realtime`): `rtTimer = setInterval(rtTick, 1000)`. Se reinicia en `startSim` y se cancela en `finish`.
 - **Fin**: `finish(reason)` se ejecuta una sola vez (`S.ended`). Detiene el reloj y muestra el resultado después de 1.1 s (ambulancia o muerte) o de 0.3 s.
 - **Sin WebGL**: `Scene3D.init` lanza un error, `has3D = false` y se muestra el aviso `no3d`. La simulación sigue con signos y gráficas.

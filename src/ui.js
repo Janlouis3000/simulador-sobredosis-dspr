@@ -11,6 +11,17 @@ let known = {}, feed = [], timeline = [], busy = false, modalOpen = false, rtTim
 
 const doseT = (i) => (S.doses[i] ? S.doses[i].t : null);
 
+// Foco del teclado (WCAG 2.4.3). Al cambiar de pantalla el foco va al título; un título recibe tabindex="-1" para
+// poder enfocarlo sin entrar al orden de Tab.
+function enfocar(el) {
+  if (!el) return;
+  if (!el.matches('button, a[href], input, select, textarea, [tabindex]')) el.tabIndex = -1;
+  el.focus({ preventScroll: true });
+}
+// Mientras avanza el tiempo o hay un diálogo abierto, los botones de acción se desactivan y el foco se iba al cuerpo de
+// la página. Se recuerda la acción que tenía el foco y vuelve a ella (o a la primera disponible) al desbloquearse.
+let bloqueado = false, focoAntes = null;
+
 // ================= Inicio =================
 function buildIntro() {
   const box = $('cases'); box.innerHTML = '';
@@ -20,7 +31,8 @@ function buildIntro() {
     b.className = 'case'; b.type = 'button'; b.id = 'case-' + id;
     b.setAttribute('aria-pressed', cfg.caseId === id ? 'true' : 'false');
     b.innerHTML = `<span class="tag">${c.tag}</span><strong>${c.title}</strong><span class="d">${c.short}</span>`;
-    b.onclick = () => { cfg.caseId = id; Scene3D.prepare(id); buildIntro(); $('btn-start').disabled = false; $('start-hint').textContent = c.place; };
+    // buildIntro() vuelve a crear los botones: el foco pasa al botón nuevo del mismo caso.
+    b.onclick = () => { cfg.caseId = id; Scene3D.prepare(id); buildIntro(); $('btn-start').disabled = false; $('start-hint').textContent = c.place; $('case-' + id).focus(); };
     box.appendChild(b);
   }
 }
@@ -44,7 +56,7 @@ function show(screen) {
 function startSim() {
   S = createSim(cfg.caseId);
   known = { resp: false, breath: false, pupils: false };
-  feed = []; timeline = []; busy = false; modalOpen = false; endReason = null; lastHist = -1;
+  feed = []; timeline = []; busy = false; modalOpen = false; endReason = null; lastHist = -1; bloqueado = false; focoAntes = null;
   extra = { letGo: false, seFue: false, conv: null, convMalas: 0, agit: 0, emocion: null, earlyDose: false, extraDoseAwake: false, narcErrors: [], anim: 'none' };
   const c = CASE_INFO[cfg.caseId];
   $('sim-tag').textContent = c.tag; $('sim-title').textContent = c.title; $('scene-caption').textContent = c.place;
@@ -59,6 +71,7 @@ function startSim() {
   }
   say(c.intro);
   render();
+  enfocar($('sim-title'));
   clearInterval(rtTimer);
   if (cfg.realtime) rtTimer = setInterval(rtTick, 1000);
 }
@@ -173,8 +186,19 @@ function render() {
   if (cfg.showO2 && S.hist.length !== lastHist) { lastHist = S.hist.length; drawLive(); }
 
   const lock = busy || modalOpen || S.ended;
+  const foco = document.activeElement;
+  if (lock && !bloqueado && foco?.classList?.contains('act')) focoAntes = foco;
   document.querySelectorAll('.act').forEach((b) => (b.disabled = lock));
   if (!lock) { $('act-call').disabled = S.called911 !== null; $('act-nalox').disabled = S.doses.length >= 2; }
+  if (bloqueado && !lock && focoAntes) {
+    // Al cerrar el diálogo, el botón que se usó sigue siendo activeElement hasta el próximo cuadro, aunque ya no se ve.
+    const a = document.activeElement;
+    if (!a || a === document.body || ($('modal').hidden && $('modal').contains(a))) {
+      enfocar(focoAntes.isConnected && !focoAntes.disabled ? focoAntes : document.querySelector('.act:not(:disabled)'));
+    }
+    focoAntes = null;
+  }
+  bloqueado = lock;
 }
 
 // ---------- Gráficas ----------
@@ -397,13 +421,19 @@ function handleEvents(ev) {
 }
 
 // ---------- Diálogos ----------
+// El diálogo es modal (role="dialog", aria-modal en index.html): su título es el h2 del contenido y, mientras está
+// abierto, el resto de la página queda inerte, así Tab no sale del diálogo. Al cerrarlo, render() devuelve el foco
+// a la acción que lo abrió.
+function fondoInerte(si) { for (const el of document.body.children) if (el.id !== 'modal' && el.tagName !== 'SCRIPT') el.inert = si; }
 function openModal(html, crit) {
   modalOpen = true;
   const card = $('modal-card'); card.className = 'card' + (crit ? ' crit' : ''); card.innerHTML = html;
+  const titulo = card.querySelector('h2'); if (titulo) titulo.id = 'modal-titulo';
+  fondoInerte(true);
   $('modal').hidden = false; render();
   const b = card.querySelector('button'); if (b) b.focus();
 }
-function closeModal() { modalOpen = false; $('modal').hidden = true; render(); }
+function closeModal() { modalOpen = false; fondoInerte(false); $('modal').hidden = true; render(); }
 
 function openVomit() {
   openModal(`<span class="eyebrow">Al ${fmt(S.t)}</span><h2>Está vomitando</h2>
@@ -619,8 +649,9 @@ function showResult() {
     <div class="division">${DIVISION_HTML}</div>
     <div class="row"><button class="btn primary" id="again">Repetir este caso</button><button class="btn" id="other">Escoger otro caso</button></div>`;
   $('again').onclick = () => startSim();
-  $('other').onclick = () => { buildIntro(); show('intro'); };
+  $('other').onclick = () => { buildIntro(); show('intro'); $('case-' + cfg.caseId)?.focus(); };
   show('result');
+  enfocar($('screen-result').querySelector('.verdict h2'));
   const ev = chartEvents(true);
   drawChart($('r-o2'), { data: series(1), yMax: 100, yTicks: [0, 50, 85], band: [0, 85], bandColor: 'var(--crit-soft)', h: 190, events: ev, labels: true, tEnd: S.t, hover: true, fmtV: (v) => v + ' % de oxígeno' });
   drawChart($('r-rr'), { data: series(2), yMax: 20, yTicks: [0, 10, 20], band: [12, 20], bandColor: 'var(--good-soft)', h: 130, events: ev, labels: false, tEnd: S.t, hover: true, fmtV: (v) => v + ' respiraciones por min' });
