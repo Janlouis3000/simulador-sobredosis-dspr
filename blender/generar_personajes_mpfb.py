@@ -23,8 +23,9 @@ Qué hace con cada variante de VARIANTES:
 
 Todo lo que usa (MPFB, pieles, ropa, pelo) produce personajes CC0.
 """
-import bpy, sys, os, argparse, re
+import bpy, bmesh, sys, os, argparse, re
 import numpy as np
+from mathutils import Vector
 try:
     from bl_ext.user_default.mpfb.services.humanservice import HumanService
     from bl_ext.user_default.mpfb.services.targetservice import TargetService
@@ -81,6 +82,15 @@ VARIANTES = [
     {"id": "v2", "genero": 1.0, "edad": 0.86, "peso": 0.6, "musculo": 0.35,
      "raza": {"african": 0.65, "caucasian": 0.35, "asian": 0.0},
      "piel": ("old_caucasian_male", "old_african_male", 0.85),     "cejas": "eyebrow001", "pestanas": "eyelashes01", "pelo": "short04", "canas": 0.75, "ropa": ["male_casualsuit05", "shoes01"]},
+    # Caso 3 (callejón): el texto dice que tiene heridas abiertas en las piernas. Los mismos cuerpos de h1 y h2, con
+    # los mahones cortados sobre la rodilla ("corto": metros sobre el centro de la rodilla) para que se vean las
+    # úlceras que dibuja scene.js. MPFB no trae pantalón corto de hombre: se corta el largo (cortar_pantalon).
+    {"id": "c1", "genero": 1.0, "edad": 0.5, "peso": 0.5, "musculo": 0.5,
+     "raza": {"african": 0.30, "caucasian": 0.60, "asian": 0.10},
+     "piel": ("young_caucasian_male", "young_african_male", 0.5),     "cejas": "eyebrow001", "pestanas": "eyelashes01", "pelo": "short02", "ropa": ["male_casualsuit03", "shoes01"], "corto": 0.08},
+    {"id": "c2", "genero": 1.0, "edad": 0.68, "peso": 0.62, "musculo": 0.45,
+     "raza": {"african": 0.60, "caucasian": 0.40, "asian": 0.0},
+     "piel": ("middleage_caucasian_male", "middleage_african_male", 0.8),     "cejas": "eyebrow002", "pestanas": "eyelashes01", "pelo": "short04", "ropa": ["male_casualsuit01", "shoes02"], "corto": 0.08},
 ]
 # Ropa: male_casualsuit02/04/06 y female_casualsuit01/02 traen el logo de MakeHuman en la camisa, y en el simulador
 # del DSPR no debe aparecer la marca de otra organización. Los hombres usan prendas sin logo; a las camisetas de
@@ -167,6 +177,101 @@ def canas(img, c):
     img.pack()
 
 
+def altura_corte(rig, v):
+    """Altura (z del mundo, persona de pie en reposo) del ruedo del pantalón corto: v["corto"] sobre la rodilla."""
+    rodilla = sum((rig.matrix_world @ rig.data.bones[f"calf_{s}"].head_local).z for s in "lr") / 2
+    return rodilla + v["corto"]
+
+
+def restaurar_piernas(body, rig, v):
+    """Devuelve la piel de las piernas que la máscara del pantalón largo borraría.
+
+    MPFB borra el cuerpo que queda debajo de la ropa (grupo "Delete" y modificador MASK) para que no la atraviese.
+    Con el pantalón cortado, la piel entre los zapatos y un poco más arriba del ruedo tiene que quedarse: se saca de
+    los grupos de las máscaras. Los pies siguen borrados dentro de los zapatos, y el muslo debajo del pantalón corto
+    también, salvo 6 cm sobre el ruedo para que no se vea hueco al mirar por la pierna del pantalón.
+
+    Abajo se recupera también una vuelta de la malla que queda 4 cm dentro de la media: las vueltas de la canilla
+    están a unos 5 cm, y si la piel empezara justo sobre la media quedaría un hueco entre las dos (pasaba con
+    shoes02, cuya máscara sube más que la de shoes01)."""
+    zc = altura_corte(rig, v)
+    zap = [o for o in rig.children if o.type == 'MESH' and o.name.split(".", 1)[-1].startswith("shoes")]
+    tope_zapato = max((o.matrix_world @ p.co).z for o in zap for p in o.data.vertices) if zap else -1.0
+    lo, hi = tope_zapato - 0.04, zc + 0.06
+    mw = body.matrix_world
+    idx = [p.index for p in body.data.vertices if lo < (mw @ p.co).z < hi]
+    # Solo las máscaras que borran (invertidas, grupos "Delete.<prenda>"). La máscara "body" hace lo contrario:
+    # deja solo los vértices de su grupo y quita la geometría auxiliar; sacar las piernas de ella las borraría.
+    grupos = {m.vertex_group for m in body.modifiers if m.type == 'MASK' and m.vertex_group and m.invert_vertex_group}
+    for g in grupos:
+        if g in body.vertex_groups:
+            body.vertex_groups[g].remove(idx)
+    print(f"PIERNAS {v['id']}: ruedo a {zc:.3f} m, piel recuperada entre {lo:.3f} y {hi:.3f} m ({len(idx)} vértices, grupos {sorted(grupos)})")
+
+
+def cortar_pantalon(rig, v):
+    """Corta el pantalón largo (v["ropa"][0]) a la altura del ruedo y le hace un doblez hacia afuera.
+
+    El corte deja una orilla sin grosor; el doblez (bajar 2 mm, salir 5 mm y subir 3 cm por fuera de la pierna)
+    le da el grosor de la tela doblada, como un mahón cortado y enrollado. Los pesos de los huesos y las UV de los
+    vértices nuevos salen de la orilla del corte; las UV del doblez siguen la tela de más arriba, así el mahón no
+    se estira."""
+    nombre = v["ropa"][0]
+    ropa = next(o for o in rig.children if o.type == 'MESH' and o.name.split(".", 1)[-1] == nombre)
+    zc = altura_corte(rig, v)
+    mw = ropa.matrix_world
+    inv = mw.inverted()
+    bm = bmesh.new(); bm.from_mesh(ropa.data)
+    plano = inv @ Vector((0, 0, zc))
+    normal = (inv.to_3x3() @ Vector((0, 0, 1))).normalized()
+    bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], dist=1e-5,
+                           plane_co=plano, plane_no=normal, clear_inner=True)
+    uv = bm.loops.layers.uv.active
+    orilla = [e for e in bm.edges if e.is_boundary and all(abs((mw @ p.co).z - zc) < 1e-4 for p in e.verts)]
+    if not orilla:
+        raise SystemExit(f"{v['id']}: el corte a {zc:.3f} m no encontró la pierna del pantalón {nombre}.")
+
+    def uv_de(p):
+        return next(l[uv].uv.copy() for l in p.link_loops)
+
+    # UV hacia arriba en cada vértice de la orilla: diferencia de UV por metro con el vecino de más arriba.
+    sube = {}
+    for e in orilla:
+        for p in e.verts:
+            if p in sube:
+                continue
+            arriba = max((x.other_vert(p) for x in p.link_edges), key=lambda q: (mw @ q.co).z)
+            dz = max(1e-4, (mw @ arriba.co).z - (mw @ p.co).z)
+            sube[p] = ((uv_de(arriba) - uv_de(p)) / dz, uv_de(p))
+    # Cada pierna por separado (x del mundo a cada lado), con el centro de su ruedo.
+    for lado in (1, -1):
+        aristas = [e for e in orilla if lado * sum((mw @ p.co).x for p in e.verts) > 0]
+        if not aristas:
+            continue
+        ps = {p for e in aristas for p in e.verts}
+        centro = sum((mw @ p.co for p in ps), Vector()) / len(ps)
+        afuera = {p: Vector((((mw @ p.co) - centro).x, ((mw @ p.co) - centro).y, 0)).normalized() for p in ps}
+        origen = {p: p for p in ps}
+        frontera = aristas
+        for paso, (sal, alto) in enumerate(((0.005, -0.002), (0.006, 0.03))):
+            r = bmesh.ops.extrude_edge_only(bm, edges=frontera)
+            nuevos = [g for g in r["geom"] if isinstance(g, bmesh.types.BMVert)]
+            for q in nuevos:
+                # El vértice nuevo viene de uno de la orilla: el más cercano antes de moverlo.
+                src = min(ps, key=lambda p: (p.co - q.co).length) if paso == 0 else origen[min(origen_prev, key=lambda p: (p.co - q.co).length)]
+                origen[q] = src
+                base = mw @ src.co
+                q.co = inv @ (Vector((base.x, base.y, zc)) + afuera[src] * sal + Vector((0, 0, alto)))
+                grad, uv0 = sube[src]
+                for l in q.link_loops:
+                    l[uv].uv = uv0 + grad * abs(alto)
+            origen_prev = nuevos
+            frontera = [g for g in r["geom"] if isinstance(g, bmesh.types.BMEdge) and all(p in nuevos for p in g.verts)]
+    bm.to_mesh(ropa.data); bm.free()
+    ropa.data.update()
+    print(f"PANTALON {v['id']}: {nombre} cortado a {zc:.3f} m con doblez de 3 cm")
+
+
 def crear(v):
     info = HumanService._create_default_human_info_dict()
     info["name"] = "persona_" + v["id"]
@@ -194,10 +299,14 @@ def crear(v):
         if kb.name not in CLAVES:
             body.shape_key_remove(kb)
     FaceService.interpolate_targets(body)
+    if v.get("corto"):
+        restaurar_piernas(body, rig, v)
     ExportService.bake_modifiers_remove_helpers(body, bake_masks=True, bake_subdiv=False, remove_helpers=True, also_proxy=True)
     for m in list(body.modifiers):
         if m.type in ("MASK", "SUBSURF"):
             body.modifiers.remove(m)
+    if v.get("corto"):
+        cortar_pantalon(rig, v)
 
     # Zonas de cianosis en el color de vértice: rojo = labios, verde = uñas, azul = dedos (falanges 2 y 3).
     # Labios y uñas llevan una orilla suave de dos anillos; los dedos usan el peso de sus huesos, que ya es gradual.

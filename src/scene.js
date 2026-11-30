@@ -7,6 +7,7 @@ import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { ESCENARIOS, buildSet, contactShadow, vomitPuddle } from './ambiente.js';
+import { medirUlceras, ULCERAS_DECL, ULCERAS_COLOR } from './ulceras.js';
 
 // Desde r155 las luces son físicas: se multiplica por PI para conservar la iluminación de la v2 (r147).
 const LI = Math.PI;
@@ -40,11 +41,13 @@ export const Scene3D = (() => {
   // Pisos, paredes, muebles y luces de cada caso: ambiente.js.
   const SET = {
     // persona: primera letra de las variantes que sirven al texto del caso (content.js): 'h' hombre adulto,
-    // 'm' mujer adulta, 'a' adolescente, 'v' adulto mayor. shirt y pants son para el maniquí.
+    // 'm' mujer adulta, 'a' adolescente, 'v' adulto mayor, 'c' hombre adulto con mahones cortados sobre la rodilla
+    // (caso 3: el texto dice que tiene heridas abiertas en las piernas). shirt y pants son para el maniquí.
     // reloj: reloj de pulsera digital en la muñeca izquierda (pedido de la persona a cargo; solo con el personaje GLB).
+    // ulceras: heridas por xilazina en las canillas (ulceras.js; solo con el personaje GLB).
     fentanilo: { shirt: '#3e6f91', pants: '#2e3a48', persona: 'h', reloj: true },
     pastillas: { shirt: '#9c3d5a', pants: '#3b4b6b', persona: 'a' },
-    xilazina: { shirt: '#5b6b3a', pants: '#3f3a35', persona: 'h' },
+    xilazina: { shirt: '#5b6b3a', pants: '#3f3a35', persona: 'c', ulceras: true },
     tardio:   { shirt: '#4b4f63', pants: '#2b3140', persona: 'v' },
   };
 
@@ -114,22 +117,39 @@ export const Scene3D = (() => {
   // Manos del rescatista (RCP), en el espacio de la raíz (x a lo ancho del cuerpo, y hacia la cabeza, z hacia el
   // frente del pecho). El origen del grupo es el talón de la mano de abajo, que se apoya en el esternón: loop() lo
   // pone sobre la superficie del pecho medida en cada modelo (medirPecho) y lo baja con la compresión.
-  // Dos manos planas, una sobre la otra, con los dedos hacia el otro lado del cuerpo, y los antebrazos derechos
-  // hacia arriba y hacia el lado de la cámara, donde se arrodilla el rescatista. Guante de nitrilo azul y manga azul
-  // marino, como la mano que da la naloxona (generar_mano.py). Antes eran dos óvalos dorados de 17 cm de alto que se
-  // hundían de 5 a 8 cm en el pecho.
+  // Las manos son modelos/mano_rcp.glb (blender/generar_mano_rcp.py): las dos manos de una persona MPFB con guante
+  // de nitrilo azul y manga azul marino, como la mano que da la naloxona. La de abajo con el talón en el esternón y
+  // los dedos levantados; la de arriba encima, con los dedos entre los de abajo; las muñecas en extensión y los
+  // antebrazos hacia arriba y hacia el lado de la cámara, donde se arrodilla el rescatista. Los dedos van hacia el
+  // otro lado del cuerpo.
+  // Mientras carga, o si no carga, quedan las manos simples: dos manos planas de esferas y los antebrazos de
+  // cápsulas, en la misma posición. Antes de eso eran dos óvalos dorados que se hundían de 5 a 8 cm en el pecho.
   function rescuerHands(root) {
-    const hands = new THREE.Group(), sph = new THREE.SphereGeometry(1, 28, 18);
+    const hands = new THREE.Group(), simple = new THREE.Group(), sph = new THREE.SphereGeometry(1, 28, 18);
+    hands.add(simple);
     const guante = mat('#6fb4de', 0.55), manga = mat('#1c2854', 0.85);
     // Cada mano: palma (más gruesa, con el talón en x ≈ 0) y dedos juntos hacia -x. La de arriba, algo girada.
-    mesh(sph, guante, hands, [-0.005, 0, 0.016], [0.045, 0.043, 0.016]);                    // palma de abajo
-    mesh(sph, guante, hands, [-0.075, 0, 0.011], [0.05, 0.039, 0.011]);                     // dedos de abajo
-    const arriba = new THREE.Group(); arriba.position.set(0, 0.004, 0.027); arriba.rotation.z = 0.12; hands.add(arriba);
+    mesh(sph, guante, simple, [-0.005, 0, 0.016], [0.045, 0.043, 0.016]);                   // palma de abajo
+    mesh(sph, guante, simple, [-0.075, 0, 0.011], [0.05, 0.039, 0.011]);                    // dedos de abajo
+    const arriba = new THREE.Group(); arriba.position.set(0, 0.004, 0.027); arriba.rotation.z = 0.12; simple.add(arriba);
     mesh(sph, guante, arriba, [-0.005, 0, 0.015], [0.044, 0.041, 0.015]);                   // palma de arriba
     mesh(sph, guante, arriba, [-0.072, 0, 0.01], [0.048, 0.037, 0.01]);                     // dedos de arriba
     // Antebrazos: cápsulas de 30 cm (eje y) giradas hacia +z y 20° hacia +x; la muñeca entra en el guante, sobre el talón.
     const brazo = new THREE.CapsuleGeometry(0.028, 0.24, 6, 14);
-    for (const y of [-0.03, 0.03]) mesh(brazo, manga, hands, [0.051, y, 0.178], null, [Math.PI / 2, 0, -0.35]);
+    for (const y of [-0.03, 0.03]) mesh(brazo, manga, simple, [0.051, y, 0.178], null, [Math.PI / 2, 0, -0.35]);
+    if (MANOS_RCP_GLB) {
+      // 5 mm más abajo: medirPecho toma lo más alto del esternón y la palma, más ancha, quedaba unos 7 mm sobre la
+      // piel (medido con raycast en v1). Así se apoya sin hundirse.
+      const poner = (m) => { const c = m.clone(); c.position.z = -0.005; hands.add(c); simple.visible = false; };
+      if (listos[MANOS_RCP_GLB]) poner(listos[MANOS_RCP_GLB]);
+      else {
+        const sceneNow = scene;
+        cargar(MANOS_RCP_GLB, prepararMano).then((m) => {
+          if (scene !== sceneNow || !hands.parent) return;
+          poner(m); compilarDespues();
+        }, (e) => console.warn('No se pudieron cargar las manos de la RCP; se usan las manos simples.', e));
+      }
+    }
     hands.visible = false;
     root.add(hands);
     return hands;
@@ -287,19 +307,29 @@ export const Scene3D = (() => {
 
   // Cianosis de labios, uñas y dedos (protocolo DSPR: "cianosis en labios y uñas"). Labios y uñas se mezclan
   // hacia un morado grisáceo; los dedos se enfrían con un tinte azulado más leve. Solo el material de la piel la lleva.
-  function cyanosisShader(m) {
+  // ulc (opcional, de medirUlceras): úlceras por xilazina en las piernas (ulceras.js). Van después de la cianosis,
+  // que no las tiñe, y cambian también la aspereza (fondo húmedo, escara seca) y la normal (hundidas o en relieve).
+  function cyanosisShader(m, ulc = null) {
     const u = { uCyan: { value: 0 }, uCy: { value: new THREE.Color('#5a6390') } };
+    if (ulc) Object.assign(u, { uUlcC: { value: ulc.centro }, uUlcA: { value: ulc.eje }, uUlcN: { value: ulc.normal } });
     m.vertexColors = false;
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, u);
-      sh.vertexShader = 'attribute vec3 cyMask;\nvarying vec3 vCy;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vCy = cyMask;');
-      sh.fragmentShader = 'uniform float uCyan;\nuniform vec3 uCy;\nvarying vec3 vCy;\n' + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+      sh.vertexShader = 'attribute vec3 cyMask;\nvarying vec3 vCy;\n' + (ulc ? 'varying vec3 vReposo;\n' : '') +
+        sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vCy = cyMask;' + (ulc ? '\n  vReposo = position;' : ''));
+      let fs = 'uniform float uCyan;\nuniform vec3 uCy;\nvarying vec3 vCy;\n' + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
   vec3 morado = uCy * (0.6 + dot(diffuseColor.rgb, vec3(0.7)));
   diffuseColor.rgb = mix(diffuseColor.rgb, morado, clamp(uCyan * vCy.r, 0.0, 1.0) * 0.65);
   diffuseColor.rgb = mix(diffuseColor.rgb, mix(morado, vec3(dot(diffuseColor.rgb, vec3(0.33))), 0.3), clamp(uCyan * vCy.g, 0.0, 1.0) * 0.55);
-  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.76, 0.83, 1.1), clamp(uCyan * vCy.b, 0.0, 1.0) * 0.6);`);
+  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.76, 0.83, 1.1), clamp(uCyan * vCy.b, 0.0, 1.0) * 0.6);` + (ulc ? ULCERAS_COLOR : ''));
+      if (ulc) {
+        fs = `#define ULC_N ${ulc.n}\n${ULCERAS_DECL}\n${fs}`
+          .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = mix(roughnessFactor, ulcRough, ulcRM);')
+          .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n  normal = ulcRelieve(-vViewPosition, normal, vec2(dFdx(ulcH), dFdy(ulcH)), faceDirection);');
+      }
+      sh.fragmentShader = fs;
     };
-    m.customProgramCacheKey = () => 'cianosis';
+    m.customProgramCacheKey = () => (ulc ? 'cianosis-ulceras-' + ulc.n : 'cianosis');
     return u.uCyan;
   }
 
@@ -308,6 +338,7 @@ export const Scene3D = (() => {
 
   const sueloPorModelo = new WeakMap(); // modelo GLB -> altura de la raíz y extensión de cadera en cada pose (groundPoses)
   const pechoPorModelo = new WeakMap(); // modelo GLB -> superficie del pecho para las manos de la RCP (medirPecho)
+  const ulcerasPorModelo = new WeakMap(); // modelo GLB -> úlceras ubicadas en la piel en reposo (medirUlceras) o null
 
   // ---------- Reloj de pulsera (modelos/reloj_pulsera.glb, preparado con blender/preparar_objetos.py) ----------
   // El GLB es un aro alrededor de su eje x (el antebrazo), con la esfera hacia +y (el dorso de la mano) y los lados
@@ -520,10 +551,11 @@ export const Scene3D = (() => {
     return profundidadPorClaves.get(n);
   }
 
-  function buildPersonGLB(template, conReloj = false) {
+  function buildPersonGLB(template, { reloj: conReloj = false, ulceras = false } = {}) {
     const root = new THREE.Group(), model = cloneSkinned(template);
     root.add(model); root.updateMatrixWorld(true);
     const J = {}, M = {}, blink = [], jaw = [];
+    let pielMesh = null;
     model.traverse((o) => {
       if (o.isBone) J[o.name] = o;
       if (!o.isSkinnedMesh) return;
@@ -539,7 +571,7 @@ export const Scene3D = (() => {
       // Cejas, pestañas y ojos no proyectan sombra: es menor que un texel del mapa de sombras (unos 2 mm) y, como
       // llevan claves de forma y la ropa no, alternaban el material de profundidad compartido en cada cuadro.
       if (name === 'Cejas' || name === 'Pestanas' || name === 'Ojos') o.castShadow = false;
-      if (name === 'Piel') M.skin = m;
+      if (name === 'Piel') { M.skin = m; pielMesh = o; }
       if (name === 'Ojos') M.eyes = m;
       if (o.morphTargetDictionary && 'eyeBlinkLeft' in o.morphTargetDictionary) blink.push(o);
       if (o.morphTargetDictionary && 'jawOpen' in o.morphTargetDictionary) jaw.push(o);
@@ -547,7 +579,10 @@ export const Scene3D = (() => {
       if (name === 'Dientes' || name === 'Lengua') o.castShadow = false;
       if (o.castShadow) o.customDepthMaterial = profundidadPersona(o, m);
     });
-    const lips = cyanosisShader(M.skin), pupil = M.eyes ? pupilShader(M.eyes) : null;
+    // Úlceras: se ubican en la piel en reposo una vez por modelo (la geometría es la misma en todas las copias).
+    if (ulceras && pielMesh && !ulcerasPorModelo.has(template)) ulcerasPorModelo.set(template, medirUlceras(THREE, pielMesh));
+    const ulc = ulceras ? ulcerasPorModelo.get(template) : null;
+    const lips = cyanosisShader(M.skin, ulc), pupil = M.eyes ? pupilShader(M.eyes) : null;
     // El hueso spine (pelvis) queda en el origen, como en el maniquí.
     model.position.y = -J.spine.getWorldPosition(new THREE.Vector3()).y;
     root.updateMatrixWorld(true);
@@ -973,6 +1008,8 @@ vec2 pupila(vec2 uv, vec2 c) {
   // del protocolo, en el mismo sistema que el dispositivo y con el antebrazo hacia +y. Mientras carga, o si no
   // carga, se usa una mano simple hecha con cápsulas (el antebrazo hacia -y).
   const MANO_GLB = Object.values(import.meta.glob('../modelos/mano_naloxona.glb', { query: '?url', import: 'default', eager: true }))[0];
+  // Manos de la RCP (rescuerHands), del mismo modo.
+  const MANOS_RCP_GLB = Object.values(import.meta.glob('../modelos/mano_rcp.glb', { query: '?url', import: 'default', eager: true }))[0];
   const prepararMano = (model) => {
     model.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = false; } });
     return model;
@@ -1152,8 +1189,8 @@ vec2 pupila(vec2 uv, vec2 c) {
     // Si el personaje ya se precargó (prepare), entra de una vez. Si no, el maniquí ocupa su lugar mientras carga
     // (la interfaz lo tapa con "Preparando la escena…") y se queda solo si el GLB no carga.
     const yaListo = listos[url];
-    const conReloj = Boolean(SET[id].reloj);
-    const ponerGLB = (m) => { setPerson(buildPersonGLB(m, conReloj)); ponerReloj(person); ponerSaliva(person); };
+    const opciones = { reloj: Boolean(SET[id].reloj), ulceras: Boolean(SET[id].ulceras) };
+    const ponerGLB = (m) => { setPerson(buildPersonGLB(m, opciones)); ponerReloj(person); ponerSaliva(person); };
     if (yaListo) ponerGLB(yaListo); else setPerson(buildPerson(SET[id]));
     const persona = yaListo ? Promise.resolve() : cargar(url).then((m) => { if (scene === sceneNow) ponerGLB(m); });
     persona.catch((e) => console.warn('No se pudo cargar el personaje GLB; se usa el maniquí.', e));

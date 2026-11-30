@@ -67,6 +67,8 @@ El foco va al título de cada pantalla menos en `sim` y `repaso`, que ponen el f
 | `R` (renderer) | `null` → creado | primer `init()` | Las luces y la luz de entorno se crean una vez y pasan de un caso al siguiente. |
 | bucle de dibujo | activo / pausado | `init()` lo activa; `pausar()` lo detiene | El árbol pausa al desmontar `Escena3D`; el clásico, al salir de la pantalla de simulación (`show()` en `ui.js`). |
 | persona | maniquí (`buildPerson`) → GLB | `prepare()` empieza la carga; `init()` pone el GLB si ya está, si no el maniquí y lo cambia al llegar | Si el GLB no carga: `console.warn` y queda el maniquí (respaldo visible, no oculto). |
+| manos de la RCP | simples (esferas y cápsulas) → `mano_rcp.glb` | `rescuerHands()` al armar cada persona: si el GLB ya cargó lo pone de una vez; si no, lo carga y lo pone al llegar (`compilarDespues`) | Si no carga: `console.warn` y quedan las simples. Solo se ven con `anim: 'cpr'`. |
+| úlceras (caso 3) | sin / con (`SET.xilazina.ulceras`) | `buildPersonGLB` mide una vez por modelo (`medirUlceras`) | Si no se puede ubicar ninguna (modelo sin huesos de las piernas), la piel queda sin úlceras; el maniquí no las lleva. |
 | `escenarioGLB` | `false` (procedural) → `true` (horneado) | carga de `escenario_<caso>.glb` | Al cambiar, el charco a la vista se vuelve a apoyar (`reapoyarCharco`). Si no carga: `console.warn` y queda el procedural. |
 | `nalox` | `null` / `{ t0, dur 4.5 s, lado, vista, fijo }` | `darNaloxona()`; termina sola a `dur` | Al terminar, la cámara vuelve a la vista que había. `init()` la reinicia a `null`. |
 | `arcada` | `null` / `{ t0, mira, vista, volvio }` | empieza cuando `state.vomit` y no hay `nalox`; se borra si `vomit` vuelve a falso | Secuencia de `ARCADA`: boca y saliva, charco a los 2.2 s, cámara de vuelta a los 3.8 s, boca cerrada a los 4.5 s. Espera a que termine la mano de la naloxona. |
@@ -97,6 +99,7 @@ Una dosis no puede empezar durante la arcada: en el árbol el vómito lleva a su
 | `generar_personajes_mpfb.py` | extensión MPFB 2; `--solo` válido | Mensaje con dónde instalar MPFB, o con las variantes que existen. |
 | `preparar_objetos.py` | `--solo` válido; carpeta `--fuente` | Mensaje; un `.zip` que falta se salta con aviso (como antes). |
 | `generar_mano.py` | `--glb` existe y no está comprimido con meshopt | Mensaje: hace falta la persona sin comprimir. |
+| `generar_mano_rcp.py` | `--glb` existe, no está comprimido y tiene los huesos de las manos; la persona lleva camisa de manga larga | Mensaje: hace falta la persona sin comprimir, el rig 'Game engine' o la camisa para la manga. |
 | `miniaturas_escenarios.py` | cada GLB de escenario | Aviso y sigue con los demás (como antes). |
 
 Los scripts son deterministas: semillas fijas (`random.seed(11)` en la saliva, `default_rng(7)` en los cuadros) y horneado de Cycles con la semilla por omisión.
