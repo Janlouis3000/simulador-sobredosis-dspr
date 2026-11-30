@@ -33,13 +33,12 @@ function enParo(position: 'espalda' | 'lado'): Partida {
 }
 
 describe('registro y validación', () => {
-  it('el caso 1 usa el árbol v2; los casos 2 a 4 siguen con el v1', () => {
-    expect(arbolDe(FENTANILO)).toBe(ARBOL_V2);
-    for (const c of [PASTILLAS, XILAZINA, TARDIO]) expect(arbolDe(c)).toBe(ARBOL);
+  it('los cuatro casos usan el árbol v2', () => {
+    for (const c of [FENTANILO, PASTILLAS, XILAZINA, TARDIO]) expect(arbolDe(c)).toBe(ARBOL_V2);
     expect(ctx.arbol).toBe(ARBOL_V2);
   });
-  it('el árbol v2 no tiene errores con el caso 1 (nodos, rutas, textos, diálogo)', () => {
-    const r = validateDecisionTree(ARBOL_V2, { caso: FENTANILO, dialogos: DIALOGOS, textos });
+  it.each([FENTANILO, PASTILLAS, XILAZINA, TARDIO])('el árbol v2 no tiene errores con el caso $id (nodos, rutas, textos, diálogo)', (caso) => {
+    const r = validateDecisionTree(ARBOL_V2, { caso, dialogos: DIALOGOS, textos });
     expect(r.errores).toEqual([]);
   });
   it('no cambia el árbol v1: copia sus nodos sin compartir objetos', () => {
@@ -354,10 +353,11 @@ describe('11. transporte declinado después de una explicación respetuosa', () 
 });
 
 describe('recorrido al azar del árbol v2', () => {
-  it('300 partidas al azar siempre terminan, el tiempo no retrocede, nunca hay RCP de lado y se visitan todos los nodos', () => {
+  it('400 partidas al azar (los cuatro casos) siempre terminan, el tiempo no retrocede, nunca hay RCP de lado y se visitan todos los nodos', () => {
     const nodos = new Set<string>();
-    for (let i = 0; i < 300; i++) {
-      const c = ctxDe(FENTANILO, { azar: semilla(i) });
+    const casos = [FENTANILO, PASTILLAS, XILAZINA, TARDIO];
+    for (let i = 0; i < 400; i++) {
+      const c = ctxDe(casos[i % casos.length]!, { azar: semilla(i) });
       const pol = alAzar(semilla(5000 + i));
       let p = crearPartida(c, PERFILES[i % 3] as Partida['perfil']);
       for (let k = 0; k < 400 && !p.terminada; k++) {
@@ -370,8 +370,8 @@ describe('recorrido al azar del árbol v2', () => {
       }
       expect(p.terminada).toBe(true);
     }
-    // llamar_paro y lateral: en el caso 1 la persona nunca empieza en paro ni respirando normalmente; se prueban aparte.
-    const faltan = ARBOL_V2.nodes.filter((n) => n.type !== 'assessment' && !nodos.has(n.id) && !['aviso', 'llamar_paro', 'lateral'].includes(n.id)).map((n) => n.id);
+    // lateral: ningún caso empieza respirando normalmente; se prueba aparte.
+    const faltan = ARBOL_V2.nodes.filter((n) => n.type !== 'assessment' && !nodos.has(n.id) && !['aviso', 'lateral'].includes(n.id)).map((n) => n.id);
     expect(faltan).toEqual([]);
   });
   it('si al evaluar no respira o solo jadea (paro), se llama en altavoz y se empieza la RCP', () => {
@@ -380,9 +380,12 @@ describe('recorrido al azar del árbol v2', () => {
     for (const o of ['respuesta', 'respiracion', 'actuar']) p = elegir(ctx, p, o);
     expect(p.nodo).toBe('llamar_paro');
   });
-  it('los otros casos no cambian: siguen sin el paso de evaluación libre', () => {
-    for (const c of Object.values(CASOS_ARBOL).filter((x) => x.id !== 'fentanilo'))
-      expect(ctxDe(c).arbol.nodes.some((n) => n.id === 'evaluar')).toBe(false);
+  it('los cuatro casos tienen la evaluación libre, con responder y respirar como signos críticos', () => {
+    for (const c of Object.values(CASOS_ARBOL)) {
+      expect(ctxDe(c).arbol.nodes.some((n) => n.id === 'evaluar')).toBe(true);
+      expect(c.signosCriticos).toEqual(['responsiveness_checked', 'breathing_checked']);
+      expect(c.superficieFirme).toBe(true);
+    }
   });
 });
 
@@ -396,10 +399,48 @@ describe('efectos de la naloxona y su duración', () => {
     expect(textos['resultado.recordar.duracion']).toMatch(/20 a 90 minutos/);
     expect(textos['dialogo.efectos_nota']).toMatch(/resequedad o congestión en la nariz/);
   });
-  it('los casos con el árbol v1 no cambian: sin efectos ni "Después de la naloxona"', () => {
-    const c = ctxDe(PASTILLAS);
-    const { p } = jugar(c, 'cpr_trained', mejor);
+  it('también en el caso 2 (adolescente): efectos al despertar y "Después de la naloxona" en el informe', () => {
+    const { p } = jugar(ctxDe(PASTILLAS), 'cpr_trained', mejor);
+    expect(p.flags).toContain('efectos_naloxona');
+    expect(calcularResultado(PASTILLAS, p).recordarKeys).toHaveLength(3);
+  });
+  it('con el árbol v1 no hay efectos ni "Después de la naloxona"', () => {
+    const { p } = jugar(ctxDe(PASTILLAS, { arbol: ARBOL }), 'cpr_trained', mejor);
     expect(p.flags).not.toContain('efectos_naloxona');
-    expect(calcularResultado(PASTILLAS, p).recordarKeys).toEqual([]);
+  });
+});
+
+describe('casos 2 a 4 con el árbol v2', () => {
+  it('caso 3 (xilazina): respira por su cuenta y sigue dormido; no se busca otra dosis, se vigila de lado', () => {
+    const c = ctxDe(XILAZINA);
+    const { p } = jugar(c, 'cpr_trained', mejor);
+    expect(pasos(p)).toContain('respira_dormida.vigilar');
+    expect(pasos(p).some((x) => x.startsWith('otra_dosis.'))).toBe(false);
+    expect(p.sim.doses).toHaveLength(1);
+    expect(p.sim.awakeAt).toBeNull();
+    expect(p.fin).toBe('ems');
+    expect(textos['fb.respira_dormida.vigilar']).toMatch(/No busques más dosis/);
+  });
+  it('caso 3: si no respira por su cuenta, otra dosis también; los demás casos no muestran el paso de la xilazina', () => {
+    const x = structuredClone(jugar(ctxDe(XILAZINA), 'cpr_trained', mejor, (q) => q.nodo === 'respira_dormida').p);
+    expect(cumple(ctxDe(XILAZINA), x, 'dosis_extra_indicada')).toBe(false);
+    for (const caso of [FENTANILO, PASTILLAS, TARDIO]) expect(cumple(ctxDe(caso), x, 'dosis_extra_indicada')).toBe(true);
+    for (const caso of [FENTANILO, PASTILLAS, TARDIO])
+      for (const perfil of PERFILES) expect(pasos(jugar(ctxDe(caso), perfil, mejor).p).some((s) => s.startsWith('respira_dormida.'))).toBe(false);
+  });
+  it('caso 4 (paro): llamar en altavoz y RCP de inmediato; después de la naloxona, de lado y otra dosis a los 3 minutos', () => {
+    for (const perfil of PERFILES) {
+      const { p } = jugar(ctxDe(TARDIO), perfil, mejor);
+      const s = pasos(p);
+      expect(s[s.indexOf('evaluar.actuar') + 1], perfil).toMatch(/^llamar_paro./);
+      expect(s.findIndex((x) => x.startsWith('rcp.rcp_30_2') || x.startsWith('rcp.compresiones_guiadas'))).toBeLessThan(s.indexOf('rcp.naloxona'));
+      expect(s).toContain('recuperacion.de_lado');
+      expect(s).toContain('otra_dosis.segunda_dosis');
+    }
+  });
+  it('caso 2 (adolescente): misma ruta que el caso 1 (respiraciones antes de la naloxona, de lado, otra dosis) y despierta', () => {
+    const { p } = jugar(ctxDe(PASTILLAS), 'cpr_trained', mejor);
+    expect(pasos(p)).toEqual(expect.arrayContaining(['ventilar_antes.respiraciones', 'recuperacion.de_lado', 'otra_dosis.segunda_dosis']));
+    expect(p.sim.awakeAt).not.toBeNull();
   });
 });

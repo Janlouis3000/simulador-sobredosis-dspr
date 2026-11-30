@@ -49,6 +49,11 @@ export type Condicion =
   | 'sin_naloxona'
   /** El caso permite otra dosis a quien ya respira por su cuenta pero no despierta (no en xilazina). */
   | 'dosis_extra_si_respira'
+  /**
+   * Corresponde otra dosis a quien sigue sin despertar: no respira por su cuenta (umbral de "respiracion_propia") o el
+   * caso la permite aunque respire (dosisExtraSiRespira).
+   */
+  | 'dosis_extra_indicada'
   /** La vía aérea ya está abierta: se abrió (airwayOpen) o la persona está de lado (posición de rescate). */
   | 'via_aerea_abierta'
   /** Ya se revisaron los signos críticos del caso (CaseDefinition.signosCriticos). */

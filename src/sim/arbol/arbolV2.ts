@@ -106,7 +106,6 @@ const ventilarAntes: DecisionNode = {
 // indicación de la persona a cargo (30 de noviembre de 2026): después de la naloxona, de lado; si a los 3 minutos no
 // reacciona, otra dosis. Si deja de respirar, la evaluación va a la RCP (boca arriba). Si todavía no se ha dado la
 // naloxona (por ejemplo, volvió a respirar con la RCP), primero las respiraciones y la naloxona (ventilar_antes).
-// Solo el caso 1 usa el v2; para un caso con dosisExtraSiRespira: false (xilazina) habría que revisar otra_dosis.
 const recuperacion: DecisionNode = {
   id: 'recuperacion', type: 'choice', promptKey: 'nodo.recuperacion.prompt', pistaKey: 'pista.recuperacion', ...fase('apoyo'),
   omitirSi: 'sin_naloxona', omitirA: 'ventilar_antes',
@@ -129,10 +128,26 @@ const esperarDosis: DecisionNode = {
     opDe('vigilar', 'irse'),
   ],
 };
-// Responde: vigilar; no respira o solo jadea: RCP; sigue sin reaccionar (respire bien o no): otra dosis.
+// Responde: vigilar; no respira o solo jadea: RCP; sigue sin reaccionar: otra dosis (en la xilazina, solo si no respira
+// por su cuenta; ver respira_dormida).
 const evalDosis: DecisionNode = {
   id: 'eval_dosis', type: 'assessment', promptKey: 'nodo.eval_dosis.prompt', evalua: 'inicial',
-  routes: { responde: 'vigilar', respira_normal: 'otra_dosis', respira_anormal: 'otra_dosis', no_respira: 'rcp' },
+  routes: { responde: 'vigilar', respira_normal: 'respira_dormida', respira_anormal: 'respira_dormida', no_respira: 'rcp' },
+};
+// Respira por su cuenta (el umbral de después de la naloxona, 8 por minuto), pero sigue sin despertar. En los casos 1,
+// 2 y 4 este paso no se muestra y se pasa a otra dosis (guía de NARCAN: otra dosis si no responde a los 2-3 minutos).
+// En la xilazina (dosisExtraSiRespira: false) no: la naloxona no revierte la xilazina (CDC) y la lección del caso es no
+// buscar más dosis, sino vigilar de lado y esperar la ambulancia. Es la misma regla del árbol v1 (allí "vigilar" no
+// ofrece otra dosis en ese caso). Si no respira por su cuenta, otra dosis también en la xilazina.
+const respiraDormida: DecisionNode = {
+  id: 'respira_dormida', type: 'choice', promptKey: 'nodo.respira_dormida.prompt', pistaKey: 'pista.respira_dormida', ...fase('apoyo'),
+  omitirSi: 'dosis_extra_indicada', omitirA: 'otra_dosis',
+  options: [
+    op('respira_dormida', 'vigilar', 'vigilar', 'correcta', {
+      ...icono('boca', 'respirar'), effects: { elapsedSeconds: T.vigilar, requiredActions: ['vigilar', 'no_dejar_sola'] },
+    }),
+    opDe('vigilar', 'irse'),
+  ],
 };
 const otraDosis: DecisionNode = {
   id: 'otra_dosis', type: 'choice', promptKey: 'nodo.otra_dosis.prompt', pistaKey: 'pista.otra_dosis', ...fase('apoyo'),
@@ -217,7 +232,7 @@ const nodos: DecisionNode[] = [
   // Después de la naloxona, de lado (recuperacion) aunque respire lento; sin respiración, RCP. "decidir" y "ventilar"
   // del v1 (respiraciones después de la naloxona) no se usan en el v2.
   de('apoyo', { routes: { no_respira: 'rcp', respira_anormal: 'recuperacion', respira_normal: 'recuperacion' } }),
-  recuperacion, esperarDosis, evalDosis, otraDosis,
+  recuperacion, esperarDosis, evalDosis, respiraDormida, otraDosis,
   rcp, de('reevaluar', { routes: { no_respira: 'rcp', respira_anormal: 'recuperacion', respira_normal: 'recuperacion' } }),
   de('lateral'), de('vigilar'), de('eval_vigilar', { routes: { no_respira: 'rcp', respira_anormal: 'recuperacion', respira_normal: 'vigilar' } }),
   arcadas, vomito, de('paro'), de('pulso'),

@@ -9,7 +9,7 @@ const clave = z.string().min(3);
 const perfil = z.enum(['cpr_trained', 'basic_responder', 'unsure']);
 const accionCritica = z.enum(['comprobar_respuesta', 'evaluar_respiracion', 'llamar_911', 'naloxona', 'abrir_via_aerea', 'apoyo_respiratorio', 'rcp', 'posicion_lateral', 'vigilar', 'no_dejar_sola', 'segunda_dosis']);
 const clasificacion = z.enum(['responde', 'no_responde', 'respira_normal', 'respira_anormal', 'no_respira', 'acepta_transporte', 'rechaza_transporte']);
-const condicion = z.enum(['intervalo_dosis_cumplido', 'quedan_dispositivos', 'sin_dispositivos', 'falta_intervalo', 'sin_911', 'con_911', 'no_responde', 'sin_naloxona', 'dosis_extra_si_respira', 'via_aerea_abierta',
+const condicion = z.enum(['intervalo_dosis_cumplido', 'quedan_dispositivos', 'sin_dispositivos', 'falta_intervalo', 'sin_911', 'con_911', 'no_responde', 'sin_naloxona', 'dosis_extra_si_respira', 'dosis_extra_indicada', 'via_aerea_abierta',
   'signos_criticos', 'de_lado', 'boca_arriba', 'rcp_permitida']);
 
 export const EsquemaOpcion = z.object({

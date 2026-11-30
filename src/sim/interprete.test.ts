@@ -235,14 +235,18 @@ describe('conversación al despertar', () => {
 describe('los cuatro casos con el mismo árbol y el mismo motor', () => {
   // Caso 4: lleva rato en paro cuando lo encuentran. La calibración del motor (engine.test.js, "tardio: RCP
   // inmediata") ya da posible daño aun con la mejor respuesta después de revisar respuesta y respiración.
-  const esperado: Record<string, string[]> = { tardio: ['sobrevive', 'dano'] };
+  // Caso 3 con el árbol v2, sin capacitación en RCP: no hay respiraciones de rescate y, de lado después de la naloxona
+  // (indicación de la persona a cargo), la xilazina la sigue deprimiendo hasta un paro; con la RCP guiada termina en
+  // posible daño. Con capacitación en RCP sobrevive. Pendiente de revisión del equipo.
+  const esperado = (id: string, perfil: string): string[] =>
+    id === 'tardio' || (id === 'xilazina' && perfil !== 'cpr_trained') ? ['sobrevive', 'dano'] : ['sobrevive'];
   it.each(Object.values(CASOS_ARBOL))('$id: con las mejores respuestas sobrevive y completa las acciones críticas', (caso) => {
     for (const perfil of PERFILES) {
       const c = ctxDe(caso);
       const { p } = jugar(c, perfil, mejor);
       expect(p.terminada).toBe(true);
       const r = calcularResultado(caso, p);
-      expect(esperado[caso.id] ?? ['sobrevive']).toContain(r.desenlace);
+      expect(esperado(caso.id, perfil), perfil).toContain(r.desenlace);
       expect(r.reforzar.filter((x) => x.textKey.startsWith('retro.falta.'))).toEqual([]);
     }
   });
@@ -273,7 +277,7 @@ describe('los cuatro casos con el mismo árbol y el mismo motor', () => {
     const { p } = jugar(c, 'cpr_trained', mejor);
     expect(p.sim.awakeAt).toBeNull();
     expect(p.sim.doses).toHaveLength(1);
-    expect(p.flags).toContain('llego_lateral');
+    expect(p.registro.some((r) => r.nodo === 'recuperacion' && r.opcion === 'de_lado')).toBe(true);
     expect(p.fin).toBe('ems');
     const enVigilar = jugar(c, 'cpr_trained', mejor, (q) => q.nodo === 'vigilar' && q.sim.t > 400).p;
     expect(opcionesDisponibles(c, enVigilar).map((o) => o.id)).not.toContain('segunda_dosis');
@@ -326,7 +330,8 @@ describe('recorrido al azar', () => {
   it('800 partidas al azar (los cuatro casos) siempre terminan, el tiempo nunca retrocede y se visitan todos los nodos y opciones', () => {
     const nodos = new Set<string>();
     const opciones = new Set<string>();
-    const contextos = Object.values(CASOS_ARBOL).map((caso) => ctxDe(caso));
+    // Árbol v1 (ya ningún caso lo usa por omisión; se sigue probando).
+    const contextos = Object.values(CASOS_ARBOL).map((caso) => ctxDe(caso, { arbol: ARBOL }));
     for (let i = 0; i < 800; i++) {
       const c = contextos[i % contextos.length] as typeof ctx;
       const r = semilla(1000 + i);

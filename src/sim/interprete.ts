@@ -56,6 +56,7 @@ export function cumple(ctx: Contexto, p: Partida, c: Condicion): boolean {
   switch (c) {
     case 'sin_naloxona': return p.sim.doses.length === 0;
     case 'dosis_extra_si_respira': return ctx.caso.dosisExtraSiRespira;
+    case 'dosis_extra_indicada': return ctx.caso.dosisExtraSiRespira || clasificarRespiracion(p.sim, true) !== 'respira_normal';
     case 'intervalo_dosis_cumplido': return p.sim.doses.length > 0 && faltaParaDosis(p.sim) === 0;
     case 'quedan_dispositivos': return quedanDispositivos(p.sim);
     case 'sin_dispositivos': return !quedanDispositivos(p.sim);

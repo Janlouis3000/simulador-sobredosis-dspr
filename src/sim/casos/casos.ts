@@ -12,6 +12,15 @@ const OBJETIVOS: LearningObjective[] = [
   { id: 'quedarse', textKey: 'objetivo.quedarse' },
 ];
 
+// Árbol v2 en los cuatro casos (fase 2; primero en el caso 1 y desde el 30 de noviembre de 2026 en todos, a pedido de
+// la persona a cargo). Los signos críticos son responder y respirar: las pupilas y el color se pueden revisar, pero no
+// retrasan la llamada ni la naloxona. Los cuatro están en el piso (superficie firme para la RCP).
+const V2 = {
+  arbol: 'v2',
+  signosCriticos: ['responsiveness_checked', 'breathing_checked'],
+  superficieFirme: true,
+} satisfies Partial<CaseDefinition>;
+
 const textos = (id: string) => ({ tituloKey: `caso.${id}.titulo`, introKey: `caso.${id}.intro`, lugarKey: `caso.${id}.lugar` });
 
 export const FENTANILO: CaseDefinition = {
@@ -22,11 +31,7 @@ export const FENTANILO: CaseDefinition = {
   accionesCriticas: ['comprobar_respuesta', 'evaluar_respiracion', 'llamar_911', 'naloxona', 'abrir_via_aerea', 'apoyo_respiratorio', 'posicion_lateral', 'no_dejar_sola'],
   dosisExtraSiRespira: true,
   revision: CLINICA.revision,
-  // Prueba vertical de la fase 2 (árbol v2). Los signos críticos son responder y respirar: las pupilas y el color se
-  // pueden revisar, pero no retrasan la llamada ni la naloxona. REQUIERE REVISIÓN CLÍNICA.
-  arbol: 'v2',
-  signosCriticos: ['responsiveness_checked', 'breathing_checked'],
-  superficieFirme: true,
+  ...V2,
 };
 
 export const PASTILLAS: CaseDefinition = {
@@ -37,6 +42,7 @@ export const PASTILLAS: CaseDefinition = {
   accionesCriticas: ['comprobar_respuesta', 'evaluar_respiracion', 'llamar_911', 'naloxona', 'abrir_via_aerea', 'apoyo_respiratorio', 'posicion_lateral', 'no_dejar_sola'],
   dosisExtraSiRespira: true,
   revision: CLINICA.revision,
+  ...V2,
 };
 
 // Xilazina: la naloxona no revierte la xilazina, pero se da igual (CDC). La persona puede respirar bien y seguir
@@ -49,6 +55,7 @@ export const XILAZINA: CaseDefinition = {
   accionesCriticas: ['comprobar_respuesta', 'evaluar_respiracion', 'llamar_911', 'naloxona', 'abrir_via_aerea', 'apoyo_respiratorio', 'posicion_lateral', 'no_dejar_sola'],
   dosisExtraSiRespira: false,
   revision: CLINICA.revision,
+  ...V2,
 };
 
 // Adulto mayor en paro: no respira, solo jadea. La RCP va de inmediato (AHA 2025).
@@ -60,6 +67,7 @@ export const TARDIO: CaseDefinition = {
   accionesCriticas: ['comprobar_respuesta', 'evaluar_respiracion', 'llamar_911', 'rcp', 'naloxona', 'posicion_lateral', 'no_dejar_sola'],
   dosisExtraSiRespira: true,
   revision: CLINICA.revision,
+  ...V2,
 };
 
 export const CASOS_ARBOL: Record<string, CaseDefinition> = { fentanilo: FENTANILO, pastillas: PASTILLAS, xilazina: XILAZINA, tardio: TARDIO };
