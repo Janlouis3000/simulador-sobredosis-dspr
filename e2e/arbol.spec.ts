@@ -36,6 +36,10 @@ test('axe sin violaciones en menús, paso, resumen, demostración, práctica, co
   await expect(page.locator('#paso-titulo')).toHaveText('Antes de darle la naloxona, ¿cómo pones a la persona?');
   await revisarAccesibilidad(page, 'vía aérea antes de la naloxona');
   await page.getByRole('button', { name: /inclinarle la cabeza/ }).click();
+  // Caso 1 (árbol v2): respira muy lento; las respiraciones de rescate van antes de la naloxona.
+  await expect(page.locator('#paso-titulo')).toHaveText('Ya llamaste al 9-1-1. No despierta y respira muy lento. Antes de darle la naloxona, ¿qué haces?');
+  await revisarAccesibilidad(page, 'respiraciones de rescate antes de la naloxona');
+  await page.getByRole('button', { name: /^Dar respiraciones de rescate/ }).click();
   await revisarAccesibilidad(page, 'demostración de naloxona');
   await page.getByRole('button', { name: 'Omitir demostración' }).click();
   await page.getByRole('button', { name: /^Pulgar en el émbolo/ }).click();
@@ -133,7 +137,7 @@ test('escena 3D: los iconos sobre la persona escogen la opción y la naloxona se
   // Los iconos repiten la lista: no entran en el orden de Tab ni los anuncia el lector de pantalla.
   expect(await page.locator('.marca').evaluateAll((ms) => ms.every((m) => m.getAttribute('aria-hidden') === 'true' && (m as HTMLElement).tabIndex === -1))).toBe(true);
   await page.getByRole('button', { name: /mirar el pecho/ }).click();
-  for (const n of [/^Ya sé si responde/, 'Continuar', /^Llamar al 9-1-1 y poner/, 'Continuar', /inclinarle la cabeza/, 'Omitir demostración', /^Pulgar en el émbolo/, 'Siguiente', /^Nada: viene/, 'Siguiente', /^Introduzco/, 'Dar la naloxona'])
+  for (const n of [/^Ya sé si responde/, 'Continuar', /^Llamar al 9-1-1 y poner/, 'Continuar', /inclinarle la cabeza/, /^Dar respiraciones de rescate/, 'Omitir demostración', /^Pulgar en el émbolo/, 'Siguiente', /^Nada: viene/, 'Siguiente', /^Introduzco/, 'Dar la naloxona'])
     await page.getByRole('button', { name: n }).click();
   await expect(page.locator('.estado')).toContainText('Te quedan 1 de 2 dispositivos');
   await page.waitForTimeout(5500); // la animación de la dosis termina y la cámara vuelve
@@ -226,7 +230,7 @@ const EXPLICACION = 'Así se sostiene: los dedos a cada lado de la boquilla y el
 async function hastaPractica(page: import('@playwright/test').Page, modo: RegExp) {
   await page.goto('arbol.html');
   await entrar(page, /^Fentanilo/, modo);
-  for (const n of ['Continuar', 'Continuar', /Mirar rápido/, /frotarle el centro/, /mirar el pecho/, /^Ya sé si responde/, 'Continuar', /^Llamar al 9-1-1 y poner/, 'Continuar', /inclinarle la cabeza/, 'Omitir demostración'])
+  for (const n of ['Continuar', 'Continuar', /Mirar rápido/, /frotarle el centro/, /mirar el pecho/, /^Ya sé si responde/, 'Continuar', /^Llamar al 9-1-1 y poner/, 'Continuar', /inclinarle la cabeza/, /^Dar respiraciones de rescate/, 'Omitir demostración'])
     await page.getByRole('button', { name: n }).click();
 }
 for (const [modo, etiqueta] of [['guiado', /Modo guiado/], ['sin guía', /Modo sin guía/]] as const) {

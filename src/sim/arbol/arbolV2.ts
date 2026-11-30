@@ -8,6 +8,8 @@
 // - Al despertar, la persona puede declinar el transporte después de que le expliquen el riesgo con respeto.
 // - Al despertar se ven los efectos de la naloxona (abstinencia de golpe, sudor, náuseas, nariz reseca o congestionada)
 //   y se recuerda que su efecto dura de 20 a 90 minutos (indicación de la persona a cargo, 30 de noviembre de 2026).
+// - Si respira muy lento: 9-1-1, vía aérea, respiraciones de rescate y después la naloxona; de lado cuando ya respira
+//   por su cuenta (indicación de la persona a cargo, 30 de noviembre de 2026).
 // Los casos 2 a 4 siguen con el árbol v1 hasta que se apruebe esta prueba.
 import { CLINICA } from '../config/clinica';
 import type { Ancla, DecisionNode, DecisionOption, DecisionTree, Fase, Icono } from '../tipos';
@@ -70,6 +72,34 @@ const evalInicial: DecisionNode = {
   routes: { responde: 'vigilar', respira_normal: 'lateral', respira_anormal: 'llamar', no_respira: 'llamar_paro' },
 };
 
+// ---------- Respira muy lento: ayudarle a respirar antes de la naloxona ----------
+// Indicación de la persona a cargo (30 de noviembre de 2026): después de llamar al 9-1-1, las respiraciones de rescate
+// (o la RCP si no respira) son la acción más importante y van antes de la naloxona; después de la naloxona, si respira
+// por su cuenta, de lado. REQUIERE REVISIÓN CLÍNICA. El operador del 9-1-1 lo dice en promptKeyPorPerfil.
+const operador = de('operador', {
+  promptKeyPorPerfil: { cpr_trained: 'nodo.operador_v2.cpr_trained', basic_responder: 'nodo.operador_v2.basic_responder', unsure: 'nodo.operador_v2.unsure' },
+});
+const viaAerea = de('via_aerea', {
+  omitirA: 'ventilar_antes',
+  options: [opDe('via_aerea', 'abrir', { next: 'ventilar_antes' }), opDe('via_aerea', 'sin_abrir', { next: 'ventilar_antes' })],
+});
+const ventilarAntes: DecisionNode = {
+  id: 'ventilar_antes', type: 'choice', promptKey: 'nodo.ventilar_antes.prompt', pistaKey: 'pista.ventilar_antes', requiereRevisionClinica: true, ...fase('ayuda'),
+  options: [
+    op('ventilar_antes', 'respiraciones', 'naloxona', 'correcta', {
+      perfiles: ['cpr_trained'], ...icono('boca', 'respirar'),
+      effects: { elapsedSeconds: T.respiracionesRescate, accionMotor: 'breaths', abrirViaAerea: true, requiredActions: ['apoyo_respiratorio'] },
+    }),
+    op('ventilar_antes', 'operador', 'naloxona', 'correcta', {
+      perfiles: ['basic_responder', 'unsure'], ...icono('cabeza', 'via'),
+      effects: { elapsedSeconds: T.vigilar, abrirViaAerea: true, requiredActions: ['apoyo_respiratorio'] },
+    }),
+    // Darla ya no es un error (la naloxona salva vidas), pero tarda en hacer efecto y el oxígeno sigue bajando.
+    op('ventilar_antes', 'naloxona', 'naloxona', 'aceptable', { ...icono('kit', 'naloxona') }),
+    op('ventilar_antes', 'esperar', 'ventilar_antes', 'incorrecta', { ...icono('piernas', 'reloj'), effects: { elapsedSeconds: T.vigilar, clinicalSafety: -1 } }),
+  ],
+};
+
 // ---------- RCP: solo boca arriba ----------
 const rcp = de('rcp', {
   options: [
@@ -130,7 +160,7 @@ const nodos: DecisionNode[] = [
   de('aviso'), de('encontrar'),
   de('seguridad', { options: v1.get('seguridad')?.options?.map((o) => ({ ...structuredClone(o), next: 'evaluar' })) }),
   evaluar, evalInicial,
-  de('llamar'), de('llamar_paro'), de('operador'), de('via_aerea'), de('naloxona'), de('apoyo'), de('ventilar'),
+  de('llamar'), de('llamar_paro'), operador, viaAerea, ventilarAntes, de('naloxona'), de('apoyo'), de('ventilar'),
   rcp, de('reevaluar'), de('decidir'), de('lateral'), de('vigilar'), de('eval_vigilar'),
   arcadas, vomito, de('paro'), de('pulso'),
   de('despierta', { next: 'eval_transporte' }), evalTransporte, transporte,

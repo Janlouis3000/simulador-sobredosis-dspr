@@ -141,6 +141,53 @@ describe('2-5 y 8. posición del cuerpo', () => {
   });
 });
 
+describe('respiraciones de rescate antes de la naloxona (persona a cargo, 30 de noviembre de 2026)', () => {
+  const orden = (p: Partida, re: RegExp) => pasos(p).findIndex((x) => re.test(x));
+  it('respira muy lento: 9-1-1, vía aérea y respiraciones de rescate antes de la naloxona', () => {
+    const p = hasta('apoyo');
+    const llamar = orden(p, /^llamar\.altavoz$/), via = orden(p, /^via_aerea\.abrir$/);
+    const resp = orden(p, /^ventilar_antes\.respiraciones$/), nalox = orden(p, /^naloxona\./);
+    expect([llamar, via, resp, nalox].every((i) => i >= 0)).toBe(true);
+    expect(llamar).toBeLessThan(via);
+    expect(via).toBeLessThan(resp);
+    expect(resp).toBeLessThan(nalox);
+  });
+  it('después de la naloxona, si respira por su cuenta, de lado', () => {
+    const p = hasta('lateral');
+    expect(orden(p, /^naloxona\./)).toBeGreaterThanOrEqual(0);
+    const o = opcionesDisponibles(ctx, p).find((x) => x.id === 'de_lado');
+    expect(o?.calidad).toBe('correcta');
+    expect(elegir(ctx, p, 'de_lado').sim.position).toBe('lado');
+  });
+  it('sin capacitación en RCP: seguir al operador para ayudarle a respirar, y después la naloxona', () => {
+    for (const perfil of ['basic_responder', 'unsure'] as const) {
+      const p = hasta('ventilar_antes', perfil);
+      expect(ids(p)).toContain('operador');
+      expect(ids(p)).not.toContain('respiraciones');
+      expect(elegir(ctx, p, 'operador').nodo).toBe('naloxona');
+    }
+  });
+  it('dar la naloxona sin ayudarle a respirar es aceptable, no lo mejor; esperar es incorrecto', () => {
+    const p = hasta('ventilar_antes');
+    const op = (id: string) => opcionesDisponibles(ctx, p).find((x) => x.id === id);
+    expect(op('respiraciones')?.calidad).toBe('correcta');
+    expect(op('naloxona')?.calidad).toBe('aceptable');
+    expect(elegir(ctx, p, 'naloxona').nodo).toBe('naloxona');
+    expect(op('esperar')?.calidad).toBe('incorrecta');
+  });
+  it('el operador dice primero las respiraciones y después la naloxona', () => {
+    for (const perfil of PERFILES) {
+      const t = textos[`nodo.operador_v2.${perfil}`] ?? '';
+      expect(t.indexOf('respirar')).toBeGreaterThan(-1);
+      expect(t.indexOf('respirar')).toBeLessThan(t.indexOf('naloxona'));
+    }
+  });
+  it('los casos con el árbol v1 no tienen este paso', () => {
+    expect(ARBOL.nodes.some((n) => n.id === 'ventilar_antes')).toBe(false);
+    expect(ARBOL.nodes.find((n) => n.id === 'via_aerea')?.options?.every((o) => o.next === 'naloxona')).toBe(true);
+  });
+});
+
 describe('6-7. saliva, arcadas y vómito', () => {
   it('con las mejores respuestas, las señales llegan antes del vómito y se pone de lado a tiempo', () => {
     for (const perfil of PERFILES) {
