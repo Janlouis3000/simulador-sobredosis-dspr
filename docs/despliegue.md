@@ -11,11 +11,12 @@ Hay tres formas de distribuirlo. Las tres salen del mismo código.
 ## Sitio web (`dist-web/`)
 
 - **Páginas:**
-  - `arbol.html`: el simulador por pasos con árbol de decisiones: menú, tutorial, cuatro escenarios, modo guiado o sin guía y escena 3D con iconos sobre la persona. Es el recomendado para la comunidad y para teléfonos.
-  - `index.html`: el simulador clásico con escena 3D y acciones libres.
+  - `index.html` (la dirección principal) y `arbol.html`: la misma página, el simulador por pasos con árbol de decisiones: menú, tutorial, cuatro escenarios, modo guiado o sin guía y escena 3D con iconos sobre la persona. Es el recomendado para la comunidad y para teléfonos. `arbol.html` sigue funcionando para los enlaces e iframes que ya lo usan.
+  - `clasico.html`: el simulador clásico con escena 3D y acciones libres. El árbol tiene un enlace a esta página ("Abrir el simulador clásico").
+  - En el código fuente y en `npm run dev`, `index.html` sigue siendo el clásico: el build web (`vite.web.config.js`) cambia los nombres al final.
 - **Tamaños.** Cada página baja solo lo suyo:
-  - `arbol.html`: unos 122 KB comprimidos (React, el árbol y los textos) y las cuatro miniaturas de los escenarios (unos 25 KB cada una). La escena 3D (three.js, unos 184 KB comprimidos) y los modelos del caso se bajan al comenzar un escenario. Sin WebGL sigue funcionando con la lista de opciones.
-  - `index.html`: unos 195 KB comprimidos de código (three.js).
+  - El árbol: unos 122 KB comprimidos (React, el árbol y los textos) y las cuatro miniaturas de los escenarios (unos 25 KB cada una). La escena 3D (three.js, unos 184 KB comprimidos) y los modelos del caso se bajan al comenzar un escenario. Sin WebGL sigue funcionando con la lista de opciones.
+  - `clasico.html`: unos 195 KB comprimidos de código (three.js).
   - Modelos 3D: de 0.5 a 1.2 MB cada uno. Un caso baja una persona (0.58 a 0.74 MB) y su escenario (0.49 a 1.2 MB). El clásico baja solo los del caso escogido, cuando se escoge.
 - **Rutas relativas:** funciona en cualquier carpeta del servidor, por ejemplo `https://www.salud.pr.gov/simulador/arbol.html`.
 - **Requisitos del servidor:** es un sitio estático (HTML, JS, CSS, GLB) y no necesita base de datos ni servidor de aplicaciones. Sirve cualquier servidor web, Azure Static Web Apps, GitHub Pages o un bucket de S3.

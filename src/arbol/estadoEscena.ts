@@ -14,6 +14,10 @@ export interface EstadoEscena {
   cyan: number;
   cons: number;
   vomit: boolean;
+  /** Árbol v2: saliva y arcadas antes del vómito (la boca abierta, sin charco). */
+  arcadas: boolean;
+  /** Árbol v2: despierta con efectos visibles de la naloxona (sudor, temblor, se frota la nariz). */
+  efectos: boolean;
   phone: boolean;
   /** Dispositivos usados, también el que se perdió en el aire (deja de verse en el piso). */
   dosesUsed: number;
@@ -43,6 +47,8 @@ export function estadoEscena(p: Partida, anim: AccionMotor, dialogo: DialoguePro
     cyan: Math.max(0, Math.min(1, (92 - s.o2) / 42)),
     cons: d.cons,
     vomit: s.vomitAt !== null && s.t - s.vomitAt < 600,
+    arcadas: p.flags.includes('senales_vomito') && s.vomitAt === null && s.vomitPending !== null,
+    efectos: p.flags.includes('efectos_naloxona') && d.cons === 3,
     phone: s.called911 !== null,
     dosesUsed: s.doses.length,
     dosisAplicadas: s.doses.filter((d) => d.f > 0).length,

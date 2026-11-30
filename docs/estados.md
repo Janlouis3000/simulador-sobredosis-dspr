@@ -78,7 +78,7 @@ El foco va al título de cada pantalla menos en `sim` y `repaso`, que ponen el f
 
 Una dosis no puede empezar durante la arcada: en el árbol el vómito lleva a su propio nodo, y en el clásico abre un diálogo que bloquea las acciones.
 
-## 3. Simulador clásico (`index.html`, `src/ui.js`)
+## 3. Simulador clásico (`index.html` en el código, `clasico.html` en el sitio web; `src/ui.js`)
 
 - **Pantallas**: `intro` → `sim` (`startSim`) → `result` (`showResult`) → `sim` ("Repetir este caso") o `intro` ("Escoger otro caso"). Fuera de `sim` la escena se pausa.
 - **Candados**:

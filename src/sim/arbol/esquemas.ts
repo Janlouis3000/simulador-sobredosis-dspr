@@ -8,8 +8,9 @@ const id = z.string().regex(/^[a-z0-9_]+$/, 'solo minúsculas, números y _');
 const clave = z.string().min(3);
 const perfil = z.enum(['cpr_trained', 'basic_responder', 'unsure']);
 const accionCritica = z.enum(['comprobar_respuesta', 'evaluar_respiracion', 'llamar_911', 'naloxona', 'abrir_via_aerea', 'apoyo_respiratorio', 'rcp', 'posicion_lateral', 'vigilar', 'no_dejar_sola', 'segunda_dosis']);
-const clasificacion = z.enum(['responde', 'no_responde', 'respira_normal', 'respira_anormal', 'no_respira']);
-const condicion = z.enum(['intervalo_dosis_cumplido', 'quedan_dispositivos', 'sin_911', 'con_911', 'no_responde', 'sin_naloxona', 'dosis_extra_si_respira', 'via_aerea_abierta']);
+const clasificacion = z.enum(['responde', 'no_responde', 'respira_normal', 'respira_anormal', 'no_respira', 'acepta_transporte', 'rechaza_transporte']);
+const condicion = z.enum(['intervalo_dosis_cumplido', 'quedan_dispositivos', 'sin_911', 'con_911', 'no_responde', 'sin_naloxona', 'dosis_extra_si_respira', 'via_aerea_abierta',
+  'signos_criticos', 'de_lado', 'boca_arriba', 'rcp_permitida']);
 
 export const EsquemaOpcion = z.object({
   id,
@@ -21,6 +22,7 @@ export const EsquemaOpcion = z.object({
   ancla: z.enum(['cabeza', 'ojos', 'boca', 'pecho', 'cadera', 'mano', 'piernas', 'telefono', 'kit']).optional(),
   icono: z.enum(['mano', 'voz', 'ojo', 'respirar', 'telefono', 'naloxona', 'corazon', 'lado', 'reloj', 'gota', 'via']).optional(),
   requiere: z.array(condicion).optional(),
+  ocultarSiFlags: z.array(id).optional(),
   effects: z.object({
     elapsedSeconds: z.number().int().nonnegative().optional(),
     accionMotor: z.enum(['none', 'breaths', 'cpr']).optional(),
@@ -35,6 +37,8 @@ export const EsquemaOpcion = z.object({
     communication: z.number().optional(),
     requiredActions: z.array(accionCritica).optional(),
     flags: z.array(id).optional(),
+    observa: z.array(z.enum(['respuesta', 'respiracion', 'color', 'pupilas'])).optional(),
+    observacionKey: clave.optional(),
   }).strict().optional(),
 }).strict();
 
@@ -45,7 +49,7 @@ export const EsquemaNodo = z.object({
   promptKeyPorPerfil: z.partialRecord(perfil, clave).optional(),
   options: z.array(EsquemaOpcion).optional(),
   next: id.optional(),
-  evalua: z.enum(['respuesta', 'respiracion', 'respiracion_propia']).optional(),
+  evalua: z.enum(['respuesta', 'respiracion', 'respiracion_propia', 'inicial', 'transporte']).optional(),
   routes: z.partialRecord(clasificacion, id).optional(),
   omitirSi: condicion.optional(),
   omitirA: id.optional(),
@@ -60,7 +64,8 @@ export const EsquemaArbol = z.object({
   id,
   inicio: id,
   nodes: z.array(EsquemaNodo).min(1),
-  interrupciones: z.partialRecord(z.enum(['arrest', 'rosc', 'vomit', 'awake', 'ems', 'death', 'timeout']), id),
+  interrupciones: z.partialRecord(z.enum(['arrest', 'rosc', 'vomit', 'awake', 'ems', 'death', 'timeout', 'arcadas']), id),
+  reglas: z.object({ posicion: z.boolean().optional(), senalesVomito: z.boolean().optional(), tiempos: z.boolean().optional(), efectosNaloxona: z.boolean().optional() }).strict().optional(),
 }).strict();
 
 export const EsquemaCaso = z.object({
@@ -75,6 +80,9 @@ export const EsquemaCaso = z.object({
   accionesCriticas: z.array(accionCritica).min(1),
   dosisExtraSiRespira: z.boolean(),
   revision: z.object({ estado: z.enum(['pendiente', 'aprobado']), fecha: z.string().nullable(), revisadoPor: z.string().nullable(), fuentes: z.array(z.string()) }),
+  arbol: z.enum(['v1', 'v2']).optional(),
+  signosCriticos: z.array(id).min(1).optional(),
+  superficieFirme: z.boolean().optional(),
 });
 
 const texto = z.string().min(1);

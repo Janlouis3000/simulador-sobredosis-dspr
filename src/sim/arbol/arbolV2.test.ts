@@ -1,0 +1,307 @@
+// Árbol v2 (prueba vertical de la fase 2, caso 1): evaluación sin orden fijo, posición del cuerpo, señales de
+// vómito, tiempo de cada acción y transporte declinado después de una explicación respetuosa.
+import { describe, expect, it } from 'vitest';
+import es from '../../content/locales/es-PR.json';
+import { DIALOGOS } from '../../arbol/contexto';
+import { CASOS_ARBOL, FENTANILO, PASTILLAS, TARDIO, XILAZINA } from '../casos/casos';
+import { CLINICA } from '../config/clinica';
+import { cumple, crearPartida, elegir, nodo, opcionesDisponibles, perfilDialogo, responderDialogo, seguirDialogo } from '../interprete';
+import { alAzar, ctxDe, jugar, mejor, semilla } from '../prueba-util';
+import { calcularResultado } from '../retro';
+import { costoDeOpcion } from '../tiempo';
+import { PERFILES } from '../tipos';
+import type { Partida } from '../tipos';
+import { ARBOL } from './arbol';
+import { ARBOL_V2 } from './arbolV2';
+import { arbolDe } from './registro';
+import { validateDecisionTree } from './validar';
+
+const textos = es as Record<string, string>;
+const ctx = ctxDe(FENTANILO);
+const ids = (p: Partida) => opcionesDisponibles(ctx, p).map((o) => o.id);
+const hasta = (nodoId: string, perfil: Partida['perfil'] = 'cpr_trained') => jugar(ctx, perfil, mejor, (p) => p.nodo === nodoId).p;
+const pasos = (p: Partida) => p.registro.map((r) => `${r.nodo}.${r.opcion}`);
+/** Copia de la partida en el nodo de la RCP, en paro y en la posición pedida (para probar las reglas de posición). */
+function enParo(position: 'espalda' | 'lado'): Partida {
+  const p = structuredClone(hasta('evaluar'));
+  p.sim.arrest = true; p.sim.position = position; p.nodo = 'rcp';
+  return p;
+}
+
+describe('registro y validación', () => {
+  it('el caso 1 usa el árbol v2; los casos 2 a 4 siguen con el v1', () => {
+    expect(arbolDe(FENTANILO)).toBe(ARBOL_V2);
+    for (const c of [PASTILLAS, XILAZINA, TARDIO]) expect(arbolDe(c)).toBe(ARBOL);
+    expect(ctx.arbol).toBe(ARBOL_V2);
+  });
+  it('el árbol v2 no tiene errores con el caso 1 (nodos, rutas, textos, diálogo)', () => {
+    const r = validateDecisionTree(ARBOL_V2, { caso: FENTANILO, dialogos: DIALOGOS, textos });
+    expect(r.errores).toEqual([]);
+  });
+  it('no cambia el árbol v1: copia sus nodos sin compartir objetos', () => {
+    const v1 = structuredClone(ARBOL);
+    void ARBOL_V2;
+    expect(ARBOL).toEqual(v1);
+    const evaluarV1 = ARBOL.nodes.find((n) => n.id === 'rcp');
+    const evaluarV2 = ARBOL_V2.nodes.find((n) => n.id === 'rcp');
+    expect(evaluarV2).not.toBe(evaluarV1);
+  });
+});
+
+describe('1. identificación de síntomas sin orden obligatorio', () => {
+  it('la evaluación ofrece respuesta, respiración, color y pupilas a la vez; "actuar" aparece con los signos críticos', () => {
+    const p = hasta('evaluar');
+    expect(ids(p)).toEqual(expect.arrayContaining(['respuesta', 'respiracion', 'color', 'pupilas']));
+    expect(ids(p)).not.toContain('actuar');
+  });
+  it.each([
+    ['respuesta', 'respiracion'],
+    ['respiracion', 'respuesta'],
+    ['pupilas', 'respiracion', 'color', 'respuesta'],
+  ])('en cualquier orden (%s → …) lleva a pedir ayuda', (...orden) => {
+    let p = hasta('evaluar');
+    for (const o of orden) { p = elegir(ctx, p, o); expect(p.nodo).toBe('evaluar'); }
+    expect(ids(p)).toContain('actuar');
+    p = elegir(ctx, p, 'actuar');
+    expect(p.nodo).toBe('llamar');
+  });
+  it('cada revisión se hace una vez y deja lo observado; las pupilas y el color no son requisito', () => {
+    let p = hasta('evaluar');
+    p = elegir(ctx, p, 'respiracion');
+    expect(ids(p)).not.toContain('respiracion');
+    expect(p.observaciones.some((o) => o.clave.startsWith('obs.respiracion.'))).toBe(true);
+    expect(p.flags).toContain('abnormal_breathing_identified');
+    p = elegir(ctx, p, 'respuesta');
+    expect(p.flags).not.toContain('pupils_checked');
+    expect(p.flags).not.toContain('skin_color_checked');
+    expect(cumple(ctx, p, 'signos_criticos')).toBe(true);
+  });
+  it('las pupilas no retrasan la llamada: sin mirarlas se llama antes', () => {
+    let sin = hasta('evaluar');
+    for (const o of ['respuesta', 'respiracion', 'actuar']) sin = elegir(ctx, sin, o);
+    expect(sin.nodo).toBe('llamar');
+    let con = hasta('evaluar');
+    for (const o of ['pupilas', 'respuesta', 'respiracion', 'actuar']) con = elegir(ctx, con, o);
+    expect(con.nodo).toBe('llamar');
+    expect(sin.sim.t).toBeLessThan(con.sim.t);
+  });
+  it('un mito es incorrecto, consume su tiempo y se puede seguir evaluando', () => {
+    const p0 = hasta('evaluar');
+    const p = elegir(ctx, p0, 'agua');
+    expect(p.nodo).toBe('evaluar');
+    expect(p.registro.at(-1)?.calidad).toBe('incorrecta');
+    expect(p.sim.t).toBeGreaterThan(p0.sim.t);
+    expect(p.sim.myths).toBe(1);
+  });
+  it('la respiración muy lenta lleva a llamar; sin respiración, a llamar y RCP', () => {
+    const evalInicial = ARBOL_V2.nodes.find((n) => n.id === 'eval_inicial');
+    expect(evalInicial?.routes).toMatchObject({ respira_anormal: 'llamar', no_respira: 'llamar_paro', respira_normal: 'lateral', responde: 'vigilar' });
+  });
+});
+
+describe('2-5 y 8. posición del cuerpo', () => {
+  it('nunca se ofrece RCP de lado; primero se pone boca arriba', () => {
+    let p = enParo('lado');
+    expect(ids(p)).toContain('boca_arriba');
+    expect(ids(p)).not.toContain('rcp_30_2');
+    expect(ids(p)).not.toContain('compresiones_guiadas');
+    expect(() => elegir(ctx, p, 'rcp_30_2')).toThrow();
+    p = elegir(ctx, p, 'boca_arriba');
+    expect(p.sim.position).toBe('espalda');
+    expect(p.nodo).toBe('rcp');
+    expect(ids(p)).toContain('rcp_30_2');
+  });
+  it('boca arriba y en paro: RCP y naloxona se ofrecen juntas (la naloxona no reemplaza la RCP)', () => {
+    const p = enParo('espalda');
+    expect(ids(p)).toEqual(expect.arrayContaining(['rcp_30_2', 'naloxona']));
+    expect(ids(p)).not.toContain('boca_arriba');
+  });
+  it('sin una superficie firme no se ofrecen compresiones', () => {
+    const c = ctxDe({ ...FENTANILO, superficieFirme: false });
+    const p = enParo('espalda');
+    expect(cumple(c, p, 'rcp_permitida')).toBe(false);
+  });
+  it('si no está en paro, la RCP no está permitida', () => {
+    const p = enParo('espalda');
+    p.sim.arrest = false;
+    expect(cumple(ctx, p, 'rcp_permitida')).toBe(false);
+  });
+  it('las respiraciones de rescate se dan boca arriba (si estaba de lado, se voltea)', () => {
+    let p = hasta('ventilar');
+    p = structuredClone(p); p.sim.position = 'lado';
+    p = elegir(ctx, p, 'respiraciones');
+    expect(p.registro.at(-1)?.opcion).toBe('respiraciones');
+    // Si después sigue sin respiración normal, se ve boca arriba; si ya respira por su cuenta, la regla la pone de lado.
+    expect(['espalda', 'lado']).toContain(p.sim.position);
+  });
+  it('cuando respira por su cuenta se ofrece la posición lateral como correcta', () => {
+    const p = hasta('lateral');
+    const o = opcionesDisponibles(ctx, p).find((x) => x.id === 'de_lado');
+    expect(o?.calidad).toBe('correcta');
+  });
+});
+
+describe('6-7. saliva, arcadas y vómito', () => {
+  it('con las mejores respuestas, las señales llegan antes del vómito y se pone de lado a tiempo', () => {
+    for (const perfil of PERFILES) {
+      const { p } = jugar(ctx, perfil, mejor);
+      const i = pasos(p).indexOf('arcadas.de_lado');
+      expect(i, perfil).toBeGreaterThanOrEqual(0);
+      expect(p.flags).toEqual(expect.arrayContaining(['senales_vomito', 'de_lado_antes_del_vomito', 'vomito_de_lado']));
+      expect(p.sim.aspirated).toBe(false);
+      expect(p.observaciones.findIndex((o) => o.clave === 'obs.evento.senales_vomito'))
+        .toBeLessThan(p.observaciones.findIndex((o) => o.clave === 'obs.evento.vomito_de_lado'));
+      expect(pasos(p).some((x) => x.startsWith('vomito.'))).toBe(false);
+    }
+  });
+  it('el vómito llega unos segundos después de las señales (ventanaVomito), sin cambiar el motor', () => {
+    const p = hasta('arcadas');
+    expect(p.sim.vomitAt).toBeNull();
+    expect(p.sim.vomitPending).toBe(p.sim.t + CLINICA.tiempos.ventanaVomito);
+  });
+  it('si no la pone de lado, vomita boca arriba y se ve el riesgo de aspiración; seguir = broncoaspiración', () => {
+    let p = hasta('arcadas');
+    p = elegir(ctx, p, 'barbilla');
+    expect(p.sim.vomitAt).not.toBeNull();
+    expect(p.nodo).toBe('vomito');
+    expect(nodo(ctx, 'vomito').promptKey).toBe('nodo.vomito_v2.prompt');
+    const aspira = elegir(ctx, p, 'seguir');
+    expect(aspira.sim.aspirated).toBe(true);
+    expect(calcularResultado(FENTANILO, aspira).reforzar.map((x) => x.id)).toContain('broncoaspiro');
+    const lado = elegir(ctx, p, 'de_lado');
+    expect(lado.sim.aspirated).toBe(false);
+    expect(lado.sim.position).toBe('lado');
+    expect(lado.flags).toContain('vomito_de_lado');
+  });
+  it('esperar con las señales también es incorrecto', () => {
+    const p = hasta('arcadas');
+    expect(opcionesDisponibles(ctx, p).find((o) => o.id === 'esperar')?.calidad).toBe('incorrecta');
+    expect(opcionesDisponibles(ctx, p).find((o) => o.id === 'barbilla')?.calidad).toBe('incorrecta');
+  });
+  it('ninguna opción del árbol v2 dice "limpiar" la boca', () => {
+    const etiquetas = ARBOL_V2.nodes.flatMap((n) => (n.options ?? []).map((o) => textos[o.labelKey] ?? ''));
+    expect(etiquetas.filter((x) => /limpi/i.test(x))).toEqual([]);
+  });
+});
+
+describe('9-10. tiempo de cada acción y ambulancia', () => {
+  it('cada opción con tiempo avanza el reloj exactamente ese tiempo (si no hay un evento)', () => {
+    const p0 = hasta('evaluar');
+    const o = opcionesDisponibles(ctx, p0).find((x) => x.id === 'color');
+    const p = elegir(ctx, p0, 'color');
+    expect(p.sim.t - p0.sim.t).toBe(costoDeOpcion(o!));
+  });
+  it('todas las opciones que consumen tiempo tienen un costo positivo', () => {
+    for (const n of ARBOL_V2.nodes) for (const o of n.options ?? []) {
+      const c = costoDeOpcion(o);
+      if (c !== null) expect(c, `${n.id}.${o.id}`).toBeGreaterThan(0);
+    }
+  });
+});
+
+describe('11. transporte declinado después de una explicación respetuosa', () => {
+  /** Al despertar, la primera combinación de respuestas (sin acciones) con la que se queda de mala gana. */
+  function despiertaDeMalaGana(): Partida {
+    const inicio = hasta('despierta');
+    const turnos = perfilDialogo(ctx).turnos;
+    const buscar = (p: Partida): Partida | null => {
+      const d = p.dialogo;
+      if (!d) return null;
+      if (d.fin) return d.fin === 'malaGana' ? seguirDialogo(ctx, p) : null;
+      if (d.ultima) return buscar(seguirDialogo(ctx, p));
+      for (const i of d.orden) {
+        if (turnos[d.turno]?.o[i]?.accion) continue;
+        const r = buscar(responderDialogo(ctx, p, i));
+        if (r) return r;
+      }
+      return null;
+    };
+    const p = buscar(inicio);
+    if (!p) throw new Error('Ninguna combinación de respuestas termina de mala gana');
+    return p;
+  }
+  it('si se queda de mala gana, la persona usuaria decide cómo responder al rechazo', () => {
+    const p = despiertaDeMalaGana();
+    expect(p.dialogo?.fin).toBe('malaGana');
+    expect(p.flags).not.toContain('calmo');
+    expect(p.nodo).toBe('transporte');
+  });
+  it('explicar con respeto es lo correcto; obligar, amenazar o sujetar nunca lo son', () => {
+    const p = despiertaDeMalaGana();
+    const ops = opcionesDisponibles(ctx, p);
+    expect(ops.find((o) => o.id === 'explicar')?.calidad).toBe('correcta');
+    for (const id of ['presionar', 'policia', 'sujetar', 'dejar']) expect(ops.find((o) => o.id === id)?.calidad, id).toBe('incorrecta');
+  });
+  it('declinar después de la explicación es un desenlace válido, con su texto en el informe', () => {
+    let p = elegir(ctx, despiertaDeMalaGana(), 'explicar');
+    expect(p.nodo).toBe('esperar');
+    expect(p.observaciones.some((o) => o.clave === 'obs.transporte.declina')).toBe(true);
+    p = jugar(ctx, 'cpr_trained', mejor, undefined, p).p;
+    const r = calcularResultado(FENTANILO, p);
+    expect(r.transporte).toBe('declined_transport_after_informed_persuasion');
+    expect(r.desenlace).not.toBe('riesgo');
+    expect(textos['resultado.transporte_declinado']).toMatch(/No puedes obligarla/);
+  });
+  it('si se calma, acepta el transporte y no se pregunta', () => {
+    const { p } = jugar(ctx, 'cpr_trained', mejor);
+    expect(p.dialogo?.fin).toBe('calma');
+    expect(pasos(p).some((x) => x.startsWith('transporte.'))).toBe(false);
+    expect(calcularResultado(FENTANILO, p).transporte).toBeNull();
+  });
+  it('irse porque no quiere ayuda deja a la persona en riesgo', () => {
+    const p = jugar(ctx, 'cpr_trained', mejor, undefined, elegir(ctx, despiertaDeMalaGana(), 'dejar')).p;
+    expect(p.terminada).toBe(true);
+    expect(calcularResultado(FENTANILO, p).reforzar.some((x) => x.id === 'transporte.dejar')).toBe(true);
+  });
+});
+
+describe('recorrido al azar del árbol v2', () => {
+  it('300 partidas al azar siempre terminan, el tiempo no retrocede, nunca hay RCP de lado y se visitan todos los nodos', () => {
+    const nodos = new Set<string>();
+    for (let i = 0; i < 300; i++) {
+      const c = ctxDe(FENTANILO, { azar: semilla(i) });
+      const pol = alAzar(semilla(5000 + i));
+      let p = crearPartida(c, PERFILES[i % 3] as Partida['perfil']);
+      for (let k = 0; k < 400 && !p.terminada; k++) {
+        const t0 = p.sim.t;
+        const ofrece = opcionesDisponibles(c, p).map((o) => o.id);
+        if (p.nodo === 'rcp' && p.sim.position === 'lado') expect(ofrece).not.toContain('rcp_30_2');
+        p = pol(c, p);
+        expect(p.sim.t).toBeGreaterThanOrEqual(t0);
+        nodos.add(p.nodo);
+      }
+      expect(p.terminada).toBe(true);
+    }
+    // llamar_paro: en el caso 1 la persona nunca empieza en paro; se prueba aparte (abajo).
+    const faltan = ARBOL_V2.nodes.filter((n) => n.type !== 'assessment' && !nodos.has(n.id) && !['aviso', 'llamar_paro'].includes(n.id)).map((n) => n.id);
+    expect(faltan).toEqual([]);
+  });
+  it('si al evaluar no respira o solo jadea (paro), se llama en altavoz y se empieza la RCP', () => {
+    let p = structuredClone(hasta('evaluar'));
+    p.sim.arrest = true;
+    for (const o of ['respuesta', 'respiracion', 'actuar']) p = elegir(ctx, p, o);
+    expect(p.nodo).toBe('llamar_paro');
+  });
+  it('los otros casos no cambian: siguen sin el paso de evaluación libre', () => {
+    for (const c of Object.values(CASOS_ARBOL).filter((x) => x.id !== 'fentanilo'))
+      expect(ctxDe(c).arbol.nodes.some((n) => n.id === 'evaluar')).toBe(false);
+  });
+});
+
+describe('efectos de la naloxona y su duración', () => {
+  it('al despertar por la naloxona se ven sus efectos y el informe recuerda abstinencia, otras sustancias y 20 a 90 minutos', () => {
+    const { p } = jugar(ctx, 'cpr_trained', mejor);
+    expect(p.flags).toContain('efectos_naloxona');
+    expect(p.observaciones.some((o) => o.clave === 'obs.despierta.efectos')).toBe(true);
+    const r = calcularResultado(FENTANILO, p);
+    expect(r.recordarKeys).toEqual(['resultado.recordar.abstinencia', 'resultado.recordar.otras', 'resultado.recordar.duracion']);
+    expect(textos['resultado.recordar.duracion']).toMatch(/20 a 90 minutos/);
+    expect(textos['dialogo.efectos_nota']).toMatch(/resequedad o congestión en la nariz/);
+  });
+  it('los casos con el árbol v1 no cambian: sin efectos ni "Después de la naloxona"', () => {
+    const c = ctxDe(PASTILLAS);
+    const { p } = jugar(c, 'cpr_trained', mejor);
+    expect(p.flags).not.toContain('efectos_naloxona');
+    expect(calcularResultado(PASTILLAS, p).recordarKeys).toEqual([]);
+  });
+});

@@ -88,7 +88,7 @@ export function App() {
             </div>
             <Navegadores />
             <p className="note">{t('inicio.aviso')}</p>
-            <p className="note"><a href="./index.html">{t('app.clasico')}</a></p>
+            <p className="note"><a href={import.meta.env.VITE_CLASICO ?? './index.html'}>{t('app.clasico')}</a></p>
           </section>
         )}
 

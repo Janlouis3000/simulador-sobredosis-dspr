@@ -14,7 +14,7 @@ test('árbol: funciona completo sin WebGL', async ({ page }) => {
 });
 
 test('clásico: sin WebGL avisa y la simulación sigue con signos y gráficas', async ({ page }) => {
-  await page.goto('index.html');
+  await page.goto('clasico.html');
   await page.locator('#case-fentanilo').click();
   await page.getByRole('button', { name: 'Comenzar' }).click();
   await expect(page.locator('#no3d')).toBeVisible();

@@ -6,7 +6,7 @@ const CASE_INFO = {
     lessons: [
       'El fentanilo es muy potente: puede hacer falta más de una dosis de naloxona. Espera 3 minutos antes de dar la segunda.',
       'Mientras la naloxona hace efecto, abrir la vía aérea y dar respiraciones de rescate es lo que lleva oxígeno al cerebro.',
-      'Cuando despierte puede sentirse mal y querer irse. No la dejes sola: la naloxona dura de 30 a 90 minutos y el fentanilo puede durar más.'
+      'Cuando despierte puede sentirse mal y querer irse. No la dejes sola: la naloxona dura de 20 a 90 minutos y el fentanilo puede durar más.'
     ]
   },
   // Caso 2: adolescente. El motor no cambia (mismos valores de "pastillas"); cambian la persona y el texto.
@@ -163,7 +163,7 @@ const DESPERTAR = {
         { t: '"Te entiendo. Pero el Narcan dura menos que lo que usaste: si usas ahora o te quedas solo, te puede volver la sobredosis. Quédate conmigo hasta que te revisen."', d: -30, ok: 'ok',
           fb: 'Explicar el riesgo sin juzgar y ofrecerle compañía es lo que más ayuda a que se quede.' },
         { t: '"No te vas. Te lo prohíbo."', d: 20, ok: 'no', fb: 'Darle órdenes a un adulto suele empeorar las cosas. Explícale el riesgo y quédate con él.' },
-        { t: 'Dejar que se vaya; ya está bien.', accion: 'irse', d: 0, ok: 'no', fb: 'La naloxona dura de 30 a 90 minutos y el fentanilo puede durar más.' },
+        { t: 'Dejar que se vaya; ya está bien.', accion: 'irse', d: 0, ok: 'no', fb: 'La naloxona dura de 20 a 90 minutos y el fentanilo puede durar más.' },
       ]},
     ],
     fin: {

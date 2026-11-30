@@ -5,7 +5,7 @@ import { createRoot } from 'react-dom/client';
 import '../styles.css';
 import './arbol.css';
 import es from '../content/locales/es-PR.json';
-import { ARBOL } from '../sim/arbol/arbol';
+import { arbolDe } from '../sim/arbol/registro';
 import { validateDecisionTree } from '../sim/arbol/validar';
 import { CASOS_ARBOL } from '../sim/casos/casos';
 import { App } from './App';
@@ -22,7 +22,7 @@ if (window.self !== window.top) {
 }
 
 const problemas = Object.values(CASOS_ARBOL).map((caso) =>
-  validateDecisionTree(ARBOL, { caso, dialogos: DIALOGOS, textos: es }));
+  validateDecisionTree(arbolDe(caso), { caso, dialogos: DIALOGOS, textos: es }));
 const errores = problemas.flatMap((p) => p.errores);
 if (import.meta.env.DEV) for (const a of problemas.flatMap((p) => p.advertencias)) console.warn(`[árbol] ${a.codigo}: ${a.mensaje}`);
 

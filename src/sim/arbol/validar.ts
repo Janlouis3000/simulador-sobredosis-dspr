@@ -16,8 +16,10 @@ export interface OpcionesValidacion {
   otrosIdiomas?: Record<string, Record<string, string>>;
 }
 
-const RUTAS: Record<'respuesta' | 'respiracion' | 'respiracion_propia', Clasificacion[]> = {
+const RUTAS: Record<NonNullable<DecisionNode['evalua']>, Clasificacion[]> = {
   respuesta: ['responde', 'no_responde'],
+  inicial: ['responde', 'respira_normal', 'respira_anormal', 'no_respira'],
+  transporte: ['acepta_transporte', 'rechaza_transporte'],
   respiracion: ['respira_normal', 'respira_anormal', 'no_respira'],
   respiracion_propia: ['respira_normal', 'respira_anormal', 'no_respira'],
 };
@@ -35,7 +37,7 @@ export function clavesDelArbol(tree: DecisionTree, caso?: CaseDefinition): strin
   const k: string[] = [];
   for (const n of tree.nodes) {
     k.push(n.promptKey, ...Object.values(n.promptKeyPorPerfil ?? {}).filter((x): x is string => Boolean(x)), ...(n.pistaKey ? [n.pistaKey] : []));
-    for (const o of n.options ?? []) k.push(o.labelKey, ...(o.feedbackKey ? [o.feedbackKey] : []));
+    for (const o of n.options ?? []) k.push(o.labelKey, ...(o.feedbackKey ? [o.feedbackKey] : []), ...(o.effects?.observacionKey ? [o.effects.observacionKey] : []));
   }
   if (caso) {
     k.push(caso.tituloKey, caso.introKey, caso.lugarKey, ...caso.objetivos.map((o) => o.textKey));

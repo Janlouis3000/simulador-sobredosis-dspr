@@ -100,6 +100,7 @@ export function Informe({ resultado: r, lecciones, decisiones, onRepetir, onOtro
       <div className={`verdict ${tono}`}>
         <h3>{t(`resultado.desenlace.${r.desenlace}`)}</h3>
         <p><b>{t(r.mensajeCentralKey)}</b></p>
+        {r.transporte === 'declined_transport_after_informed_persuasion' && <p>{t('resultado.transporte_declinado')}</p>}
       </div>
 
       <div className="two">
@@ -149,6 +150,13 @@ export function Informe({ resultado: r, lecciones, decisiones, onRepetir, onOtro
             })}
           </ol>
         </details>
+      )}
+
+      {r.recordarKeys.length > 0 && (
+        <section className="panel" aria-labelledby="inf-despues">
+          <h3 id="inf-despues">{t('resultado.despues_naloxona')}</h3>
+          <ul className="lessons">{r.recordarKeys.map((k) => <li key={k}>{t(k)}</li>)}</ul>
+        </section>
       )}
 
       {lecciones.length > 0 && (

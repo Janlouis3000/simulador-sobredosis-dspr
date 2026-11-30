@@ -573,11 +573,11 @@ function showResult() {
     else story = 'Pasó demasiado tiempo con muy poco oxígeno. Cada minuto cuenta: llamar al 9-1-1, abrir la vía aérea, dar naloxona y ayudar a respirar desde el principio cambia el resultado.';
   } else if (oc === 'dano') story = 'La ambulancia llegó y la persona vive, pero estuvo varios minutos con muy poco oxígeno. Puede quedar con problemas de memoria, movimiento o habla. Actuar más rápido en los primeros minutos reduce ese riesgo.';
   else if (oc === 'riesgo') story = extra.seFue
-    ? `Se fue alterad${x} antes de que l${x} revisaran. La naloxona dura de 30 a 90 minutos y lo que ${c.despertar === 'nota' ? 'usó' : 'tomó'} puede durar más: puede volver a dejar de respirar sin nadie cerca.`
+    ? `Se fue alterad${x} antes de que l${x} revisaran. La naloxona dura de 20 a 90 minutos y lo que ${c.despertar === 'nota' ? 'usó' : 'tomó'} puede durar más: puede volver a dejar de respirar sin nadie cerca.`
     : endReason === 'letgo'
       ? (c.despertar === 'nota'
-        ? 'Se fue solo. La naloxona dura de 30 a 90 minutos y el fentanilo puede durar más: puede volver a dejar de respirar en la calle, o si usa otra vez para quitarse la abstinencia, sin nadie cerca.'
-        : `Quedó sin nadie que l${x} vigilara. La naloxona dura de 30 a 90 minutos y lo que tomó puede durar más: puede volver a dejar de respirar sin que nadie se dé cuenta.`)
+        ? 'Se fue solo. La naloxona dura de 20 a 90 minutos y el fentanilo puede durar más: puede volver a dejar de respirar en la calle, o si usa otra vez para quitarse la abstinencia, sin nadie cerca.'
+        : `Quedó sin nadie que l${x} vigilara. La naloxona dura de 20 a 90 minutos y lo que tomó puede durar más: puede volver a dejar de respirar sin que nadie se dé cuenta.`)
       : 'Despertó, pero quedó sin compañía. Si la droga dura más que la naloxona, puede volver a caer sin que nadie lo vea.';
   else story = S.called911 !== null
     ? 'Llegaron los paramédicos y la persona está viva y respirando. La llevarán al hospital para vigilarla, porque la naloxona puede pasarse antes que la droga. Después, el Programa de Navegadores puede ayudarla a llegar a tratamiento.'

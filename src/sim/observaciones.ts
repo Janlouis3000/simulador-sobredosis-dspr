@@ -9,7 +9,7 @@ export function clasificarRespuesta(s: Sim): Clasificacion {
 }
 
 /** propia = false: ¿respira normalmente? propia = true: ¿respira por su cuenta? (después de la naloxona). */
-export function clasificarRespiracion(s: Sim, propia = false): Clasificacion {
+export function clasificarRespiracion(s: Sim, propia = false): 'respira_normal' | 'respira_anormal' | 'no_respira' {
   if (s.arrest) return 'no_respira';
   const min = propia ? CLINICA.respiracionPropiaMinRpm : CLINICA.respiracionNormalMinRpm;
   return Math.round(derived(s).rr) >= min ? 'respira_normal' : 'respira_anormal';

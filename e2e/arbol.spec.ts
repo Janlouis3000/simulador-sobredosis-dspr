@@ -27,7 +27,7 @@ test('axe sin violaciones en menús, paso, resumen, demostración, práctica, co
   await page.getByRole('button', { name: /Mirar rápido/ }).click();
   await page.getByRole('button', { name: /Echarle agua/ }).click();
   await revisarAccesibilidad(page, 'decisión incorrecta con su explicación y los iconos de la escena');
-  for (const n of [/frotarle el centro/, /mirar el pecho/]) await page.getByRole('button', { name: n }).click();
+  for (const n of [/frotarle el centro/, /mirar el pecho/, /^Ya sé si responde/]) await page.getByRole('button', { name: n }).click();
   await expect(page.locator('#paso-titulo')).toHaveText('Resumen: Evaluación');
   await revisarAccesibilidad(page, 'resumen de la fase');
   await page.getByRole('button', { name: 'Continuar' }).click();
@@ -44,7 +44,7 @@ test('axe sin violaciones en menús, paso, resumen, demostración, práctica, co
   // Hasta la conversación
   for (let i = 0; i < 60 && !(await page.locator('.dialogo').count()); i++) {
     const t = await page.locator('main button').allInnerTexts();
-    const re = [/^Nada: viene/, /^Siguiente$/, /^Introduzco/, /^Dar la naloxona$/, /otra dosis/, /inclinarle la cabeza/, /respiraciones de rescate/, /^Ponerla de lado, con/, /limpiarle la boca/, /^Quedarte a su lado/, /Seguir ayudándole/, /^Continuar$/]
+    const re = [/^Nada: viene/, /^Siguiente$/, /^Introduzco/, /^Dar la naloxona$/, /otra dosis/, /inclinarle la cabeza/, /respiraciones de rescate/, /^Ponerla de lado, con/, /limpiarle la boca/, /^Quedarte a su lado/, /Seguir ayudándole/, /^Continuar$/, /^Ya sé si responde/, /^Ponerla de lado ahora/, /^Ponerla de lado de inmediato/, /^Explicarle con calma/]
       .find((r) => t.some((x) => r.test(x.trim())));
     if (!re) throw new Error(t.join(' / '));
     await page.locator('main button').filter({ hasText: re }).first().click();
@@ -69,7 +69,8 @@ test('todo el caso 1 se puede hacer solo con teclado y el foco va al título de 
   const PREF = [/^Omitir demostración$/, /^(Siguiente|Dar la naloxona|Usar un dispositivo nuevo|Seguir|Continuar)$/,
     /^Pulgar en el émbolo|^Nada: viene|^Introduzco|Hablarle bajo|Eso que sientes|Te entiendo|Estás a salvo/,
     /otra dosis/, /inclinarle la cabeza/, /respiraciones de rescate/, /^Ponerla de lado, con/, /limpiarle la boca/, /^Quedarte a su lado/,
-    /hasta que llegue la ambulancia/, /^Llamar al 9-1-1 y poner/, /frotarle el centro/, /mirar el pecho/, /Mirar rápido/, /Seguir ayudándole/];
+    /hasta que llegue la ambulancia/, /^Llamar al 9-1-1 y poner/, /frotarle el centro/, /mirar el pecho/, /Mirar rápido/, /Seguir ayudándole/,
+    /^Ya sé si responde/, /^Ponerla de lado ahora/, /^Ponerla de lado de inmediato/, /^Explicarle con calma/];
   let titulos = 0;
   for (let i = 0; i < 90 && !(await page.locator('.informe').count()); i++) {
     const textos = (await page.locator('main button').allInnerTexts()).map((x) => x.trim());
@@ -112,10 +113,11 @@ test('escena 3D: los iconos sobre la persona escogen la opción y la naloxona se
   await entrar(page);
   for (const n of ['Continuar', 'Continuar']) await page.getByRole('button', { name: n }).click();
   await page.getByRole('button', { name: /Mirar rápido/ }).click();
-  // Tres opciones, tres iconos; el de la mano en el pecho es "llamarla fuerte y frotarle el pecho".
+  // Caso 1 (árbol v2): seis opciones con icono (respuesta, respiración, color, pupilas y los dos mitos); el de la mano
+  // en el pecho es "llamarla fuerte y frotarle el pecho".
   // Los iconos salen cuando la escena 3D termina de cargar (three.js y los modelos del caso): con todas las pruebas
   // corriendo a la vez puede tardar más que los 5 s de espera normales.
-  await expect(page.locator('.marca')).toHaveCount(3, { timeout: 20_000 });
+  await expect(page.locator('.marca')).toHaveCount(6, { timeout: 20_000 });
   const mano = page.locator('.marca[data-etiqueta^="Llamar a la persona fuerte"]');
   await expect(mano).toBeVisible();
   // Los iconos no se enciman: quedan dentro de la escena y separados entre sí.
@@ -125,11 +127,13 @@ test('escena 3D: los iconos sobre la persona escogen la opción y la naloxona se
     expect(Math.abs(p.x - q.x) >= 44 || Math.abs(p.y - q.y) >= 44, 'iconos separados').toBe(true);
   }
   await mano.click();
-  await expect(page.locator('#paso-titulo')).toHaveText('No responde. ¿Qué revisas ahora?');
+  // La evaluación sigue en el mismo paso (sin orden fijo) y lo ya revisado deja de ofrecerse.
+  await expect(page.locator('#paso-titulo')).toHaveText('La persona está en el piso y no se mueve. ¿Qué revisas? Puedes hacerlo en el orden que quieras.');
+  await expect(page.locator('.marca')).toHaveCount(5);
   // Los iconos repiten la lista: no entran en el orden de Tab ni los anuncia el lector de pantalla.
   expect(await page.locator('.marca').evaluateAll((ms) => ms.every((m) => m.getAttribute('aria-hidden') === 'true' && (m as HTMLElement).tabIndex === -1))).toBe(true);
   await page.getByRole('button', { name: /mirar el pecho/ }).click();
-  for (const n of ['Continuar', /^Llamar al 9-1-1 y poner/, 'Continuar', /inclinarle la cabeza/, 'Omitir demostración', /^Pulgar en el émbolo/, 'Siguiente', /^Nada: viene/, 'Siguiente', /^Introduzco/, 'Dar la naloxona'])
+  for (const n of [/^Ya sé si responde/, 'Continuar', /^Llamar al 9-1-1 y poner/, 'Continuar', /inclinarle la cabeza/, 'Omitir demostración', /^Pulgar en el émbolo/, 'Siguiente', /^Nada: viene/, 'Siguiente', /^Introduzco/, 'Dar la naloxona'])
     await page.getByRole('button', { name: n }).click();
   await expect(page.locator('.estado')).toContainText('Te quedan 1 de 2 dispositivos');
   await page.waitForTimeout(5500); // la animación de la dosis termina y la cámara vuelve
@@ -144,9 +148,9 @@ test('modo sin guía: sin pistas ni explicación inmediata; llegan en el resumen
   await expect(page.locator('.pista')).toHaveCount(0);
   await page.getByRole('button', { name: /Echarle agua/ }).click();
   await expect(page.locator('.ultimo .feedback')).toHaveCount(0);
-  for (const n of [/frotarle el centro/, /mirar el pecho/]) await page.getByRole('button', { name: n }).click();
+  for (const n of [/frotarle el centro/, /mirar el pecho/, /^Ya sé si responde/]) await page.getByRole('button', { name: n }).click();
   await expect(page.locator('#paso-titulo')).toHaveText('Resumen: Evaluación');
-  await expect(page.locator('.paso .checklist li')).toHaveCount(4);
+  await expect(page.locator('.paso .checklist li')).toHaveCount(5);
   await expect(page.locator('.paso .checklist .mark.no')).toHaveCount(1);
 });
 
@@ -155,7 +159,7 @@ test('modo guiado: da una pista y explica cada decisión', async ({ page }) => {
   await entrar(page);
   for (const n of ['Continuar', 'Continuar']) await page.getByRole('button', { name: n }).click();
   await page.getByRole('button', { name: /Mirar rápido/ }).click();
-  await expect(page.locator('.pista')).toContainText('Comprueba primero si responde');
+  await expect(page.locator('.pista')).toContainText('Lo esencial es saber si responde y si respira normalmente');
   await expect(page.locator('.ultimo .feedback')).toContainText('Tu decisión');
 });
 
@@ -222,7 +226,7 @@ const EXPLICACION = 'Así se sostiene: los dedos a cada lado de la boquilla y el
 async function hastaPractica(page: import('@playwright/test').Page, modo: RegExp) {
   await page.goto('arbol.html');
   await entrar(page, /^Fentanilo/, modo);
-  for (const n of ['Continuar', 'Continuar', /Mirar rápido/, /frotarle el centro/, /mirar el pecho/, 'Continuar', /^Llamar al 9-1-1 y poner/, 'Continuar', /inclinarle la cabeza/, 'Omitir demostración'])
+  for (const n of ['Continuar', 'Continuar', /Mirar rápido/, /frotarle el centro/, /mirar el pecho/, /^Ya sé si responde/, 'Continuar', /^Llamar al 9-1-1 y poner/, 'Continuar', /inclinarle la cabeza/, 'Omitir demostración'])
     await page.getByRole('button', { name: n }).click();
 }
 for (const [modo, etiqueta] of [['guiado', /Modo guiado/], ['sin guía', /Modo sin guía/]] as const) {
@@ -292,4 +296,23 @@ test('el anillo de foco se ve con 3:1 de contraste en el menú, en un paso y sob
   await page.getByRole('button', { name: 'Continuar' }).click();
   await page.getByRole('button', { name: 'Continuar' }).click();
   expect(await anillosDeFoco(page, 14), 'paso del caso y botones de cámara').toEqual([]);
+});
+
+test('caso 1 (árbol v2): cada opción dice su tiempo ("−10 s") y la ambulancia, los minutos que faltan', async ({ page }) => {
+  const errores = vigilarConsola(page);
+  await page.goto('arbol.html');
+  await entrar(page);
+  for (const n of ['Continuar', 'Continuar', /Mirar rápido/]) await page.getByRole('button', { name: n }).click();
+  const frotar = page.getByRole('button', { name: /frotarle el centro/ });
+  await expect(frotar.locator('.costo')).toHaveText('−10 s');
+  // El lector de pantalla oye el nombre de la opción y, como descripción, el tiempo (sin repetirlo en el nombre).
+  await expect(frotar).toHaveAccessibleName(/^Llamar a la persona fuerte/);
+  await expect(frotar).toHaveAccessibleDescription('Esta acción consume −10 s. Todavía nadie ha llamado al 9-1-1.');
+  await expect(page.locator('.estado')).toContainText('Ambulancia: Sin llamar');
+  for (const n of [/frotarle el centro/, /mirar el pecho/, /^Ya sé si responde/, 'Continuar']) await page.getByRole('button', { name: n }).click();
+  await page.getByRole('button', { name: /^Llamar al 9-1-1 y poner/ }).click();
+  await expect(page.locator('.estado')).toContainText(/Ambulancia: Aproximadamente \d+ min restantes/);
+  // Los textos del v1 con "(1 min)" no lo repiten: el tiempo va en su etiqueta.
+  await expect(page.locator('main button', { hasText: /\(\d+ min\)/ })).toHaveCount(0);
+  expect(errores).toEqual([]);
 });

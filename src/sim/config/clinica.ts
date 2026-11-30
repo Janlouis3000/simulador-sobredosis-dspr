@@ -13,6 +13,7 @@ export const CLINICA: ClinicalConfig = {
       'NARCAN, guía de inicio rápido y hoja de datos en español (Emergent, 2025-2026)',
       'AHA 2025: si no respira o solo jadea, RCP sin demorarla por la naloxona',
       'CDC: la naloxona no revierte la xilazina, pero se administra igual',
+      'Persona a cargo del proyecto (30 de noviembre de 2026): efectos visibles de la naloxona (nariz reseca o congestionada, náuseas, vómitos, sudor), abstinencia de golpe, puede no ser efectiva si se usaron otras sustancias y su efecto dura de 20 a 90 minutos; respiración espontánea normal o deficiente: de lado',
     ],
   },
 
@@ -42,6 +43,12 @@ export const CLINICA: ClinicalConfig = {
     administrarNaloxona: 15,
     abrirViaAerea: 10,
     respiracionesRescate: 60,
+    // Nuevos del árbol v2 (fase 2, caso 1). REQUIEREN REVISIÓN CLÍNICA.
+    mirarColor: 5, // mirar labios y uñas: lo mismo que mirar las pupilas
+    ponerBocaArriba: 10, // volver a ponerla boca arriba en el piso para la RCP
+    explicarRiesgo: 30, // explicar con calma por qué se recomienda la evaluación médica
+    respuestaIncorrectaTransporte: 10, // presionar, amenazar o sujetar: tiempo perdido
+    ventanaVomito: 8, // presentación, no clínico: de las señales (saliva, arcadas) al vómito
     rcp: 120,
     posicionLateral: 15,
     vigilar: 60,

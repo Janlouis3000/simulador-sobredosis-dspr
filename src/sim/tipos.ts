@@ -25,7 +25,15 @@ export type AccionCritica =
 /** Clasificaciones que un nodo de evaluación puede devolver. Las calcula sim/observaciones.ts con el motor. */
 export type Clasificacion =
   | 'responde' | 'no_responde'
-  | 'respira_normal' | 'respira_anormal' | 'no_respira';
+  | 'respira_normal' | 'respira_anormal' | 'no_respira'
+  /** Después de la conversación al despertar (árbol v2): acepta la evaluación o dice que no quiere ir. */
+  | 'acepta_transporte' | 'rechaza_transporte';
+
+/** Eventos que interrumpen una acción: los del motor y, en el árbol v2, las señales de vómito (antes del vómito). */
+export type EventoArbol = EventoMotor | 'arcadas';
+
+/** Lo que se observa al revisar a la persona (evaluación sin orden fijo del árbol v2). */
+export type Observable = 'respuesta' | 'respiracion' | 'color' | 'pupilas';
 
 export type Condicion =
   | 'intervalo_dosis_cumplido'
@@ -38,7 +46,14 @@ export type Condicion =
   /** El caso permite otra dosis a quien ya respira por su cuenta pero no despierta (no en xilazina). */
   | 'dosis_extra_si_respira'
   /** La vía aérea ya está abierta: se abrió (airwayOpen) o la persona está de lado (posición de rescate). */
-  | 'via_aerea_abierta';
+  | 'via_aerea_abierta'
+  /** Ya se revisaron los signos críticos del caso (CaseDefinition.signosCriticos). */
+  | 'signos_criticos'
+  /** La persona está de lado / boca arriba (posición del motor). */
+  | 'de_lado'
+  | 'boca_arriba'
+  /** Compresiones permitidas: boca arriba, superficie firme y no respira o solo jadea (sim/posicion.ts). */
+  | 'rcp_permitida';
 
 export interface DecisionEffect {
   elapsedSeconds?: number;
@@ -58,6 +73,10 @@ export interface DecisionEffect {
   communication?: number;
   requiredActions?: AccionCritica[];
   flags?: string[];
+  /** Lo que se observa al escoger la opción (se agrega a "Lo que observas"). */
+  observa?: Observable[];
+  /** Texto que se agrega a "Lo que observas" después de la opción (clave de texto). */
+  observacionKey?: string;
 }
 
 export type Calidad = 'correcta' | 'aceptable' | 'incorrecta';
@@ -82,6 +101,8 @@ export interface DecisionOption {
   perfiles?: TrainingProfile[];
   /** Todas deben cumplirse para que la opción aparezca. */
   requiere?: Condicion[];
+  /** La opción deja de aparecer cuando la partida tiene alguno de estos flags (por ejemplo, lo que ya se revisó). */
+  ocultarSiFlags?: string[];
   /** Dónde va su icono en la escena 3D. Sin ancla, la opción solo aparece en la lista. */
   ancla?: Ancla;
   icono?: Icono;
@@ -108,7 +129,7 @@ export interface DecisionNode {
    * Solo en nodos assessment. "respiracion": ¿respira normalmente? (evaluación inicial). "respiracion_propia":
    * ¿respira por su cuenta? (reevaluación después de la naloxona); usa las mismas rutas.
    */
-  evalua?: 'respuesta' | 'respiracion' | 'respiracion_propia';
+  evalua?: 'respuesta' | 'respiracion' | 'respiracion_propia' | 'inicial' | 'transporte';
   routes?: Partial<Record<Clasificacion, string>>;
   /** Si se cumple esta condición al llegar, el paso no se muestra y se sigue a `omitirA` (no se repite lo ya hecho). */
   omitirSi?: Condicion;
@@ -128,7 +149,13 @@ export interface DecisionTree {
   inicio: string;
   nodes: DecisionNode[];
   /** Nodo al que se salta cuando el motor produce un evento en medio de una acción. */
-  interrupciones: Partial<Record<EventoMotor, string>>;
+  interrupciones: Partial<Record<EventoArbol, string>>;
+  /**
+   * Reglas que solo usa el árbol v2 (prueba vertical del caso 1). posicion: la posición sale de sim/posicion.ts.
+   * senalesVomito: las señales de vómito interrumpen antes del vómito. tiempos: cada opción muestra su costo ("−1 min")
+   * y la ambulancia, los minutos que faltan.
+   */
+  reglas?: { posicion?: boolean; senalesVomito?: boolean; tiempos?: boolean; efectosNaloxona?: boolean };
 }
 
 export interface LearningObjective { id: string; textKey: string }
@@ -156,6 +183,12 @@ export interface CaseDefinition {
    */
   dosisExtraSiRespira: boolean;
   revision: RevisionClinica;
+  /** Árbol que usa el caso: v1 (el de siempre) o v2 (prueba vertical de la fase 2). Sin valor, v1. */
+  arbol?: 'v1' | 'v2';
+  /** Flags de la evaluación inicial que hay que tener para actuar (árbol v2). */
+  signosCriticos?: string[];
+  /** ¿La persona está en una superficie firme (piso)? Sin valor, sí. Las compresiones lo exigen. */
+  superficieFirme?: boolean;
 }
 
 export interface ClinicalConfig {
@@ -174,6 +207,12 @@ export interface ClinicalConfig {
     administrarNaloxona: number;
     abrirViaAerea: number;
     respiracionesRescate: number;
+    mirarColor: number;
+    ponerBocaArriba: number;
+    explicarRiesgo: number;
+    respuestaIncorrectaTransporte: number;
+    /** Presentación, no clínico: segundos entre las señales de vómito y el vómito (árbol v2). */
+    ventanaVomito: number;
     rcp: number;
     posicionLateral: number;
     vigilar: number;
@@ -270,7 +309,7 @@ export interface Partida {
   dispositivosUsados: number;
   observaciones: Observacion[];
   /** Evento del motor que interrumpió la última acción, para anunciarlo. */
-  ultimoEvento: EventoMotor | null;
+  ultimoEvento: EventoArbol | null;
   dialogo: EstadoDialogo | null;
   terminada: boolean;
   fin: 'ems' | 'muerte' | 'tiempo' | 'irse' | 'dejar' | 'seVa' | null;
@@ -291,4 +330,8 @@ export interface SimulationResult {
   tiempos: { llamada: number | null; primeraDosis: number | null; primerApoyo: number | null; total: number };
   mensajeCentralKey: string;
   revision: RevisionClinica;
+  /** Árbol v2: la persona declinó el transporte después de que le explicaron el riesgo (no es un fracaso). */
+  transporte: 'declined_transport_after_informed_persuasion' | null;
+  /** Árbol v2: "Después de la naloxona" (efectos, otras sustancias, duración). Vacío si no aplica. */
+  recordarKeys: string[];
 }

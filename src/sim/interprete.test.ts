@@ -13,7 +13,8 @@ import { calcularResultado } from './retro';
 import { PERFILES } from './tipos';
 import type { Partida } from './tipos';
 
-const ctx = ctxDe(FENTANILO);
+// Estas pruebas fijan el árbol v1 (casos 2 a 4). El caso 1 usa el v2 (arbolV2.test.ts); aquí se le pone el v1.
+const ctx = ctxDe(FENTANILO, { arbol: ARBOL });
 const ctxT = ctxDe(TARDIO);
 const ids = (p: Partida) => opcionesDisponibles(ctx, p).map((o) => o.id);
 /** Avanza con la mejor política hasta llegar al nodo pedido. */
@@ -373,7 +374,7 @@ describe('eventos del motor en el mismo segundo', () => {
   // antes de ese paso y el segundo del evento. La hora de la llamada no cambia la fisiología del motor, así que se
   // puede mover para que la ambulancia llegue justo en ese segundo.
   const antesDe = (nodoDelEvento: string, segundo: (p: Partida) => number | null) => {
-    const c = ctxDe(FENTANILO);
+    const c = ctxDe(FENTANILO, { arbol: ARBOL });
     let p = crearPartida(c, 'cpr_trained');
     for (let i = 0; i < 200; i++) {
       const sig = mejor(c, p);
@@ -419,7 +420,7 @@ describe('vía aérea antes de la naloxona', () => {
   const primeraDosis = (p: Partida) => p.registro.findIndex((r) => r.nodo === 'naloxona');
 
   it('respiración anormal: llamar al 9-1-1, abrir la vía aérea y después la naloxona', () => {
-    const p = jugar(ctxDe(FENTANILO), 'cpr_trained', mejor, (q) => q.sim.doses.length > 0).p;
+    const p = jugar(ctxDe(FENTANILO, { arbol: ARBOL }), 'cpr_trained', mejor, (q) => q.sim.doses.length > 0).p;
     const r = pasos(p);
     const llamada = r.indexOf('llamar.altavoz'), via = r.indexOf('via_aerea.abrir'), dosis = primeraDosis(p);
     expect(llamada).toBeGreaterThanOrEqual(0);
@@ -432,7 +433,7 @@ describe('vía aérea antes de la naloxona', () => {
   });
 
   it('respuesta incorrecta en la vía aérea: se explica, no repite la pregunta y sigue a la naloxona sin demorarla', () => {
-    const c = ctxDe(FENTANILO);
+    const c = ctxDe(FENTANILO, { arbol: ARBOL });
     const antes = jugar(c, 'cpr_trained', mejor, (q) => q.nodo === 'via_aerea').p;
     const p = elegir(c, antes, 'sin_abrir');
     expect(p.registro.at(-1)).toMatchObject({ nodo: 'via_aerea', opcion: 'sin_abrir', calidad: 'incorrecta', feedbackKey: 'fb.via_aerea.sin_abrir' });
@@ -445,7 +446,7 @@ describe('vía aérea antes de la naloxona', () => {
   });
 
   it('si la vía aérea ya está abierta (o está de lado), el paso no se repite', () => {
-    const c = ctxDe(FENTANILO);
+    const c = ctxDe(FENTANILO, { arbol: ARBOL });
     const op = jugar(c, 'cpr_trained', mejor, (q) => q.nodo === 'operador').p;
     for (const sim of [{ ...op.sim, airwayOpen: true }, { ...op.sim, position: 'lado' as const }]) {
       const p = avanzarInformacion(c, { ...op, sim });

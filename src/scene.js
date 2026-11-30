@@ -535,7 +535,7 @@ export const Scene3D = (() => {
     }
     if (arcada && !quieto && p.glb) {
       if (!arcada.mira) { arcada.mira = true; arcada.vista = view; vistaBoca(); }
-      if (!arcada.volvio && ta >= ARCADA.vuelve && ARCADA_FIJA === null) { arcada.volvio = true; setView(arcada.vista); }
+      if (!arcada.volvio && (arcada.tReal ?? ta) >= ARCADA.vuelve && ARCADA_FIJA === null) { arcada.volvio = true; setView(arcada.vista); }
     }
   }
 
@@ -871,11 +871,17 @@ vec2 pupila(vec2 uv, vec2 c) {
   };
   // Mano derecha a la mejilla (vergüenza, miedo) o a la boca (asco): giro extra de hombro (z lleva el brazo hacia
   // el centro del cuerpo) y codo sobre la pose sentada. Medidos a ojo con persona_a1; sirven para todo el rig.
-  const MANO = { cara: { shR: [0, 0, 38], elR: [-85, 0, 0] }, boca: { shR: [-15, 0, 42], elR: [-88, 0, 0] } };
+  const MANO = { cara: { shR: [0, 0, 38], elR: [-85, 0, 0] }, boca: { shR: [-15, 0, 42], elR: [-88, 0, 0] }, nariz: { shR: [-17, 0, 62], elR: [-100, 0, 0] } };
+  // Árbol v2 (state.efectos): al despertar por la naloxona se frota la nariz (reseca o congestionada por el spray),
+  // suda y tiembla más (abstinencia de golpe). Se suma a los bloques de la emoción. Solo cambia lo que se ve.
+  const NARIZ = 25, TEMBLOR_EFECTOS = 1.2, SUDOR = 0.45;
+  const MANO_IDS = { manoCara: 'cara', manoBoca: 'boca', manoNariz: 'nariz' };
   const conducta = { id: 'quieta', hasta: 0, yaw: 0, pitch: 0, mecer: 0, mano: 0, gy: 0, gp: 0, base: null };
   function nuevaConducta(a) {
-    const bloques = Object.entries(EMOCIONES[state.emocion] || EMOCIONES._);
-    let r = Math.random() * 100, i = 0;
+    const tabla = { ...(EMOCIONES[state.emocion] || EMOCIONES._) };
+    if (state.efectos) tabla.manoNariz = NARIZ;
+    const bloques = Object.entries(tabla);
+    let r = Math.random() * bloques.reduce((x, b) => x + b[1], 0), i = 0;
     while (r > bloques[i][1] && i < bloques.length - 1) r -= bloques[i++][1];
     conducta.id = bloques[i][0];
     conducta.hasta = state.t + 1.8 + Math.random() * (2.8 - 1.4 * a);
@@ -883,7 +889,7 @@ vec2 pupila(vec2 uv, vec2 c) {
     conducta.gy = conducta.id === 'mirar' ? lado * (20 + 20 * Math.random()) * amp
       : conducta.id === 'apartar' ? lado * 38 : 0;
     conducta.gp = conducta.id === 'cabizbaja' ? 22 : conducta.id === 'mirar' ? -4 : conducta.id === 'apartar' ? -10
-      : conducta.id === 'manoCara' ? 14 : conducta.id === 'manoBoca' ? 8 : 0;
+      : conducta.id === 'manoCara' ? 14 : conducta.id === 'manoBoca' ? 8 : conducta.id === 'manoNariz' ? 10 : 0;
   }
   const JC = ['chest', 'neck', 'head', 'shR', 'elR', 'elL'];
   function quitarConducta() {
@@ -899,14 +905,16 @@ vec2 pupila(vec2 uv, vec2 c) {
     conducta.yaw += (conducta.gy - conducta.yaw) * s;
     conducta.pitch += (conducta.gp - conducta.pitch) * s;
     conducta.mecer += ((conducta.id === 'mecer' ? 1 : 0) - conducta.mecer) * s;
-    const quiereMano = conducta.id === 'manoCara' || conducta.id === 'manoBoca';
+    const quiereMano = conducta.id in MANO_IDS;
     conducta.mano += ((quiereMano ? 1 : 0) - conducta.mano) * (1 - Math.exp(-dt * 3));
-    if (quiereMano) conducta.cualMano = conducta.id === 'manoBoca' ? 'boca' : 'cara';
+    if (quiereMano) conducta.cualMano = MANO_IDS[conducta.id];
     const negar = conducta.id === 'negar' ? (10 + 10 * a) * Math.sin(state.t * 7) : 0;
     const asentir = conducta.id === 'asentir' ? 9 * Math.max(0, Math.sin(state.t * 4.5)) : 0;
     // Al limpiarse la boca, la mano va y viene un poco.
-    const limpiar = conducta.cualMano === 'boca' ? 6 * Math.sin(state.t * 5) * conducta.mano : 0;
-    const temblor = (0.4 + 1.6 * a) * Math.sin(state.t * 61) * Math.sin(state.t * 3.7);
+    // Al frotarse la nariz, más rápido y más corto.
+    const limpiar = conducta.cualMano === 'boca' ? 6 * Math.sin(state.t * 5) * conducta.mano
+      : conducta.cualMano === 'nariz' ? 4 * Math.sin(state.t * 9) * conducta.mano : 0;
+    const temblor = (0.4 + 1.6 * a + (state.efectos ? TEMBLOR_EFECTOS : 0)) * Math.sin(state.t * 61) * Math.sin(state.t * 3.7);
     const M = MANO[conducta.cualMano || 'cara'], m = conducta.mano;
     const off = {
       chest: [6 * conducta.mecer * Math.sin(state.t * 2.6), 0, 0],
@@ -1279,6 +1287,11 @@ vec2 pupila(vec2 uv, vec2 c) {
     if (person.glb) {
       person.M.skin.color.copy(person.tint).lerp(person.tintCy, state.cyan * 0.55);
       person.lips.value = state.cyan;
+      // Sudor (efectos de la naloxona): la piel brilla más. La aspereza vuelve a la original al quitarse.
+      const piel = person.M.skin;
+      piel.userData.aspereza ??= piel.roughness;
+      person.sudor = (person.sudor ?? 0) + ((state.efectos ? 1 : 0) - (person.sudor ?? 0)) * (1 - Math.exp(-dt * 0.6));
+      piel.roughness = piel.userData.aspereza * (1 - SUDOR * person.sudor);
     } else {
       person.M.skin.color.copy(SKIN).lerp(SKIN_CY, state.cyan * 0.55);
       person.M.lips.color.copy(LIPS).lerp(LIPS_CY, state.cyan);
@@ -1288,9 +1301,13 @@ vec2 pupila(vec2 uv, vec2 c) {
     props.phone.visible = state.phone;
     // Mientras se ve la mano dando la naloxona, el vómito espera: primero la administración, después el vómito.
     // Antes del charco la persona abre la boca y se ven los dientes y la saliva unos segundos (ARCADA).
-    if (!state.vomit) arcada = null;
-    else if (!nalox && !arcada) arcada = { t0: state.t };
-    const ta = !arcada ? -1 : ARCADA_FIJA ?? state.t - arcada.t0;
+    // Árbol v2 (state.arcadas): las señales llegan antes del vómito y la persona usuaria decide mientras tanto. La
+    // boca se queda abierta con la saliva, sin charco; cuando vomita, la secuencia sigue desde justo antes del charco.
+    if (!state.vomit && !state.arcadas) arcada = null;
+    else if (!nalox && !arcada) arcada = { t0: state.t, sostenida: !state.vomit };
+    if (arcada?.sostenida && state.vomit) { arcada.sostenida = false; arcada.t0 = state.t - (ARCADA.charco - 0.3); }
+    if (arcada) arcada.tReal = state.t - arcada.t0;
+    const ta = !arcada ? -1 : ARCADA_FIJA ?? (arcada.sostenida ? Math.min(arcada.tReal, ARCADA.charco - 0.3) : arcada.tReal);
     animarArcada(ta, dt);
     const vomito = ta >= ARCADA.charco;
     if (vomito && !props.vomit.visible) placeVomit();

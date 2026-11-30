@@ -2,14 +2,15 @@
 // cambia), así cada transición se puede probar sola. El motor fisiológico (engine.js) decide qué le pasa al cuerpo;
 // el árbol decide qué se pregunta y qué opciones hay.
 import { advance, createSim } from '../engine';
-import type { AccionMotor, EventoMotor, Sim } from '../engine';
+import type { AccionMotor, Sim } from '../engine';
 import { CLINICA } from './config/clinica';
 import {
   clasificarRespiracion, clasificarRespuesta, faltaParaDosis, obsColor, obsPupilas, obsRespiracion, obsRespuesta, obsSonido,
 } from './observaciones';
+import { estadoRespiratorio, posicionCorporal, posicionMotor, posicionRequerida, rcpPermitida } from './posicion';
 import type {
-  AccionCritica, CaseDefinition, Condicion, DecisionNode, DecisionOption, DecisionTree, DialogueProfile, EstadoDialogo,
-  Partida, TrainingProfile,
+  AccionCritica, CaseDefinition, Clasificacion, Condicion, DecisionNode, DecisionOption, DecisionTree, DialogueProfile, EstadoDialogo,
+  EventoArbol, Observable, Observacion, Partida, TrainingProfile,
 } from './tipos';
 
 export interface PasoPractica {
@@ -31,7 +32,7 @@ export interface Contexto {
   emocionFija?: string | null;
 }
 
-const TERMINAN: EventoMotor[] = ['ems', 'death', 'timeout'];
+const TERMINAN: EventoArbol[] = ['ems', 'death', 'timeout'];
 
 export function nodo(ctx: Contexto, id: string): DecisionNode {
   const n = ctx.arbol.nodes.find((x) => x.id === id);
@@ -62,13 +63,20 @@ export function cumple(ctx: Contexto, p: Partida, c: Condicion): boolean {
     case 'no_responde': return clasificarRespuesta(p.sim) === 'no_responde';
     // Igual que el motor: de lado, la vía aérea cuenta como abierta.
     case 'via_aerea_abierta': return p.sim.airwayOpen || p.sim.position === 'lado';
+    case 'signos_criticos': return (ctx.caso.signosCriticos ?? []).every((f) => p.flags.includes(f));
+    case 'de_lado': return p.sim.position === 'lado';
+    case 'boca_arriba': return p.sim.position === 'espalda';
+    case 'rcp_permitida': return rcpPermitida({
+      position: posicionCorporal(p.sim), surfaceIsFirm: ctx.caso.superficieFirme ?? true, breathingState: estadoRespiratorio(p.sim),
+    });
   }
 }
 
 export function opcionesDisponibles(ctx: Contexto, p: Partida): DecisionOption[] {
   const n = nodo(ctx, p.nodo);
   return (n.options ?? []).filter((o) =>
-    (!o.perfiles || o.perfiles.includes(p.perfil)) && (o.requiere ?? []).every((c) => cumple(ctx, p, c)));
+    (!o.perfiles || o.perfiles.includes(p.perfil)) && (o.requiere ?? []).every((c) => cumple(ctx, p, c))
+    && !(o.ocultarSiFlags ?? []).some((f) => p.flags.includes(f)));
 }
 
 export function crearPartida(ctx: Contexto, perfil: TrainingProfile): Partida {
@@ -90,16 +98,57 @@ function llamar(p: Partida): void {
   sumar<AccionCritica>(p.acciones, 'llamar_911');
 }
 
-/** Avanza el motor; devuelve los eventos del segundo en que se detuvo (vacío si no hubo ninguno). */
-function correr(p: Partida, seg: number, accion: AccionMotor | undefined): EventoMotor[] {
-  if (seg <= 0) return [];
-  return advance(p.sim, seg, accion ?? 'none');
+/**
+ * Árbol v2: antes del vómito se ven las señales (saliva, arcadas) y la persona usuaria puede ponerla de lado a
+ * tiempo. El motor marca el vómito en el mismo segundo en que se desencadena (o al cumplirse vomitPending); si en ese
+ * segundo la persona está boca arriba y debería estar de lado, el vómito se deja para ventanaVomito segundos después
+ * (presentación) y se avisa con 'arcadas'. engine.js y su calibración no cambian: solo se mueve el aviso.
+ * Devuelve los eventos sin 'vomit' y con 'arcadas', o null si no hay que avisar.
+ */
+function senalesDeVomito(p: Partida, ev: EventoArbol[]): EventoArbol[] | null {
+  const s = p.sim;
+  if (!ev.includes('vomit') || s.vomitAt !== s.t || p.flags.includes('senales_vomito')) return null;
+  sumar(p.flags, 'senales_vomito');
+  if (s.position === 'lado' || posicionRequerida(s, { vomitingRisk: true }) !== 'recovery_side') return null;
+  p.observaciones.push({ t: s.t, clave: 'obs.evento.senales_vomito' });
+  s.vomitAt = null;
+  s.vomitHandled = false;
+  s.vomitPending = s.t + CLINICA.tiempos.ventanaVomito;
+  return ['arcadas', ...ev.filter((x) => x !== 'vomit')];
 }
 
-function esperarHastaEvento(p: Partida): EventoMotor[] {
+/** Avanza el motor; devuelve los eventos del segundo en que se detuvo (vacío si no hubo ninguno). */
+function correr(ctx: Contexto, p: Partida, seg: number, accion: AccionMotor | undefined): EventoArbol[] {
+  if (seg <= 0) return [];
+  const ev: EventoArbol[] = advance(p.sim, seg, accion ?? 'none');
+  if (!ctx.arbol.reglas?.senalesVomito || p.sim.left) return ev;
+  return senalesDeVomito(p, ev) ?? ev;
+}
+
+function esperarHastaEvento(ctx: Contexto, p: Partida): EventoArbol[] {
   for (;;) {
-    const ev = advance(p.sim, CLINICA.tiempos.pasoEsperaEms, 'none');
+    const ev = correr(ctx, p, CLINICA.tiempos.pasoEsperaEms, 'none');
     if (ev.length) return ev;
+  }
+}
+
+function observar(s: Sim, o: Observable): Observacion[] {
+  switch (o) {
+    case 'respuesta': return [obsRespuesta(s)];
+    case 'respiracion': return [obsRespiracion(s), obsSonido(s)];
+    case 'color': return [obsColor(s)];
+    case 'pupilas': return [obsPupilas(s)];
+  }
+}
+
+/** Clasificación de un nodo de evaluación con el estado del motor (y de la conversación). */
+function clasificar(p: Partida, n: DecisionNode): Clasificacion {
+  switch (n.evalua) {
+    case 'respuesta': return clasificarRespuesta(p.sim);
+    // Evaluación inicial sin orden fijo: si responde, vigilar; si no, según la respiración.
+    case 'inicial': return clasificarRespuesta(p.sim) === 'responde' ? 'responde' : clasificarRespiracion(p.sim, false);
+    case 'transporte': return p.dialogo?.fin === 'calma' ? 'acepta_transporte' : 'rechaza_transporte';
+    default: return clasificarRespiracion(p.sim, n.evalua === 'respiracion_propia');
   }
 }
 
@@ -108,12 +157,12 @@ function esperarHastaEvento(p: Partida): EventoMotor[] {
  * el caso (llega la ambulancia, muerte o fin del tiempo), si hay uno; si no, el primero. Así, si la ambulancia llega
  * en el mismo segundo en que la persona vomita o despierta, el caso termina ahí y no un paso después.
  */
-export function eventoPrincipal(ev: readonly EventoMotor[]): EventoMotor | null {
+export function eventoPrincipal(ev: readonly EventoArbol[]): EventoArbol | null {
   return ev.find((e) => TERMINAN.includes(e)) ?? ev[0] ?? null;
 }
 
 /** Va a un nodo. Resuelve evaluaciones con el motor y las interrupciones. */
-function irA(ctx: Contexto, p: Partida, destino: string, evento: EventoMotor | null): Partida {
+function irA(ctx: Contexto, p: Partida, destino: string, evento: EventoArbol | null): Partida {
   p.ultimoEvento = evento;
   let id = destino;
   for (let vueltas = 0; vueltas < 20; vueltas++) {
@@ -122,9 +171,10 @@ function irA(ctx: Contexto, p: Partida, destino: string, evento: EventoMotor | n
     if (n.omitirSi && n.omitirA && cumple(ctx, p, n.omitirSi)) { id = n.omitirA; continue; }
     if (id === 'lateral') sumar(p.flags, 'llego_lateral');
     if (n.type === 'assessment') {
-      const clas = n.evalua === 'respuesta' ? clasificarRespuesta(p.sim) : clasificarRespiracion(p.sim, n.evalua === 'respiracion_propia');
+      const clas = clasificar(p, n);
+      // En la evaluación inicial y en el transporte, lo observado ya se anotó al escoger cada opción.
       if (n.evalua === 'respuesta') p.observaciones.push(obsRespuesta(p.sim));
-      else p.observaciones.push(obsRespiracion(p.sim), obsSonido(p.sim), obsColor(p.sim));
+      else if (n.evalua === 'respiracion' || n.evalua === 'respiracion_propia') p.observaciones.push(obsRespiracion(p.sim), obsSonido(p.sim), obsColor(p.sim));
       if (clas === 'respira_anormal') sumar(p.flags, 'hubo_respiracion_anormal');
       if (clas === 'no_respira') sumar(p.flags, 'hubo_paro');
       const sig = n.routes?.[clas];
@@ -137,7 +187,14 @@ function irA(ctx: Contexto, p: Partida, destino: string, evento: EventoMotor | n
       p.terminada = true;
       if (!p.fin) p.fin = evento === 'ems' ? 'ems' : evento === 'death' ? 'muerte' : evento === 'timeout' ? 'tiempo' : p.fin;
     }
-    if (n.type === 'dialogue' && !p.dialogo) p.dialogo = iniciarDialogo(ctx, p);
+    if (n.type === 'dialogue' && !p.dialogo) {
+      p.dialogo = iniciarDialogo(ctx, p);
+      // Árbol v2: despertó por la naloxona; se ven sus efectos (abstinencia de golpe, sudor, náuseas, nariz).
+      if (ctx.arbol.reglas?.efectosNaloxona && p.sim.doses.some((d) => d.f > 0)) {
+        sumar(p.flags, 'efectos_naloxona');
+        p.observaciones.push({ t: p.sim.t, clave: 'obs.despierta.efectos' });
+      }
+    }
     if (p.sim.arrest) sumar(p.flags, 'hubo_paro');
     return p;
   }
@@ -145,7 +202,7 @@ function irA(ctx: Contexto, p: Partida, destino: string, evento: EventoMotor | n
 }
 
 /** Después de una acción: si el motor produjo un evento, salta a su nodo; si no, sigue al destino normal. */
-function continuar(ctx: Contexto, p: Partida, eventos: EventoMotor[], normal: string): Partida {
+function continuar(ctx: Contexto, p: Partida, eventos: EventoArbol[], normal: string): Partida {
   const evento = eventoPrincipal(eventos);
   if (eventos.includes('vomit') && p.sim.position === 'lado') {
     // De lado el vómito sale de la boca: no hace falta decidir nada.
@@ -181,7 +238,16 @@ export function elegir(ctx: Contexto, p0: Partida, opcionId: string): Partida {
   if (e.dosisNueva) { darDosis(p, 1); sumar(p.flags, 'dispositivo_nuevo'); }
   for (const f of e.flags ?? []) sumar(p.flags, f);
   for (const a of e.requiredActions ?? []) sumar(p.acciones, a);
-  if (e.flags?.includes('vio_pupilas')) p.observaciones.push(obsPupilas(p.sim));
+  if (e.flags?.includes('vio_pupilas') && !e.observa?.includes('pupilas')) p.observaciones.push(obsPupilas(p.sim));
+  for (const ob of e.observa ?? []) p.observaciones.push(...observar(p.sim, ob));
+  if (e.observa?.includes('respiracion') && clasificarRespiracion(p.sim, false) !== 'respira_normal') sumar(p.flags, 'abnormal_breathing_identified');
+  if (e.observacionKey) p.observaciones.push({ t: p.sim.t, clave: e.observacionKey });
+  // Árbol v2: la posición la decide sim/posicion.ts. Las compresiones, solo boca arriba en una superficie firme; las
+  // respiraciones de rescate, boca arriba. Nunca RCP de lado.
+  if (ctx.arbol.reglas?.posicion && e.accionMotor && e.accionMotor !== 'none') {
+    if (e.accionMotor === 'cpr' && !cumple(ctx, p, 'rcp_permitida')) throw new Error('RCP solo boca arriba, en una superficie firme y si no respira o solo jadea');
+    p.sim.position = posicionMotor(posicionRequerida(p.sim, { cprInProgress: e.accionMotor === 'cpr', rescueBreathsInProgress: e.accionMotor === 'breaths' }), p.sim.position);
+  }
   if (p.flags.includes('broncoaspiro') && !p.sim.aspirated && n.id === 'vomito') {
     // Igual que el simulador clásico (openVomit): el vómito pasa a los pulmones.
     p.sim.aspirated = true; p.sim.damage += 28; p.sim.o2 = Math.max(10, p.sim.o2 - 14);
@@ -191,16 +257,16 @@ export function elegir(ctx: Contexto, p0: Partida, opcionId: string): Partida {
   if (e.irse) {
     p.sim.left = true;
     // Sin nadie al lado, los eventos que no terminan el caso (por ejemplo, vomitar) pasan sin que nadie decida.
-    let ev: EventoMotor[];
-    do { ev = esperarHastaEvento(p); } while (!ev.some((x) => TERMINAN.includes(x)));
+    let ev: EventoArbol[];
+    do { ev = esperarHastaEvento(ctx, p); } while (!ev.some((x) => TERMINAN.includes(x)));
     p.fin = 'irse';
     return irA(ctx, p, o.next, eventoPrincipal(ev));
   }
   if (e.esperarEms) {
-    const ev = esperarHastaEvento(p);
+    const ev = esperarHastaEvento(ctx, p);
     return continuar(ctx, p, ev, o.next);
   }
-  const ev = correr(p, e.elapsedSeconds ?? 0, e.accionMotor);
+  const ev = correr(ctx, p, e.elapsedSeconds ?? 0, e.accionMotor);
   return continuar(ctx, p, ev, o.next);
 }
 
@@ -231,13 +297,13 @@ export function practicarNaloxona(ctx: Contexto, p0: Partida, respuestas: number
     p.observaciones.push({ t: p.sim.t, clave: 'obs.naloxona.perdida' });
     // Con otro dispositivo se puede intentar de nuevo; sin dispositivos, se sigue sin naloxona.
     if (quedanDispositivos(p.sim)) { p.ultimoEvento = null; return p; }
-    const ev = correr(p, sec, 'none');
+    const ev = correr(ctx, p, sec, 'none');
     return continuar(ctx, p, ev, n.next);
   }
   darDosis(p, f);
   sumar<AccionCritica>(p.acciones, 'naloxona');
   p.observaciones.push({ t: p.sim.t, clave: f < 1 ? 'obs.naloxona.parcial' : 'obs.naloxona.completa' });
-  const ev = correr(p, CLINICA.tiempos.administrarNaloxona + sec, 'none');
+  const ev = correr(ctx, p, CLINICA.tiempos.administrarNaloxona + sec, 'none');
   return continuar(ctx, p, ev, n.next);
 }
 

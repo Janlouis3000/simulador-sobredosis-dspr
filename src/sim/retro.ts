@@ -51,7 +51,7 @@ export function calcularResultado(caso: CaseDefinition, p: Partida): SimulationR
     reforzar.push({ id: 'tecnica', textKey: 'retro.reforzar.tecnica' });
   for (const [flag, key] of ITEMS_EXTRA) if (p.flags.includes(flag)) reforzar.push({ id: flag, textKey: key });
   // Mensaje general de mitos solo si ninguna explicación específica ya lo cubre (no repetir lo mismo).
-  const mitoExplicado = p.registro.some((r) => r.nodo === 'responde' && r.calidad === 'incorrecta');
+  const mitoExplicado = p.registro.some((r) => (r.nodo === 'responde' || r.nodo === 'evaluar') && r.calidad === 'incorrecta');
   if (p.sim.myths > 0 && !mitoExplicado) reforzar.push({ id: 'mitos', textKey: 'retro.reforzar.mitos' });
 
   const practicadas: FeedbackItem[] = [{ id: 'perfil', textKey: `retro.perfil.${p.perfil}` }];
@@ -72,5 +72,9 @@ export function calcularResultado(caso: CaseDefinition, p: Partida): SimulationR
     tiempos: { llamada: p.sim.called911, primeraDosis, primerApoyo: apoyo?.t ?? null, total: p.sim.t },
     mensajeCentralKey: 'retro.mensaje_central',
     revision: caso.revision,
+    // Árbol v2: declinar el transporte después de una explicación respetuosa es un desenlace válido, no un fracaso.
+    transporte: p.flags.includes('declino_transporte_informada') ? 'declined_transport_after_informed_persuasion' : null,
+    recordarKeys: caso.arbol === 'v2' && p.sim.doses.some((d) => d.f > 0)
+      ? ['resultado.recordar.abstinencia', 'resultado.recordar.otras', 'resultado.recordar.duracion'] : [],
   };
 }

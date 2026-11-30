@@ -33,7 +33,8 @@ test('mientras bajan los modelos se ve "Preparando la escena…" y no los iconos
   // La lista de opciones sigue disponible mientras tanto (teclado y lector de pantalla no esperan a la escena).
   await expect(page.getByRole('button', { name: /frotarle el centro/ })).toBeEnabled();
   await expect(cortina).toHaveCount(0, { timeout: 20_000 });
-  await expect(page.locator('.marca')).toHaveCount(3);
+  // Caso 1 (árbol v2): respuesta, respiración, color, pupilas y los dos mitos.
+  await expect(page.locator('.marca')).toHaveCount(6);
   expect(errores).toEqual([]);
 });
 
@@ -45,7 +46,8 @@ test('si los modelos no cargan, se quita la cortina y sigue con el respaldo', as
   for (const n of ['Continuar', 'Continuar']) await page.getByRole('button', { name: n }).click();
   await page.getByRole('button', { name: /Mirar rápido/ }).click();
   await expect(page.locator('.cargando-escena')).toHaveCount(0);
-  await expect(page.locator('.marca')).toHaveCount(3);
+  // Caso 1 (árbol v2): respuesta, respiración, color, pupilas y los dos mitos.
+  await expect(page.locator('.marca')).toHaveCount(6);
   // Solo se permiten los avisos de la descarga cancelada a propósito.
   expect(errores.filter((e) => !/Failed to load resource|ERR_FAILED/.test(e))).toEqual([]);
 });

@@ -22,6 +22,11 @@ export const FENTANILO: CaseDefinition = {
   accionesCriticas: ['comprobar_respuesta', 'evaluar_respiracion', 'llamar_911', 'naloxona', 'abrir_via_aerea', 'apoyo_respiratorio', 'posicion_lateral', 'no_dejar_sola'],
   dosisExtraSiRespira: true,
   revision: CLINICA.revision,
+  // Prueba vertical de la fase 2 (árbol v2). Los signos críticos son responder y respirar: las pupilas y el color se
+  // pueden revisar, pero no retrasan la llamada ni la naloxona. REQUIERE REVISIÓN CLÍNICA.
+  arbol: 'v2',
+  signosCriticos: ['responsiveness_checked', 'breathing_checked'],
+  superficieFirme: true,
 };
 
 export const PASTILLAS: CaseDefinition = {

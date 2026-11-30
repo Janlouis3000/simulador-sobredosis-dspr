@@ -1,7 +1,7 @@
 // Arma el contexto del intérprete con el contenido existente. DESPERTAR, NARC_STEPS y LLAMAR siguen en
 // content.js (los comparte el simulador clásico); aquí se validan con Zod antes de usarlos.
 import { CASE_INFO, DESPERTAR, LLAMAR, NARC_STEPS } from '../content.js';
-import { ARBOL } from '../sim/arbol/arbol';
+import { arbolDe } from '../sim/arbol/registro';
 import { EsquemaDialogo } from '../sim/arbol/esquemas';
 import type { Contexto, PasoPractica } from '../sim/interprete';
 import type { CaseDefinition, DialogueProfile } from '../sim/tipos';
@@ -19,5 +19,5 @@ export function leccionesDe(motor: string): string[] {
 }
 
 export function crearContexto(caso: CaseDefinition, extra: Partial<Contexto> = {}): Contexto {
-  return { arbol: ARBOL, caso, dialogos: DIALOGOS, practica: PRACTICA, llamarEnDialogo: { d: (LLAMAR as { d: number }).d }, ...extra };
+  return { arbol: arbolDe(caso), caso, dialogos: DIALOGOS, practica: PRACTICA, llamarEnDialogo: { d: (LLAMAR as { d: number }).d }, ...extra };
 }

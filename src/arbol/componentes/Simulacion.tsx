@@ -10,6 +10,7 @@ import {
 import type { Contexto } from '../../sim/interprete';
 import type { AccionMotor } from '../../engine';
 import { faltaParaDosis } from '../../sim/observaciones';
+import { costoDeOpcion, formatoCosto, minutosAprox, restanteDespues } from '../../sim/tiempo';
 import { FASES } from '../../sim/tipos';
 import type { DecisionOption, EntradaRegistro, Fase, Modo, Partida } from '../../sim/tipos';
 import { estadoEscena, poseDe } from '../estadoEscena';
@@ -23,6 +24,9 @@ interface Props { ctx: Contexto; partida: Partida; modo: Modo; setPartida: (p: P
 /** Cambia de partida. conRetro: mostrar la explicación de la decisión que se acaba de tomar. */
 type Ir = (p: Partida, conRetro: boolean) => void;
 interface PropsHijo { ctx: Contexto; partida: Partida; ir: Ir; modo: Modo }
+
+/** Árbol v2: el tiempo va aparte ("−1 min"), así que se quita el "(1 min)" que traen algunos textos del v1. */
+const sinDuracion = (x: string) => x.replace(/\s*\(\d+\s*min\)$/, '');
 
 /** Segundos reales que se ve la RCP o las respiraciones en la escena después de escogerlas. */
 const VER_ACCION_MS = 6000;
@@ -66,6 +70,16 @@ export function Simulacion({ ctx, partida, modo, setPartida, onReiniciar, onMenu
     if (o.effects?.flags?.includes('vio_pupilas')) setPupilas((x) => x + 1);
     ir(elegir(ctx, partida, o.id), true);
   };
+  // Árbol v2: cada opción dice cuánto tiempo consume y cuánto faltaría para la ambulancia después.
+  const tiempos = ctx.arbol.reglas?.tiempos === true;
+  const [previo, setPrevio] = useState<string | null>(null);
+  const textoRestante = (seg: number) => seg < 60 ? t('sim.llega_menos_1') : t('sim.llega_aprox', { n: minutosAprox(seg) });
+  const textoCosto = (o: DecisionOption, costo: number) => {
+    const quedara = restanteDespues(s, costo, o.effects?.llamar911 === true);
+    const c = formatoCosto(costo);
+    if (quedara === null) return t('sim.costo_sin_llamar', { costo: c });
+    return quedara < 60 ? t('sim.costo_quedan_menos_1', { costo: c }) : t('sim.costo_quedan', { costo: c, n: minutosAprox(quedara) });
+  };
   const enfoque = `${partida.nodo}|${partida.registro.length}|${partida.dialogo?.turno ?? ''}|${partida.dialogo?.ultima ? 1 : 0}|${resumen ? 1 : 0}`;
   useEffect(() => { titulo.current?.focus(); }, [enfoque]);
 
@@ -76,7 +90,7 @@ export function Simulacion({ ctx, partida, modo, setPartida, onReiniciar, onMenu
   const opciones = resumen || !(n.type === 'choice' || n.type === 'cpr_practice') ? [] : opcionesDisponibles(ctx, partida);
   // Iconos sobre la escena: las opciones del paso que tienen un lugar en el cuerpo o en un objeto.
   const marcas: Marca[] = opciones.filter((o) => o.ancla && o.icono).map((o) => ({
-    id: `${n.id}.${o.id}`, ancla: o.ancla as Marca['ancla'], icono: o.icono as Marca['icono'], etiqueta: t(o.labelKey), onClick: () => escoger(o),
+    id: `${n.id}.${o.id}`, ancla: o.ancla as Marca['ancla'], icono: o.icono as Marca['icono'], etiqueta: tiempos ? sinDuracion(t(o.labelKey)) : t(o.labelKey), onClick: () => escoger(o),
   }));
   if (!resumen && n.type === 'naloxone_practice') marcas.push({
     id: 'kit', ancla: 'kit', icono: 'naloxona', etiqueta: t('escena.kit'),
@@ -91,7 +105,9 @@ export function Simulacion({ ctx, partida, modo, setPartida, onReiniciar, onMenu
       <div className="estado" role="status">
         <span><b>{t('sim.tiempo')}:</b> {mmss(s.t)}</span>
         <span><b>{t('sim.ambulancia')}:</b> {s.called911 === null ? t('sim.sin_llamar')
-          : s.t >= s.called911 + EMS_DELAY ? t('sim.llego') : t('sim.llega_en', { tiempo: mmss(s.called911 + EMS_DELAY - s.t) })}</span>
+          : s.t >= s.called911 + EMS_DELAY ? t('sim.llego')
+          : tiempos ? textoRestante(s.called911 + EMS_DELAY - s.t)
+          : t('sim.llega_en', { tiempo: mmss(s.called911 + EMS_DELAY - s.t) })}</span>
         <span>{t('sim.dispositivos', { quedan, total: CLINICA.dispositivosEnKit })}</span>
         <span>{t('sim.perfil', { perfil: t(`inicio.perfil.${partida.perfil}`) })}</span>
       </div>
@@ -167,10 +183,35 @@ export function Simulacion({ ctx, partida, modo, setPartida, onReiniciar, onMenu
             )}
             {n.id === 'decidir' && !quedanDispositivos(s) && <p className="note">{t('sim.sin_dispositivos', { total: CLINICA.dispositivosEnKit })}</p>}
             <div className="opts" role="group" aria-label={t('sim.opciones')}>
-              {opciones.map((o) => (
-                <button key={o.id} type="button" className="btn opcion" onClick={() => escoger(o)}>{t(o.labelKey)}</button>
-              ))}
+              {opciones.map((o) => {
+                const costo = tiempos ? costoDeOpcion(o) : null;
+                if (costo === null) return <button key={o.id} type="button" className="btn opcion" onClick={() => escoger(o)}>{tiempos ? sinDuracion(t(o.labelKey)) : t(o.labelKey)}</button>;
+                const idCosto = `costo-${n.id}-${o.id}`;
+                return (
+                  <button key={o.id} type="button" className="btn opcion con-costo" aria-describedby={idCosto} onClick={() => escoger(o)}
+                    onFocus={() => setPrevio(o.id)} onMouseEnter={() => setPrevio(o.id)}>
+                    <span>{sinDuracion(t(o.labelKey))}</span>
+                    <span className="costo" aria-hidden="true">{formatoCosto(costo)}</span>
+                  </button>
+                );
+              })}
             </div>
+            {/* Descripción de cada opción para los lectores de pantalla (aria-describedby): oculta, fuera del botón, para
+                que su nombre sea solo el texto de la opción y la descripción no se lea dos veces. */}
+            {tiempos && (
+              <div hidden>
+                {opciones.map((o) => {
+                  const costo = costoDeOpcion(o);
+                  return costo === null ? null : <span key={o.id} id={`costo-${n.id}-${o.id}`}>{textoCosto(o, costo)}</span>;
+                })}
+              </div>
+            )}
+            {/* Vista previa del tiempo de la opción con el foco o el puntero (los lectores de pantalla la reciben como descripción). */}
+            {tiempos && (() => {
+              const o = opciones.find((x) => x.id === previo);
+              const costo = o ? costoDeOpcion(o) : null;
+              return o && costo !== null ? <p className="note costo-previo" aria-hidden="true">{textoCosto(o, costo)}</p> : null;
+            })()}
           </>
         )}
 
@@ -226,6 +267,9 @@ function PracticaNaloxona({ ctx, partida, ir, modo }: PropsHijo) {
   return (
     <div className="practica">
       <h3 ref={foco} tabIndex={-1}>{t('practica.titulo')} · {t('practica.paso', { n: i + 1, total: ctx.practica.length })}</h3>
+      {i === 0 && !elegida && ctx.arbol.reglas?.tiempos && (
+        <p className="note">{t('sim.costo', { costo: formatoCosto(CLINICA.tiempos.administrarNaloxona) })}</p>
+      )}
       <p>{paso.q}</p>
       {elegida ? (
         <>
@@ -277,6 +321,7 @@ function Dialogo({ ctx, partida, ir, modo }: PropsHijo) {
       <p className="eyebrow">{t('dialogo.turno', { n: d.turno + 1, total: perfil.turnos.length })}</p>
       {d.turno === 0 && <p>{v.escena}</p>}
       <p className="dice">{linea}</p>
+      {partida.flags.includes('efectos_naloxona') && <p className="note">{t('dialogo.efectos_nota')}</p>}
       <div className="agit" role="meter" aria-label={t('dialogo.agitacion')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(d.agitacion)} aria-valuetext={tg(nivel, genero)}>
         <span>{t('dialogo.agitacion')}</span>
         <span className="bar"><i className={nivel === 'dialogo.muy_alta' ? 'alta' : nivel === 'dialogo.baja' ? 'baja' : ''} style={{ width: `${d.agitacion}%` }} /></span>
