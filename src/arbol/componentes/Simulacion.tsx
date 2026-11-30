@@ -159,7 +159,6 @@ export function Simulacion({ ctx, partida, modo, setPartida, onReiniciar, onMenu
       ) : (
       <section className="panel paso" aria-labelledby="paso-titulo">
         <h2 id="paso-titulo" ref={titulo} tabIndex={-1}>{t(prompt)}</h2>
-        {n.requiereRevisionClinica && <p className="revision">{t('sim.revision')}</p>}
         {guiado && n.pistaKey && <p className="pista"><b>{t('sim.pista')}:</b> {t(n.pistaKey)}</p>}
 
         {n.type === 'information' && (
@@ -184,7 +183,7 @@ export function Simulacion({ ctx, partida, modo, setPartida, onReiniciar, onMenu
             {n.id === 'decidir' && !quedanDispositivos(s) && <p className="note">{t('sim.sin_dispositivos', { total: CLINICA.dispositivosEnKit })}</p>}
             <div className="opts" role="group" aria-label={t('sim.opciones')}>
               {opciones.map((o) => {
-                const costo = tiempos ? costoDeOpcion(o) : null;
+                const costo = tiempos ? costoDeOpcion(o, s) : null;
                 if (costo === null) return <button key={o.id} type="button" className="btn opcion" onClick={() => escoger(o)}>{tiempos ? sinDuracion(t(o.labelKey)) : t(o.labelKey)}</button>;
                 const idCosto = `costo-${n.id}-${o.id}`;
                 return (
@@ -201,7 +200,7 @@ export function Simulacion({ ctx, partida, modo, setPartida, onReiniciar, onMenu
             {tiempos && (
               <div hidden>
                 {opciones.map((o) => {
-                  const costo = costoDeOpcion(o);
+                  const costo = costoDeOpcion(o, s);
                   return costo === null ? null : <span key={o.id} id={`costo-${n.id}-${o.id}`}>{textoCosto(o, costo)}</span>;
                 })}
               </div>
@@ -209,7 +208,7 @@ export function Simulacion({ ctx, partida, modo, setPartida, onReiniciar, onMenu
             {/* Vista previa del tiempo de la opción con el foco o el puntero (los lectores de pantalla la reciben como descripción). */}
             {tiempos && (() => {
               const o = opciones.find((x) => x.id === previo);
-              const costo = o ? costoDeOpcion(o) : null;
+              const costo = o ? costoDeOpcion(o, s) : null;
               return o && costo !== null ? <p className="note costo-previo" aria-hidden="true">{textoCosto(o, costo)}</p> : null;
             })()}
           </>

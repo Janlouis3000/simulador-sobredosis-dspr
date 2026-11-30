@@ -8,6 +8,7 @@ import { CLINICA } from '../config/clinica';
 import { cumple, crearPartida, elegir, nodo, opcionesDisponibles, perfilDialogo, responderDialogo, seguirDialogo } from '../interprete';
 import { alAzar, ctxDe, jugar, mejor, semilla } from '../prueba-util';
 import { calcularResultado } from '../retro';
+import { faltaParaDosis } from '../observaciones';
 import { costoDeOpcion } from '../tiempo';
 import { PERFILES } from '../tipos';
 import type { Partida } from '../tipos';
@@ -21,6 +22,9 @@ const ctx = ctxDe(FENTANILO);
 const ids = (p: Partida) => opcionesDisponibles(ctx, p).map((o) => o.id);
 const hasta = (nodoId: string, perfil: Partida['perfil'] = 'cpr_trained') => jugar(ctx, perfil, mejor, (p) => p.nodo === nodoId).p;
 const pasos = (p: Partida) => p.registro.map((r) => `${r.nodo}.${r.opcion}`);
+/** Con las mejores respuestas, pero dejándola boca arriba después de la naloxona, hasta las señales de vómito. */
+const hastaArcadas = (perfil: Partida['perfil'] = 'cpr_trained') =>
+  jugar(ctx, perfil, mejor, (p) => p.nodo === 'arcadas', elegir(ctx, hasta('recuperacion', perfil), 'boca_arriba')).p;
 /** Copia de la partida en el nodo de la RCP, en paro y en la posición pedida (para probar las reglas de posición). */
 function enParo(position: 'espalda' | 'lado'): Partida {
   const p = structuredClone(hasta('evaluar'));
@@ -127,17 +131,15 @@ describe('2-5 y 8. posición del cuerpo', () => {
     expect(cumple(ctx, p, 'rcp_permitida')).toBe(false);
   });
   it('las respiraciones de rescate se dan boca arriba (si estaba de lado, se voltea)', () => {
-    let p = hasta('ventilar');
-    p = structuredClone(p); p.sim.position = 'lado';
+    let p = structuredClone(hasta('ventilar_antes'));
+    p.sim.position = 'lado';
     p = elegir(ctx, p, 'respiraciones');
     expect(p.registro.at(-1)?.opcion).toBe('respiraciones');
-    // Si después sigue sin respiración normal, se ve boca arriba; si ya respira por su cuenta, la regla la pone de lado.
-    expect(['espalda', 'lado']).toContain(p.sim.position);
+    expect(p.sim.position).toBe('espalda');
   });
-  it('cuando respira por su cuenta se ofrece la posición lateral como correcta', () => {
-    const p = hasta('lateral');
-    const o = opcionesDisponibles(ctx, p).find((x) => x.id === 'de_lado');
-    expect(o?.calidad).toBe('correcta');
+  it('si respira normalmente desde el principio, de lado es lo correcto', () => {
+    expect(ARBOL_V2.nodes.find((n) => n.id === 'eval_inicial')?.routes?.respira_normal).toBe('lateral');
+    expect(ARBOL_V2.nodes.find((n) => n.id === 'lateral')?.options?.find((o) => o.id === 'de_lado')?.calidad).toBe('correcta');
   });
 });
 
@@ -152,12 +154,15 @@ describe('respiraciones de rescate antes de la naloxona (persona a cargo, 30 de 
     expect(via).toBeLessThan(resp);
     expect(resp).toBeLessThan(nalox);
   });
-  it('después de la naloxona, si respira por su cuenta, de lado', () => {
-    const p = hasta('lateral');
+  it('después de la naloxona, posición de recuperación aunque todavía respire lento; sin respiración, RCP', () => {
+    expect(ARBOL_V2.nodes.find((n) => n.id === 'apoyo')?.routes).toEqual({ no_respira: 'rcp', respira_anormal: 'recuperacion', respira_normal: 'recuperacion' });
+    const p = hasta('recuperacion');
     expect(orden(p, /^naloxona\./)).toBeGreaterThanOrEqual(0);
-    const o = opcionesDisponibles(ctx, p).find((x) => x.id === 'de_lado');
-    expect(o?.calidad).toBe('correcta');
-    expect(elegir(ctx, p, 'de_lado').sim.position).toBe('lado');
+    expect(opcionesDisponibles(ctx, p).find((x) => x.id === 'de_lado')?.calidad).toBe('correcta');
+    expect(opcionesDisponibles(ctx, p).find((x) => x.id === 'boca_arriba')?.calidad).toBe('incorrecta');
+    const q = elegir(ctx, p, 'de_lado');
+    expect(q.sim.position).toBe('lado');
+    expect(q.nodo).toBe('esperar_dosis');
   });
   it('sin capacitación en RCP: seguir al operador para ayudarle a respirar, y después la naloxona', () => {
     for (const perfil of ['basic_responder', 'unsure'] as const) {
@@ -188,10 +193,56 @@ describe('respiraciones de rescate antes de la naloxona (persona a cargo, 30 de 
   });
 });
 
-describe('6-7. saliva, arcadas y vómito', () => {
-  it('con las mejores respuestas, las señales llegan antes del vómito y se pone de lado a tiempo', () => {
+describe('después de la naloxona: 3 minutos de lado y, si no reacciona, otra dosis', () => {
+  it('con las mejores respuestas, la segunda dosis llega a los 3 minutos de la primera y se da de lado', () => {
     for (const perfil of PERFILES) {
       const { p } = jugar(ctx, perfil, mejor);
+      const r = p.registro.find((x) => x.nodo === 'otra_dosis' && x.opcion === 'segunda_dosis');
+      expect(r, perfil).toBeDefined();
+      expect((r?.t ?? 0) - (p.sim.doses[0]?.t ?? 0)).toBeGreaterThanOrEqual(CLINICA.intervaloSegundaDosisS);
+      expect(p.sim.doses).toHaveLength(2);
+    }
+    const q = elegir(ctx, hasta('otra_dosis'), 'segunda_dosis');
+    expect(q.sim.position).toBe('lado');
+    expect(q.nodo).toBe('esperar_dosis');
+  });
+  it('esperar dura lo que falta para los 3 minutos desde la dosis (si algo cortó la espera, se completa)', () => {
+    const p = hasta('esperar_dosis');
+    const o = opcionesDisponibles(ctx, p).find((x) => x.id === 'esperar');
+    const costo = costoDeOpcion(o!, p.sim);
+    expect(costo).toBe(Math.max(1, Math.ceil(faltaParaDosis(p.sim))));
+    expect(costo).toBeLessThanOrEqual(CLINICA.intervaloSegundaDosisS);
+    // Antes de los 3 minutos no se pregunta por otra dosis: se vuelve a esperar.
+    const corto = structuredClone(hasta('otra_dosis'));
+    corto.sim.t = (corto.sim.doses.at(-1)?.t ?? 0) + 30;
+    expect(cumple(ctx, corto, 'falta_intervalo')).toBe(true);
+  });
+  it('a los 3 minutos sin reaccionar: otra dosis es lo correcto; seguir esperando, no', () => {
+    const p = hasta('otra_dosis');
+    const op = (id: string) => opcionesDisponibles(ctx, p).find((x) => x.id === id);
+    expect(op('segunda_dosis')?.calidad).toBe('correcta');
+    expect(op('esperar_mas')?.calidad).toBe('incorrecta');
+    expect(op('seguir')).toBeUndefined();
+  });
+  it('sin dispositivos: quedarse a su lado, de lado, vigilando', () => {
+    const p = structuredClone(hasta('otra_dosis'));
+    p.sim.doses = [...p.sim.doses, ...p.sim.doses].slice(0, CLINICA.dispositivosEnKit);
+    expect(ids(p)).toEqual(['seguir']);
+    expect(elegir(ctx, p, 'seguir').nodo).toBe('vigilar');
+  });
+});
+
+describe('6-7. saliva, arcadas y vómito', () => {
+  it('con las mejores respuestas ya está de lado cuando vomita: no hay arcadas boca arriba ni aspiración', () => {
+    for (const perfil of PERFILES) {
+      const { p } = jugar(ctx, perfil, mejor);
+      expect(pasos(p).some((x) => x.startsWith('arcadas.') || x.startsWith('vomito.')), perfil).toBe(false);
+      expect(p.sim.aspirated).toBe(false);
+    }
+  });
+  it('si la deja boca arriba después de la naloxona, las señales llegan antes del vómito y se pone de lado a tiempo', () => {
+    for (const perfil of PERFILES) {
+      const p = jugar(ctx, perfil, mejor, undefined, hastaArcadas(perfil)).p;
       const i = pasos(p).indexOf('arcadas.de_lado');
       expect(i, perfil).toBeGreaterThanOrEqual(0);
       expect(p.flags).toEqual(expect.arrayContaining(['senales_vomito', 'de_lado_antes_del_vomito', 'vomito_de_lado']));
@@ -202,12 +253,12 @@ describe('6-7. saliva, arcadas y vómito', () => {
     }
   });
   it('el vómito llega unos segundos después de las señales (ventanaVomito), sin cambiar el motor', () => {
-    const p = hasta('arcadas');
+    const p = hastaArcadas();
     expect(p.sim.vomitAt).toBeNull();
     expect(p.sim.vomitPending).toBe(p.sim.t + CLINICA.tiempos.ventanaVomito);
   });
   it('si no la pone de lado, vomita boca arriba y se ve el riesgo de aspiración; seguir = broncoaspiración', () => {
-    let p = hasta('arcadas');
+    let p = hastaArcadas();
     p = elegir(ctx, p, 'barbilla');
     expect(p.sim.vomitAt).not.toBeNull();
     expect(p.nodo).toBe('vomito');
@@ -221,7 +272,7 @@ describe('6-7. saliva, arcadas y vómito', () => {
     expect(lado.flags).toContain('vomito_de_lado');
   });
   it('esperar con las señales también es incorrecto', () => {
-    const p = hasta('arcadas');
+    const p = hastaArcadas();
     expect(opcionesDisponibles(ctx, p).find((o) => o.id === 'esperar')?.calidad).toBe('incorrecta');
     expect(opcionesDisponibles(ctx, p).find((o) => o.id === 'barbilla')?.calidad).toBe('incorrecta');
   });
@@ -319,8 +370,8 @@ describe('recorrido al azar del árbol v2', () => {
       }
       expect(p.terminada).toBe(true);
     }
-    // llamar_paro: en el caso 1 la persona nunca empieza en paro; se prueba aparte (abajo).
-    const faltan = ARBOL_V2.nodes.filter((n) => n.type !== 'assessment' && !nodos.has(n.id) && !['aviso', 'llamar_paro'].includes(n.id)).map((n) => n.id);
+    // llamar_paro y lateral: en el caso 1 la persona nunca empieza en paro ni respirando normalmente; se prueban aparte.
+    const faltan = ARBOL_V2.nodes.filter((n) => n.type !== 'assessment' && !nodos.has(n.id) && !['aviso', 'llamar_paro', 'lateral'].includes(n.id)).map((n) => n.id);
     expect(faltan).toEqual([]);
   });
   it('si al evaluar no respira o solo jadea (paro), se llama en altavoz y se empieza la RCP', () => {

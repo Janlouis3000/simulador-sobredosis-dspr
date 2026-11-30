@@ -10,6 +10,7 @@
 //   y se recuerda que su efecto dura de 20 a 90 minutos (indicación de la persona a cargo, 30 de noviembre de 2026).
 // - Si respira muy lento: 9-1-1, vía aérea, respiraciones de rescate y después la naloxona; de lado cuando ya respira
 //   por su cuenta (indicación de la persona a cargo, 30 de noviembre de 2026).
+// - Después de la naloxona: posición de recuperación, esperar 3 minutos a su lado y, si no reacciona, otra dosis.
 // Los casos 2 a 4 siguen con el árbol v1 hasta que se apruebe esta prueba.
 import { CLINICA } from '../config/clinica';
 import type { Ancla, DecisionNode, DecisionOption, DecisionTree, Fase, Icono } from '../tipos';
@@ -84,7 +85,7 @@ const viaAerea = de('via_aerea', {
   options: [opDe('via_aerea', 'abrir', { next: 'ventilar_antes' }), opDe('via_aerea', 'sin_abrir', { next: 'ventilar_antes' })],
 });
 const ventilarAntes: DecisionNode = {
-  id: 'ventilar_antes', type: 'choice', promptKey: 'nodo.ventilar_antes.prompt', pistaKey: 'pista.ventilar_antes', requiereRevisionClinica: true, ...fase('ayuda'),
+  id: 'ventilar_antes', type: 'choice', promptKey: 'nodo.ventilar_antes.prompt', pistaKey: 'pista.ventilar_antes',...fase('ayuda'),
   options: [
     op('ventilar_antes', 'respiraciones', 'naloxona', 'correcta', {
       perfiles: ['cpr_trained'], ...icono('boca', 'respirar'),
@@ -97,6 +98,58 @@ const ventilarAntes: DecisionNode = {
     // Darla ya no es un error (la naloxona salva vidas), pero tarda en hacer efecto y el oxígeno sigue bajando.
     op('ventilar_antes', 'naloxona', 'naloxona', 'aceptable', { ...icono('kit', 'naloxona') }),
     op('ventilar_antes', 'esperar', 'ventilar_antes', 'incorrecta', { ...icono('piernas', 'reloj'), effects: { elapsedSeconds: T.vigilar, clinicalSafety: -1 } }),
+  ],
+};
+
+// ---------- Después de la naloxona: posición de recuperación, 3 minutos y otra dosis ----------
+// Protocolo DSPR (paso 7: posición de rescate, esperar 3 minutos antes de una segunda dosis, no dejarla sola) e
+// indicación de la persona a cargo (30 de noviembre de 2026): después de la naloxona, de lado; si a los 3 minutos no
+// reacciona, otra dosis. Si deja de respirar, la evaluación va a la RCP (boca arriba). Si todavía no se ha dado la
+// naloxona (por ejemplo, volvió a respirar con la RCP), primero las respiraciones y la naloxona (ventilar_antes).
+// Solo el caso 1 usa el v2; para un caso con dosisExtraSiRespira: false (xilazina) habría que revisar otra_dosis.
+const recuperacion: DecisionNode = {
+  id: 'recuperacion', type: 'choice', promptKey: 'nodo.recuperacion.prompt', pistaKey: 'pista.recuperacion', ...fase('apoyo'),
+  omitirSi: 'sin_naloxona', omitirA: 'ventilar_antes',
+  options: [
+    op('recuperacion', 'de_lado', 'esperar_dosis', 'correcta', {
+      ...icono('cadera', 'lado'), effects: { elapsedSeconds: T.posicionLateral, posicion: 'lado', requiredActions: ['posicion_lateral'] },
+    }),
+    op('recuperacion', 'boca_arriba', 'esperar_dosis', 'incorrecta', { ...icono('pecho', 'mano'), effects: { clinicalSafety: -1 } }),
+  ],
+};
+const esperarDosis: DecisionNode = {
+  id: 'esperar_dosis', type: 'choice', promptKey: 'nodo.esperar_dosis.prompt', pistaKey: 'pista.esperar_dosis', ...fase('apoyo'),
+  options: [
+    op('esperar_dosis', 'esperar', 'eval_dosis', 'correcta', {
+      // Hasta completar los 3 minutos desde la última dosis (si un evento, como vomitar de lado, corta la espera, se
+      // vuelve aquí y se espera lo que falta).
+      ...icono('boca', 'respirar'),
+      effects: { elapsedSeconds: CLINICA.intervaloSegundaDosisS, hastaIntervaloDosis: true, requiredActions: ['vigilar', 'no_dejar_sola'] },
+    }),
+    opDe('vigilar', 'irse'),
+  ],
+};
+// Responde: vigilar; no respira o solo jadea: RCP; sigue sin reaccionar (respire bien o no): otra dosis.
+const evalDosis: DecisionNode = {
+  id: 'eval_dosis', type: 'assessment', promptKey: 'nodo.eval_dosis.prompt', evalua: 'inicial',
+  routes: { responde: 'vigilar', respira_normal: 'otra_dosis', respira_anormal: 'otra_dosis', no_respira: 'rcp' },
+};
+const otraDosis: DecisionNode = {
+  id: 'otra_dosis', type: 'choice', promptKey: 'nodo.otra_dosis.prompt', pistaKey: 'pista.otra_dosis', ...fase('apoyo'),
+  // Todavía no pasan los 3 minutos (la espera se cortó): seguir esperando lo que falta.
+  omitirSi: 'falta_intervalo', omitirA: 'esperar_dosis',
+  options: [
+    op('otra_dosis', 'segunda_dosis', 'esperar_dosis', 'correcta', {
+      requiere: ['intervalo_dosis_cumplido', 'quedan_dispositivos'], ...icono('kit', 'naloxona'),
+      effects: { elapsedSeconds: T.administrarNaloxona, dosisNueva: true, requiredActions: ['segunda_dosis'] },
+    }),
+    op('otra_dosis', 'esperar_mas', 'eval_dosis', 'incorrecta', {
+      requiere: ['quedan_dispositivos'], ...icono('piernas', 'reloj'), effects: { elapsedSeconds: T.vigilar, clinicalSafety: -1 },
+    }),
+    // Ya no quedan dispositivos: quedarse de lado, vigilando, hasta que llegue la ambulancia.
+    op('otra_dosis', 'seguir', 'vigilar', 'correcta', {
+      requiere: ['sin_dispositivos'], ...icono('boca', 'respirar'), effects: { requiredActions: ['vigilar', 'no_dejar_sola'] },
+    }),
   ],
 };
 
@@ -160,8 +213,13 @@ const nodos: DecisionNode[] = [
   de('aviso'), de('encontrar'),
   de('seguridad', { options: v1.get('seguridad')?.options?.map((o) => ({ ...structuredClone(o), next: 'evaluar' })) }),
   evaluar, evalInicial,
-  de('llamar'), de('llamar_paro'), operador, viaAerea, ventilarAntes, de('naloxona'), de('apoyo'), de('ventilar'),
-  rcp, de('reevaluar'), de('decidir'), de('lateral'), de('vigilar'), de('eval_vigilar'),
+  de('llamar'), de('llamar_paro'), operador, viaAerea, ventilarAntes, de('naloxona'),
+  // Después de la naloxona, de lado (recuperacion) aunque respire lento; sin respiración, RCP. "decidir" y "ventilar"
+  // del v1 (respiraciones después de la naloxona) no se usan en el v2.
+  de('apoyo', { routes: { no_respira: 'rcp', respira_anormal: 'recuperacion', respira_normal: 'recuperacion' } }),
+  recuperacion, esperarDosis, evalDosis, otraDosis,
+  rcp, de('reevaluar', { routes: { no_respira: 'rcp', respira_anormal: 'recuperacion', respira_normal: 'recuperacion' } }),
+  de('lateral'), de('vigilar'), de('eval_vigilar', { routes: { no_respira: 'rcp', respira_anormal: 'recuperacion', respira_normal: 'vigilar' } }),
   arcadas, vomito, de('paro'), de('pulso'),
   de('despierta', { next: 'eval_transporte' }), evalTransporte, transporte,
   de('esperar'), de('resultado'),

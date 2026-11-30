@@ -38,6 +38,10 @@ export type Observable = 'respuesta' | 'respiracion' | 'color' | 'pupilas';
 export type Condicion =
   | 'intervalo_dosis_cumplido'
   | 'quedan_dispositivos'
+  /** Ya se usaron todos los dispositivos del kit. */
+  | 'sin_dispositivos'
+  /** Ya se dio una dosis y todavía no pasa el intervalo para la siguiente. */
+  | 'falta_intervalo'
   | 'sin_911'
   | 'con_911'
   | 'no_responde'
@@ -57,6 +61,8 @@ export type Condicion =
 
 export interface DecisionEffect {
   elapsedSeconds?: number;
+  /** Esperar solo lo que falta para completar el intervalo desde la última dosis; elapsedSeconds es el máximo. */
+  hastaIntervaloDosis?: boolean;
   /** Lo que hace el motor mientras pasa ese tiempo. */
   accionMotor?: AccionMotor;
   llamar911?: boolean;

@@ -3,6 +3,7 @@
 // ambulancia (la llamada más EMS_DELAY del motor). El tiempo solo avanza al confirmar una acción.
 import { EMS_DELAY } from '../engine';
 import type { Sim } from '../engine';
+import { esperaHastaDosis } from './observaciones';
 import type { DecisionOption } from './tipos';
 
 const MENOS = '−'; // signo menos (−), no guion
@@ -15,11 +16,15 @@ export function formatoCosto(seg: number): string {
   return r === 0 ? `${MENOS}${m} min` : `${MENOS}${m} min ${r} s`;
 }
 
-/** Segundos que consume una opción (null si no consume un tiempo fijo, por ejemplo esperar a la ambulancia). */
-export function costoDeOpcion(o: DecisionOption): number | null {
+/**
+ * Segundos que consume una opción (null si no consume un tiempo fijo, por ejemplo esperar a la ambulancia). Con
+ * `hastaIntervaloDosis` es lo que falta para completar el intervalo desde la última dosis (hace falta `s`).
+ */
+export function costoDeOpcion(o: DecisionOption, s?: Sim): number | null {
   const e = o.effects;
   if (!e || e.irse || e.esperarEms) return null;
-  return e.elapsedSeconds && e.elapsedSeconds > 0 ? e.elapsedSeconds : null;
+  if (!e.elapsedSeconds || e.elapsedSeconds <= 0) return null;
+  return e.hastaIntervaloDosis && s ? esperaHastaDosis(s, e.elapsedSeconds) : e.elapsedSeconds;
 }
 
 export interface EmergencyTimerState {

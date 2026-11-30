@@ -159,7 +159,16 @@ Simulador educativo en español para adiestramiento comunitario. Lo desarrolla l
       - Respira muy lento (`respira_anormal` al evaluar), por indicación de la persona a cargo (30 de noviembre de 2026): las respiraciones de rescate (o la RCP si no respira) son la acción más importante.
         - Ruta: `llamar → operador → via_aerea → ventilar_antes → naloxona → apoyo`. Las respiraciones van después de llamar al 9-1-1 y antes de la naloxona.
         - En `ventilar_antes`, `cpr_trained` da respiraciones de rescate y los otros perfiles siguen al operador. Dar la naloxona sin ayudarle a respirar es `aceptable`; esperar es `incorrecta`.
-        - Después de la naloxona, `apoyo` decide: si respira por su cuenta (8 por minuto o más), de lado (`lateral`); si todavía respira muy lento, siguen las respiraciones.
+        - Después de la naloxona (protocolo DSPR, paso 7, e indicación de la persona a cargo del 30 de noviembre de 2026):
+          - `apoyo`, `reevaluar` y `eval_vigilar` llevan a `recuperacion` (de lado) aunque todavía respire lento. Si no respira, a la RCP.
+          - `recuperacion` se salta a `ventilar_antes` si todavía no hay naloxona (`omitirSi: 'sin_naloxona'`). Pasa, por ejemplo, si volvió a respirar con la RCP.
+          - `esperar_dosis`: quedarse a su lado hasta que pasen 3 minutos desde la dosis (`hastaIntervaloDosis`).
+            - La espera dura solo lo que falta, y el costo de la opción lo muestra (`costoDeOpcion(o, sim)`).
+            - Si un evento la corta (por ejemplo, vomita de lado), `otra_dosis` se salta (`falta_intervalo`) y se espera el resto.
+          - `eval_dosis`:
+            - Si no reacciona, va a `otra_dosis`: otra dosis con un dispositivo nuevo, de lado, y otros 3 minutos. Seguir esperando es `incorrecta`.
+            - Si no quedan dispositivos (`sin_dispositivos`), quedarse vigilando (`vigilar`).
+          - "decidir" y "ventilar" del v1 no se usan en el v2. Con las mejores respuestas ya está de lado cuando vomita, así que las arcadas boca arriba solo salen si se deja boca arriba después de la naloxona.
         - El operador lo dice en ese orden (`nodo.operador_v2.*`). El árbol v1 no cambió.
     - Señales de vómito: cuando el motor marca el vómito con la persona boca arriba y debería estar de lado, el intérprete lo pospone `ventanaVomito` (8 s, presentación) y salta a `arcadas` (ponerla de lado, subir la barbilla o esperar). Si no la pone de lado, `vomito` (v2, sin "limpiarle la boca") muestra el riesgo de aspiración. La escena mantiene la boca abierta con saliva (`state.arcadas`) hasta el vómito.
     - Tiempo (`src/sim/tiempo.ts`): cada opción muestra su costo ("−1 min", signo menos U+2212), con la vista previa de lo que quedaría para la ambulancia (también como `aria-describedby`); la ambulancia dice "Aproximadamente N min restantes". Se quita el "(1 min)" de los textos del v1.
@@ -167,6 +176,7 @@ Simulador educativo en español para adiestramiento comunitario. Lo desarrolla l
     - Efectos de la naloxona (`efectosNaloxona`, indicación de la persona a cargo, 30 de noviembre de 2026): al despertar con una dosis que entró, el intérprete suma la bandera `efectos_naloxona` y la observación `obs.despierta.efectos`; la conversación muestra `dialogo.efectos_nota` (abstinencia de golpe, nariz reseca o congestionada, puede no bastar si usó otras sustancias, dura de 20 a 90 minutos). El informe agrega "Después de la naloxona" (`SimulationResult.recordarKeys`, vacío fuera del v2).
       - En la escena (`state.efectos`, solo visual): suda (la piel brilla más, `SUDOR`), tiembla más (`TEMBLOR_EFECTOS`) y se frota la nariz (bloque `manoNariz`, peso `NARIZ`, giros en `MANO.nariz`). Con `h1` la mano llega al lado de la cara a la altura de la nariz, no justo sobre ella, igual que el gesto de la boca.
       - "30 a 90 minutos" pasó a "20 a 90" en todos los textos (también en el clásico, en `content.js` y `ui.js`).
+    - La interfaz ya no muestra "Requiere revisión clínica" ni la nota de revisión del informe (lo pidió la persona a cargo, 30 de noviembre de 2026). `requiereRevisionClinica` y `CaseDefinition.revision` siguen en los datos para el equipo. El sitio de prueba (gh-pages) ya no lleva el aviso de versión de prueba.
     - Textos nuevos y tiempos nuevos de `clinica.ts` (`mirarColor`, `ponerBocaArriba`, `explicarRiesgo`, `respuestaIncorrectaTransporte`, `ventanaVomito`): pendientes de revisión clínica del equipo.
     - Pruebas: `arbolV2.test.ts`, `posicion.test.ts`, `tiempo.test.ts` y una prueba e2e del tiempo y la ambulancia.
   - Build web para enlace e iframe: `npm run build:web` → `dist-web/` (varios archivos, rutas relativas; el árbol ≈ 122 KB gzip y baja three (≈ 184 KB gzip) y los GLB del caso al comenzar un escenario; el clásico carga three y cada GLB solo al escoger el caso).

@@ -174,12 +174,6 @@ export function Informe({ resultado: r, lecciones, decisiones, onRepetir, onOtro
 
       <h3>{t('resultado.recursos')}</h3>
       <Contactos />
-      <p className="note">
-        {t('resultado.revision', {
-          estado: t(`resultado.revision.${r.revision.estado}`),
-          fecha: r.revision.fecha ?? t('resultado.revision.sin_fecha'),
-        })}
-      </p>
       <p className="note">{t('resultado.aviso')}</p>
     </div>
   );

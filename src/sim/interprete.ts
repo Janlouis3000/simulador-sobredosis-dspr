@@ -5,7 +5,7 @@ import { advance, createSim } from '../engine';
 import type { AccionMotor, Sim } from '../engine';
 import { CLINICA } from './config/clinica';
 import {
-  clasificarRespiracion, clasificarRespuesta, faltaParaDosis, obsColor, obsPupilas, obsRespiracion, obsRespuesta, obsSonido,
+  clasificarRespiracion, clasificarRespuesta, esperaHastaDosis, faltaParaDosis,obsColor, obsPupilas, obsRespiracion, obsRespuesta, obsSonido,
 } from './observaciones';
 import { estadoRespiratorio, posicionCorporal, posicionMotor, posicionRequerida, rcpPermitida } from './posicion';
 import type {
@@ -58,6 +58,8 @@ export function cumple(ctx: Contexto, p: Partida, c: Condicion): boolean {
     case 'dosis_extra_si_respira': return ctx.caso.dosisExtraSiRespira;
     case 'intervalo_dosis_cumplido': return p.sim.doses.length > 0 && faltaParaDosis(p.sim) === 0;
     case 'quedan_dispositivos': return quedanDispositivos(p.sim);
+    case 'sin_dispositivos': return !quedanDispositivos(p.sim);
+    case 'falta_intervalo': return p.sim.doses.length > 0 && faltaParaDosis(p.sim) > 0;
     case 'sin_911': return p.sim.called911 === null;
     case 'con_911': return p.sim.called911 !== null;
     case 'no_responde': return clasificarRespuesta(p.sim) === 'no_responde';
@@ -266,7 +268,9 @@ export function elegir(ctx: Contexto, p0: Partida, opcionId: string): Partida {
     const ev = esperarHastaEvento(ctx, p);
     return continuar(ctx, p, ev, o.next);
   }
-  const ev = correr(ctx, p, e.elapsedSeconds ?? 0, e.accionMotor);
+  // Esperar "hasta completar los 3 minutos desde la dosis": solo lo que falta (si un evento cortó la espera antes).
+  const seg = e.hastaIntervaloDosis && e.elapsedSeconds ? esperaHastaDosis(p0.sim, e.elapsedSeconds) : (e.elapsedSeconds ?? 0);
+  const ev = correr(ctx, p, seg, e.accionMotor);
   return continuar(ctx, p, ev, o.next);
 }
 

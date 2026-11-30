@@ -37,7 +37,7 @@ test('axe sin violaciones en menús, paso, resumen, demostración, práctica, co
   await revisarAccesibilidad(page, 'vía aérea antes de la naloxona');
   await page.getByRole('button', { name: /inclinarle la cabeza/ }).click();
   // Caso 1 (árbol v2): respira muy lento; las respiraciones de rescate van antes de la naloxona.
-  await expect(page.locator('#paso-titulo')).toHaveText('Ya llamaste al 9-1-1. No despierta y respira muy lento. Antes de darle la naloxona, ¿qué haces?');
+  await expect(page.locator('#paso-titulo')).toHaveText('No despierta y respira muy lento. Antes de darle la naloxona, ¿qué haces?');
   await revisarAccesibilidad(page, 'respiraciones de rescate antes de la naloxona');
   await page.getByRole('button', { name: /^Dar respiraciones de rescate/ }).click();
   await revisarAccesibilidad(page, 'demostración de naloxona');

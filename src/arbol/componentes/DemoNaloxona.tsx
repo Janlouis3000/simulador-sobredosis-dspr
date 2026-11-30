@@ -54,7 +54,6 @@ export function DemoNaloxona({ onFin, textoFin }: Props) {
         <div>
           <h4 ref={titulo} tabIndex={-1} className="demo-num">{t('demo.paso', { n: i + 1, total })}</h4>
           <p className="demo-texto" aria-live="polite">{t(paso.textKey)}</p>
-          {paso.requiereRevisionClinica && <p className="revision">{t('sim.revision')}</p>}
         </div>
       </div>
       <div className="demo-controles">

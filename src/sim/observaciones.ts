@@ -58,3 +58,8 @@ export function faltaParaDosis(s: Sim): number {
   if (!ultima) return 0;
   return Math.max(0, CLINICA.intervaloSegundaDosisS - (s.t - ultima.t));
 }
+
+/** Espera "hasta completar el intervalo desde la última dosis": lo que falta (al menos 1 s), sin pasar de `max`. */
+export function esperaHastaDosis(s: Sim, max: number): number {
+  return Math.min(max, Math.max(1, Math.ceil(faltaParaDosis(s))));
+}
