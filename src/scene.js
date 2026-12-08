@@ -46,9 +46,10 @@ export const Scene3D = (() => {
     // reloj: reloj de pulsera digital en la muñeca izquierda (pedido de la persona a cargo; solo con el personaje GLB).
     // ulceras: heridas por xilazina en las canillas (ulceras.js; solo con el personaje GLB).
     fentanilo: { shirt: '#3e6f91', pants: '#2e3a48', persona: 'h', reloj: true },
-    // telefono: [x, z] del teléfono en el piso. En la sala, junto al hombro lo tapaba la mesa de centro en la vista
-    // general: va junto a la cadera, sobre la alfombra.
-    pastillas: { shirt: '#9c3d5a', pants: '#3b4b6b', persona: 'a', telefono: [0.5, 0.1] },
+    // telefono y kit: [x, z] en el piso del teléfono y del primer dispositivo del kit (TELEFONO_LUGAR, KIT_LUGAR). En la
+    // sala, en sus lugares de siempre la mesa de centro los tapaba en la vista general: el kit va junto a la cadera,
+    // sobre la alfombra, y el teléfono junto al pecho, delante de la mesa.
+    pastillas: { shirt: '#9c3d5a', pants: '#3b4b6b', persona: 'a', telefono: [0.375, -0.075], kit: [0.45, 0.15] },
     xilazina: { shirt: '#5b6b3a', pants: '#3f3a35', persona: 'c', ulceras: true },
     tardio:   { shirt: '#4b4f63', pants: '#2b3140', persona: 'v' },
   };
@@ -1070,6 +1071,12 @@ vec2 pupila(vec2 uv, vec2 c) {
   }
   // Del lado de la cámara, junto al hombro. Un caso puede pedir otro lugar (SET[id].telefono) si un mueble lo tapa.
   const TELEFONO_LUGAR = [0.47, -0.82];
+  // Kit de naloxona: lugar del primer dispositivo; el segundo y la caja van al lado. Un caso puede pedir otro lugar
+  // (SET[id].kit) si un mueble lo tapa en la vista general.
+  const KIT_LUGAR = [0.32, -0.55];
+  function ponerKit([x, z] = KIT_LUGAR) {
+    props.n1 = narcan(x, z); props.n2 = narcan(x + 0.08, z + 0.13); props.caja = cajaNaloxona(x + 0.21, z - 0.01);
+  }
   // Utilería del piso (teléfono y kit): se apoya sobre lo más alto bajo su huella (la alfombra, si la hay), no a la
   // altura del piso. Antes, en la sala, el borde de la alfombra (1.2 cm) atravesaba el teléfono y tapaba el kit.
   // ancho y largo son la mitad de la huella en metros; se guardan para volver a apoyarla al cambiar el escenario.
@@ -1260,7 +1267,7 @@ vec2 pupila(vec2 uv, vec2 c) {
     scene.add(luces.hemi, luces.key, luces.fill, luces.rim);
     scene.background = new THREE.Color(E.bg);
     setGroup = null; ponerEscenario(id);
-    props.n1 = narcan(0.32, -0.55); props.n2 = narcan(0.4, -0.42); props.caja = cajaNaloxona(0.53, -0.56);
+    ponerKit(SET[id].kit);
     props.phone = phone(SET[id].telefono);
     apoyarEnPiso(props.n1, 0.048, 0.071); apoyarEnPiso(props.n2, 0.048, 0.071);
     apoyarEnPiso(props.caja, 0.051, 0.029); apoyarEnPiso(props.phone, 0.037, 0.076);

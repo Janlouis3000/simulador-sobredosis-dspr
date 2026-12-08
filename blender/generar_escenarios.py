@@ -657,8 +657,10 @@ def xilazina():
     pieza("zafacon", (2.05, 0, -1.4), rot_y=0.3)
     cilindro("Tubo", 0.035, 0.035, ALTO, (-0.55, ALTO / 2, -1.7), mat_color("Tubo", "#7d858c", 0.4, 0.7))
     charco("Charco", 0.32, (0.7, 0, 0.9), mat_color("Agua", "#30363a", 0.04))
-    # Basura del callejón, junto al contenedor y lejos de la persona: botella de cristal acostada.
-    objeto_glb("glass_bottle_1", (1.2, 0.052, -0.68), rot=(0, 0.5, math.pi / 2))
+    # Basura del callejón: una botella de cerveza acostada (generar_botella.py: ámbar, de 12 onzas, con etiqueta dorada
+    # genérica, como las cervezas de Puerto Rico; lo pidió la persona a cargo). Va detrás de la cabeza, a medio metro y
+    # con la etiqueta hacia la cámara, para que se vea en la vista general (junto al contenedor quedaba fuera de cuadro).
+    objeto_glb("botella_cerveza", (-0.73, 0.031, -1.1), rot=(0, 1.1, math.pi / 2))
 
 
 def tardio():
