@@ -46,7 +46,9 @@ export const Scene3D = (() => {
     // reloj: reloj de pulsera digital en la muñeca izquierda (pedido de la persona a cargo; solo con el personaje GLB).
     // ulceras: heridas por xilazina en las canillas (ulceras.js; solo con el personaje GLB).
     fentanilo: { shirt: '#3e6f91', pants: '#2e3a48', persona: 'h', reloj: true },
-    pastillas: { shirt: '#9c3d5a', pants: '#3b4b6b', persona: 'a' },
+    // telefono: [x, z] del teléfono en el piso. En la sala, junto al hombro lo tapaba la mesa de centro en la vista
+    // general: va junto a la cadera, sobre la alfombra.
+    pastillas: { shirt: '#9c3d5a', pants: '#3b4b6b', persona: 'a', telefono: [0.5, 0.1] },
     xilazina: { shirt: '#5b6b3a', pants: '#3f3a35', persona: 'c', ulceras: true },
     tardio:   { shirt: '#4b4f63', pants: '#2b3140', persona: 'v' },
   };
@@ -712,6 +714,7 @@ vec2 pupila(vec2 uv, vec2 c) {
   // está a la vista se vuelve a apoyar sobre la superficie nueva, en el mismo lugar junto a la boca.
   function reapoyarCharco() {
     if (props.vomit?.visible) props.vomit.position.y = alturaApoyo(props.vomit.position.x, props.vomit.position.z);
+    for (const o of [props.phone, props.n1, props.n2, props.caja]) if (o?.userData.huella) apoyarEnPiso(o);
   }
   // Solo lectura, para pruebas y diagnóstico: dónde está el charco y sobre qué escenario.
   function charco() {
@@ -1048,7 +1051,7 @@ vec2 pupila(vec2 uv, vec2 c) {
     });
     return model;
   };
-  function phone() {
+  function phone([x, z] = TELEFONO_LUGAR) {
     const g = new THREE.Group(), simple = new THREE.Group();
     g.add(simple);
     mesh(new THREE.BoxGeometry(0.075, 0.01, 0.15), mat('#15171c', 0.4), simple, [0, 0.005, 0]);
@@ -1062,8 +1065,24 @@ vec2 pupila(vec2 uv, vec2 c) {
       if (listos[TELEFONO_GLB]) poner(listos[TELEFONO_GLB]);
       else cargar(TELEFONO_GLB, prepararTelefono).then(poner, (e) => console.warn('No se pudo cargar el teléfono.', e));
     }
-    g.position.set(0.47, 0, -0.82); g.rotation.y = -0.4; g.visible = false; // del lado de la cámara, junto al hombro
+    g.position.set(x, 0, z); g.rotation.y = -0.4; g.visible = false;
     scene.add(g); return g;
+  }
+  // Del lado de la cámara, junto al hombro. Un caso puede pedir otro lugar (SET[id].telefono) si un mueble lo tapa.
+  const TELEFONO_LUGAR = [0.47, -0.82];
+  // Utilería del piso (teléfono y kit): se apoya sobre lo más alto bajo su huella (la alfombra, si la hay), no a la
+  // altura del piso. Antes, en la sala, el borde de la alfombra (1.2 cm) atravesaba el teléfono y tapaba el kit.
+  // ancho y largo son la mitad de la huella en metros; se guardan para volver a apoyarla al cambiar el escenario.
+  function apoyarEnPiso(o, ancho, largo) {
+    if (!o) return;
+    o.userData.y0 ??= o.position.y;
+    if (ancho) o.userData.huella = [ancho, largo];
+    const [a, l] = o.userData.huella || [0, 0], c = Math.cos(o.rotation.y), s = Math.sin(o.rotation.y);
+    let y = 0;
+    for (const [u, v] of [[0, 0], [-a, -l], [a, -l], [-a, l], [a, l]]) {
+      y = Math.max(y, alturaApoyo(o.position.x + u * c + v * s, o.position.z - u * s + v * c));
+    }
+    o.position.y = o.userData.y0 + y;
   }
 
   // ---------- Naloxona a la vista ----------
@@ -1242,7 +1261,9 @@ vec2 pupila(vec2 uv, vec2 c) {
     scene.background = new THREE.Color(E.bg);
     setGroup = null; ponerEscenario(id);
     props.n1 = narcan(0.32, -0.55); props.n2 = narcan(0.4, -0.42); props.caja = cajaNaloxona(0.53, -0.56);
-    props.phone = phone();
+    props.phone = phone(SET[id].telefono);
+    apoyarEnPiso(props.n1, 0.048, 0.071); apoyarEnPiso(props.n2, 0.048, 0.071);
+    apoyarEnPiso(props.caja, 0.051, 0.029); apoyarEnPiso(props.phone, 0.037, 0.076);
     props.mano = dispositivoEnMano();
     props.vomit = vomitPuddle(); scene.add(props.vomit);
     props.shadow = contactShadow(); scene.add(props.shadow);
