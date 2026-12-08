@@ -1001,10 +1001,67 @@ vec2 pupila(vec2 uv, vec2 c) {
     caja.scale.setScalar(ESCALA_KIT); caja.position.set(x, 0.045 * ESCALA_KIT, z); caja.rotation.y = 0.54; // el frente mira a la vista general
     scene.add(caja); return caja;
   }
+  // Teléfono: modelos/telefono.glb (blender/generar_telefono.py), un teléfono genérico sin marca. En la pantalla se
+  // dibuja la llamada al 9-1-1 en altavoz con un lienzo. Mientras carga, o si no carga, queda el de cajas, con la
+  // misma pantalla.
+  const TELEFONO_GLB = Object.values(import.meta.glob('../modelos/telefono.glb', { query: '?url', import: 'default', eager: true }))[0];
+  let pantallaTelefono = null;
+  function materialPantalla() {
+    if (pantallaTelefono) return pantallaTelefono;
+    const W = 256, H = 548, c = document.createElement('canvas'); c.width = W; c.height = H;
+    const k = c.getContext('2d');
+    const fondo = k.createLinearGradient(0, 0, 0, H); fondo.addColorStop(0, '#1c2854'); fondo.addColorStop(1, '#0c1128');
+    k.fillStyle = fondo; k.fillRect(0, 0, W, H);
+    k.textAlign = 'center'; k.textBaseline = 'alphabetic';
+    // Contacto: un círculo con una persona y el número.
+    k.fillStyle = '#3a4776'; k.beginPath(); k.arc(W / 2, 120, 44, 0, Math.PI * 2); k.fill();
+    k.fillStyle = '#c9d3f2'; k.beginPath(); k.arc(W / 2, 106, 15, 0, Math.PI * 2); k.fill();
+    k.beginPath(); k.ellipse(W / 2, 146, 26, 16, 0, Math.PI, 0); k.fill();
+    k.fillStyle = '#ffffff'; k.font = '700 52px Arial, sans-serif'; k.fillText('9-1-1', W / 2, 222);
+    k.fillStyle = '#8acff3'; k.font = '500 22px Arial, sans-serif'; k.fillText('Llamada · altavoz', W / 2, 256);
+    // Botones: silencio, teclado y altavoz (encendido), y colgar en rojo.
+    const boton = (x, y, encendido) => { k.fillStyle = encendido ? '#ffffff' : 'rgba(255,255,255,0.16)'; k.beginPath(); k.arc(x, y, 30, 0, Math.PI * 2); k.fill(); };
+    const fila = 360, xs = [W / 2 - 78, W / 2, W / 2 + 78];
+    boton(xs[0], fila, false); boton(xs[1], fila, false); boton(xs[2], fila, true);
+    k.fillStyle = '#ffffff'; // micrófono
+    k.fillRect(xs[0] - 6, fila - 16, 12, 20); k.fillRect(xs[0] - 1.5, fila + 6, 3, 9); k.fillRect(xs[0] - 8, fila + 14, 16, 3);
+    for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) { k.beginPath(); k.arc(xs[1] - 12 + i * 12, fila - 12 + j * 12, 3.2, 0, Math.PI * 2); k.fill(); } // teclado
+    k.fillStyle = '#1c2854'; // altavoz
+    k.beginPath(); k.moveTo(xs[2] - 14, fila - 6); k.lineTo(xs[2] - 6, fila - 6); k.lineTo(xs[2] + 4, fila - 15); k.lineTo(xs[2] + 4, fila + 15);
+    k.lineTo(xs[2] - 6, fila + 6); k.lineTo(xs[2] - 14, fila + 6); k.closePath(); k.fill();
+    k.strokeStyle = '#1c2854'; k.lineWidth = 3;
+    for (const r of [9, 15]) { k.beginPath(); k.arc(xs[2] + 4, fila, r, -0.7, 0.7); k.stroke(); }
+    k.fillStyle = '#e0453a'; k.beginPath(); k.arc(W / 2, 462, 34, 0, Math.PI * 2); k.fill();
+    k.strokeStyle = '#ffffff'; k.lineWidth = 9; k.lineCap = 'round';
+    k.beginPath(); k.moveTo(W / 2 - 16, 466); k.quadraticCurveTo(W / 2, 452, W / 2 + 16, 466); k.stroke();
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+    tex.flipY = false; // la UV del GLB (glTF) tiene v = 0 arriba, como el lienzo
+    pantallaTelefono = new THREE.MeshStandardMaterial({ color: '#000000', roughness: 0.12, metalness: 0, emissive: '#ffffff', emissiveMap: tex, emissiveIntensity: 1.05, name: 'Pantalla' });
+    return pantallaTelefono;
+  }
+  const prepararTelefono = (model) => {
+    model.traverse((o) => {
+      if (!o.isMesh) return;
+      o.castShadow = true; o.receiveShadow = true;
+      if (o.material?.name === 'Pantalla') { o.material = materialPantalla(); o.castShadow = false; }
+    });
+    return model;
+  };
   function phone() {
-    const g = new THREE.Group();
-    mesh(new THREE.BoxGeometry(0.075, 0.01, 0.15), mat('#15171c', 0.4), g, [0, 0.005, 0]);
-    mesh(new THREE.BoxGeometry(0.066, 0.002, 0.135), mat('#1b7a4a', 0.3, { emissive: new THREE.Color('#2fd27f'), emissiveIntensity: 0.9 }), g, [0, 0.011, 0]);
+    const g = new THREE.Group(), simple = new THREE.Group();
+    g.add(simple);
+    mesh(new THREE.BoxGeometry(0.075, 0.01, 0.15), mat('#15171c', 0.4), simple, [0, 0.005, 0]);
+    const plano = new THREE.PlaneGeometry(0.066, 0.135); plano.rotateX(-Math.PI / 2);
+    // La UV del plano tiene v = 1 arriba; se invierte para usar el mismo lienzo que el GLB.
+    const uv = plano.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - uv.getY(i));
+    mesh(plano, materialPantalla(), simple, [0, 0.0102, 0]);
+    if (TELEFONO_GLB) {
+      const sceneNow = scene;
+      const poner = (m) => { if (scene !== sceneNow) return; g.add(m.clone()); simple.visible = false; compilarDespues(); };
+      if (listos[TELEFONO_GLB]) poner(listos[TELEFONO_GLB]);
+      else cargar(TELEFONO_GLB, prepararTelefono).then(poner, (e) => console.warn('No se pudo cargar el teléfono.', e));
+    }
     g.position.set(0.47, 0, -0.82); g.rotation.y = -0.4; g.visible = false; // del lado de la cámara, junto al hombro
     scene.add(g); return g;
   }
@@ -1365,6 +1422,7 @@ vec2 pupila(vec2 uv, vec2 c) {
     cargar(elegir(id)).catch(() => {});
     if (SET[id].reloj && RELOJ_GLB) cargar(RELOJ_GLB, prepararReloj).catch(() => {});
     if (SALIVA_GLB) cargar(SALIVA_GLB, prepararSaliva).catch(() => {});
+    if (TELEFONO_GLB) cargar(TELEFONO_GLB, prepararTelefono).catch(() => {});
     const url = escenaURL(id);
     if (url) cargar(url, prepararEscenario).catch(() => {});
   }
