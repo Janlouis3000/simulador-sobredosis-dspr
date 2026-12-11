@@ -222,6 +222,9 @@ main.wrap { padding-block: 26px 46px; }
 footer.wrap { padding-block: 22px 32px; border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: 16px 30px; align-items: center; justify-content: space-between; }
 footer img { height: 58px; width: auto; display: block; }
 footer p { font-size: .8rem; color: var(--muted); max-width: 70ch; }
+/* Enlaces a privacidad y términos de uso en el pie de todas las páginas. */
+.enlaces-legales { display: flex; gap: 6px 18px; flex-wrap: wrap; margin: 6px 0 0; padding: 0; list-style: none; font-size: .85rem; }
+.enlaces-legales a { color: var(--navy); font-weight: 600; text-underline-offset: 2px; }
 
 @media (prefers-reduced-motion: reduce) { .alarm.on { animation: none; } }
 @media (max-width: 640px) { .chip.place { display: none; } }

@@ -13,6 +13,7 @@ Hay tres formas de distribuirlo. Las tres salen del mismo código.
 - **Páginas:**
   - `index.html` (la dirección principal) y `arbol.html`: la misma página, el simulador por pasos con árbol de decisiones: menú, tutorial, cuatro escenarios, modo guiado o sin guía y escena 3D con iconos sobre la persona. Es el recomendado para la comunidad y para teléfonos. `arbol.html` sigue funcionando para los enlaces e iframes que ya lo usan.
   - `clasico.html`: el simulador clásico con escena 3D y acciones libres. El árbol tiene un enlace a esta página ("Abrir el simulador clásico").
+  - `privacidad.html` y `terminos.html`, más `sitemap.xml` y `robots.txt`: ver "Sitio público" abajo.
   - En el código fuente y en `npm run dev`, `index.html` sigue siendo el clásico: el build web (`vite.web.config.js`) cambia los nombres al final.
 - **Tamaños.** Cada página baja solo lo suyo:
   - El árbol: unos 122 KB comprimidos (React, el árbol y los textos) y las cuatro miniaturas de los escenarios (unos 25 KB cada una). La escena 3D (three.js, unos 184 KB comprimidos) y los modelos del caso se bajan al comenzar un escenario. Sin WebGL sigue funcionando con la lista de opciones.
@@ -29,6 +30,7 @@ La página ya trae su política de seguridad (CSP) en una etiqueta `<meta>`. Hay
 
 ```
 Content-Security-Policy: frame-ancestors 'self' https://www.salud.pr.gov https://*.salud.pr.gov
+Strict-Transport-Security: max-age=31536000; includeSubDomains
 X-Content-Type-Options: nosniff
 Referrer-Policy: strict-origin-when-cross-origin
 Permissions-Policy: camera=(), microphone=(), geolocation=()
@@ -42,6 +44,43 @@ Permissions-Policy: camera=(), microphone=(), geolocation=()
 - Sin workers, sin `object` y sin formularios.
 
 **Pendiente:** alojar las fuentes Poppins y Cinzel en el mismo sitio, para no depender de Google ni contactarlo. Las dos tienen licencia OFL.
+
+### Sitio público: privacidad, términos, buscadores y HTTPS
+
+Lo que se agregó en diciembre de 2026 para publicarlo en el sitio de Salud, y lo que no hizo falta.
+
+**Páginas nuevas** (enlazadas desde el pie del árbol y del clásico):
+- `privacidad.html`: qué datos usa el simulador (ninguno personal), Google Fonts, los registros del servidor, la voz del navegador y el aviso de altura al iframe.
+- `terminos.html`: herramienta educativa, no sustituye un curso certificado ni la atención médica, fuentes del contenido, contenido sensible con la Línea PAS, uso de la marca y licencias de los recursos.
+- **Antes de publicarlas en salud.pr.gov, la Oficina de Asuntos Legales o quien revise el contenido del sitio del Departamento debe revisar la privacidad y los términos.** Los textos describen lo que hace el código hoy; no son un documento legal aprobado.
+
+**Buscadores:**
+- Cada página tiene su `<title>`, su descripción, `canonical`, Open Graph y `lang="es-PR"`. `arbol.html` apunta su `canonical` a la dirección principal, porque es la misma página.
+- El build escribe `sitemap.xml` y `robots.txt` con la dirección pública del sitio. Por omisión es la de GitHub Pages; para salud.pr.gov:
+
+  ```powershell
+  $env:SITIO_URL = 'https://www.salud.pr.gov/simulador/'; npm run build:web
+  ```
+
+  `SITIO_URL` está en `scripts/sitio.js`. También la usan los enlaces a privacidad y términos de los builds de un solo archivo (que no llevan esas páginas dentro).
+- Los buscadores solo leen el `robots.txt` de la raíz del dominio. Si el simulador queda en una carpeta, hay que agregar `Sitemap: https://www.salud.pr.gov/simulador/sitemap.xml` al `robots.txt` del dominio o enviar el sitemap en Google Search Console.
+
+**HTTPS:**
+- GitHub Pages ya redirige `http://` a `https://` (301) y envía `Strict-Transport-Security` (comprobado con curl el 11 de diciembre de 2026).
+- La CSP lleva `upgrade-insecure-requests`: si alguna dirección quedara en `http://`, el navegador la pide por `https://`.
+- En salud.pr.gov la redirección y HSTS los pone el servidor. Agregar a los encabezados recomendados:
+
+  ```
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
+  ```
+
+  Más la redirección de `http://` a `https://` (en Azure Static Web Apps es automática).
+
+**Lo que no hizo falta:**
+- **Aviso de cookies:** el simulador no usa cookies, almacenamiento local ni analítica. Google Fonts tampoco pone cookies. Si algún día se activa `src/analitica.ts` con un servicio que use cookies o identificadores, entonces sí hará falta el aviso y actualizar la página de privacidad.
+- **Secretos:** el código no tiene claves, tokens ni contraseñas. La única variable de entorno (`VITE_CLASICO`) es una ruta pública. Al ser un sitio estático, todo lo que se construye se descarga al navegador: nunca hay que poner una clave en el código ni en variables `VITE_*`.
+- **Validar formularios y protegerlos contra el spam:** no hay formularios que envíen datos. Los botones de opción y las casillas solo cambian el simulador en el navegador, y la CSP tiene `form-action 'none'`. Si se agrega un formulario (por ejemplo, la evaluación de la fase 5), hará falta validarlo en el servidor que lo reciba y protegerlo (límite de envíos o un reto sin cookies), y revisar la privacidad.
+- **Contraste:** axe-core (WCAG 2.2 AA) revisa cada pantalla, ahora también privacidad y términos (`e2e/sitio.spec.ts`). El anillo de foco tiene su propia prueba de 3:1.
 
 ### Insertarlo en otra página (iframe)
 
