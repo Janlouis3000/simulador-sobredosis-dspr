@@ -13,11 +13,25 @@ import { MINIATURAS } from '../miniaturas';
 import { Icono } from './Iconos';
 
 interface Punto { x: number; y: number; visible: boolean }
+type Vista = 'wide' | 'chest' | 'face';
+const VISTAS: { v: Vista; clave: string }[] = [
+  { v: 'wide', clave: 'escena.vista_general' }, { v: 'chest', clave: 'escena.pecho' }, { v: 'face', clave: 'escena.cara' },
+];
+// Botones de la cámara: lo mismo que arrastrar y pellizcar, para el teclado y para quien no puede arrastrar (WCAG 2.5.7).
+const MOVER: { clave: string; m: { girar?: number; acercar?: number }; dibujo: string }[] = [
+  { clave: 'escena.girar_izq', m: { girar: -30 }, dibujo: 'M4 9a8 8 0 1 1 0 6M4 4v5h5' },
+  { clave: 'escena.girar_der', m: { girar: 30 }, dibujo: 'M20 9a8 8 0 1 0 0 6M20 4v5h-5' },
+  { clave: 'escena.acercar', m: { acercar: 0.75 }, dibujo: 'M12 5v14M5 12h14' },
+  { clave: 'escena.alejar', m: { acercar: 1 / 0.75 }, dibujo: 'M5 12h14' },
+];
+const Trazo = ({ d }: { d: string }) => <svg viewBox="0 0 24 24" aria-hidden="true"><path d={d} /></svg>;
 interface Escena {
   /** Se cumple cuando el personaje y el escenario están en la escena, o cuando alguno no cargó y queda el respaldo. */
   init(contenedor: HTMLElement, caso: string): Promise<'glb' | 'respaldo'>;
   update(estado: Partial<EstadoEscena>): void;
-  setView(vista: 'wide' | 'face', alInstante?: boolean): void;
+  setView(vista: Vista, alInstante?: boolean): void;
+  /** Gira (grados) y acerca (factor de distancia) la cámara. */
+  moverCamara(m: { girar?: number; acercar?: number }): void;
   checkPupils(): void;
   anclas(): Record<string, Punto> | null;
   darNaloxona(fijo?: number): void;
@@ -64,7 +78,7 @@ export function Escena3D({ motor, estado, marcas, lugar, descripcion, pupilas, h
   // Mientras bajan los modelos se tapa la escena (en vez de mostrar el maniquí de cápsulas un momento).
   const [carga, setCarga] = useState<'cargando' | 'saliendo' | 'lista'>('cargando');
   // Cámara escogida con los botones; revisar las pupilas después de eso acerca la cámara a la cara.
-  const [camara, setCamara] = useState<{ v: 'wide' | 'face'; pupilas: number }>({ v: 'wide', pupilas: 0 });
+  const [camara, setCamara] = useState<{ v: Vista; pupilas: number }>({ v: 'wide', pupilas: 0 });
   const vista = pupilas > camara.pupilas ? 'face' : camara.v;
   useEffect(() => { marcasRef.current = marcas; estadoRef.current = estado; });
 
@@ -146,9 +160,23 @@ export function Escena3D({ motor, estado, marcas, lugar, descripcion, pupilas, h
     return () => cancelAnimationFrame(id);
   }, [lista]);
 
+  // Pantalla completa de toda la simulación (la escena y las opciones). El iPhone no la ofrece: ahí no sale el botón.
+  const marco = useRef<HTMLDivElement>(null);
+  const [completa, setCompleta] = useState(false);
+  useEffect(() => {
+    const mirar = () => setCompleta(document.fullscreenElement !== null);
+    document.addEventListener('fullscreenchange', mirar);
+    return () => document.removeEventListener('fullscreenchange', mirar);
+  }, []);
+  const alternarCompleta = () => {
+    const hecho = document.fullscreenElement ? document.exitFullscreen() : marco.current?.closest('.sim-arbol')?.requestFullscreen();
+    hecho?.catch(() => { /* el navegador o el iframe no lo permiten: todo sigue igual */ });
+  };
+
   if (fallo) return null;
-  const ver = (v: 'wide' | 'face') => { api.current?.setView(v); setCamara({ v, pupilas }); };
+  const ver = (v: Vista) => { api.current?.setView(v); setCamara({ v, pupilas }); };
   return (
+    <div className="escena-marco" ref={marco}>
     <div className={haciendo ? 'escena3d haciendo' : 'escena3d'}>
       <div className="lienzo" ref={lienzo} />
       {carga !== 'lista' && (
@@ -160,10 +188,6 @@ export function Escena3D({ motor, estado, marcas, lugar, descripcion, pupilas, h
       <p className="solo-lector">{descripcion}</p>
       <span className="chip lugar">{lugar}</span>
       {haciendo && <span className="chip haciendo">{haciendo}</span>}
-      <div className="camaras">
-        <button type="button" aria-pressed={vista === 'wide'} onClick={() => ver('wide')}>{t('escena.vista_general')}</button>
-        <button type="button" aria-pressed={vista === 'face'} onClick={() => ver('face')}>{t('escena.cara')}</button>
-      </div>
       {lista && carga === 'lista' && marcas.map((m) => (
         <button
           key={m.id} type="button" className="marca" aria-hidden="true" tabIndex={-1} data-etiqueta={m.etiqueta}
@@ -173,6 +197,23 @@ export function Escena3D({ motor, estado, marcas, lugar, descripcion, pupilas, h
           <Icono tipo={m.icono} />
         </button>
       ))}
+    </div>
+    {/* Debajo de la escena, no encima: en el teléfono tapaban el kit de naloxona. */}
+    <div className="camaras" role="group" aria-label={t('escena.camara')}>
+      {VISTAS.map(({ v, clave }) => (
+        <button key={v} type="button" aria-pressed={vista === v} onClick={() => ver(v)}>{t(clave)}</button>
+      ))}
+      <span className="mover">
+        {MOVER.map(({ clave, m, dibujo }) => (
+          <button key={clave} type="button" aria-label={t(clave)} title={t(clave)} onClick={() => api.current?.moverCamara(m)}><Trazo d={dibujo} /></button>
+        ))}
+        {document.fullscreenEnabled && (
+          <button type="button" aria-label={t(completa ? 'escena.salir_completa' : 'escena.completa')} title={t(completa ? 'escena.salir_completa' : 'escena.completa')} onClick={alternarCompleta}>
+            <Trazo d={completa ? 'M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5' : 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5'} />
+          </button>
+        )}
+      </span>
+    </div>
     </div>
   );
 }

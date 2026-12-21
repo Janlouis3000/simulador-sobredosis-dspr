@@ -1,0 +1,69 @@
+// Cámara de la escena 3D: botones (alternativa a arrastrar, WCAG 2.5.7), pantalla completa y escena a la vista en el teléfono.
+import { expect, test } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { entrar, revisarAccesibilidad, vigilarConsola } from './util';
+
+/** Dónde está en la pantalla el icono de un paso: cambia cuando se mueve la cámara. */
+const lugar = (page: Page) => page.locator('.marca').first().evaluate((e) => (e as HTMLElement).style.transform);
+
+async function hastaIconos(page: Page): Promise<void> {
+  await page.locator('.cargando-escena').waitFor({ state: 'detached', timeout: 30_000 });
+  for (let i = 0; i < 2; i++) await page.getByRole('button', { name: 'Continuar' }).click();
+  await page.getByRole('button', { name: /Mirar rápido/ }).click();
+  await expect(page.locator('.marca').first()).toHaveCSS('visibility', 'visible');
+}
+
+test('los botones giran y acercan la cámara, también con el teclado', async ({ page }) => {
+  const errores = vigilarConsola(page);
+  await page.goto('arbol.html?persona=h1');
+  await entrar(page);
+  await hastaIconos(page);
+  let antes = await lugar(page);
+  for (const n of ['Girar la cámara a la izquierda', 'Girar la cámara a la derecha', 'Acercar la cámara', 'Alejar la cámara']) {
+    await page.getByRole('button', { name: n }).focus();
+    await page.keyboard.press('Enter');
+    await expect.poll(() => lugar(page), n).not.toBe(antes);
+    await page.waitForTimeout(1200);
+    antes = await lugar(page);
+  }
+  await page.getByRole('button', { name: 'Pecho', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Pecho', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: 'Vista general' })).toHaveAttribute('aria-pressed', 'false');
+  await revisarAccesibilidad(page, 'barra de la cámara');
+  expect(errores).toEqual([]);
+});
+
+test('pantalla completa muestra la escena y las opciones, y se puede salir', async ({ page }) => {
+  await page.goto('arbol.html?persona=h1');
+  await entrar(page);
+  await hastaIconos(page);
+  await page.getByRole('button', { name: 'Pantalla completa', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Salir de pantalla completa' })).toBeVisible();
+  expect(await page.evaluate(() => document.fullscreenElement?.className)).toBe('sim-arbol');
+  await expect(page.locator('#paso-titulo')).toBeInViewport();
+  await page.getByRole('button', { name: 'Salir de pantalla completa' }).click();
+  await expect(page.getByRole('button', { name: 'Pantalla completa', exact: true })).toBeVisible();
+});
+
+test.describe('teléfono', () => {
+  test.use({ viewport: { width: 400, height: 800 }, hasTouch: true });
+  test('la escena sigue a la vista al bajar y no tapa el título del paso', async ({ page }) => {
+    await page.goto('arbol.html?persona=a1');
+    await entrar(page, /^Pastilla/);
+    await hastaIconos(page);
+    // Deslizar hacia arriba o abajo sobre la escena mueve la página.
+    await expect(page.locator('.escena3d canvas')).toHaveCSS('touch-action', 'pan-y');
+    const revisar = async () => {
+      const escena = (await page.locator('.escena3d').boundingBox())!, titulo = (await page.locator('#paso-titulo').boundingBox())!;
+      expect(escena.y).toBeGreaterThanOrEqual(-1);
+      expect(titulo.y).toBeGreaterThanOrEqual(escena.y + escena.height - 1);
+      expect(titulo.y).toBeLessThan(800);
+    };
+    await revisar();
+    await page.getByRole('button', { name: /frotarle el centro/ }).click();
+    await revisar();
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    await expect.poll(async () => (await page.locator('.escena3d').boundingBox())!.y).toBeLessThan(1);
+    await expect(page.locator('.escena3d')).toBeInViewport({ ratio: 0.5 });
+  });
+});

@@ -68,13 +68,17 @@ fieldset.panel legend { font-weight: 600; color: var(--navy); padding: 0 6px; }
 
 /* ---------- Escena 3D con iconos ---------- */
 /* La escena ocupa la mayor parte del ancho: es lo que la persona mira; las opciones van en una columna al lado. */
-.sim-grid { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+/* En pantallas anchas la simulación sale del ancho de lectura de la página (1240 px) para que la escena crezca. */
+.sim-arbol { width: min(1640px, 100vw - 48px); margin-inline: calc((100% - min(1640px, 100vw - 48px)) / 2); }
+.sim-grid { display: grid; grid-template-columns: minmax(0, 1.9fr) minmax(320px, 1fr); gap: 18px; align-items: start; }
 .sim-grid > .sim-col:only-child { grid-column: 1 / -1; } /* sin WebGL: solo la columna de texto */
 .sim-col { display: grid; gap: 12px; min-width: 0; }
-.escena3d { position: sticky; top: 8px; aspect-ratio: 16 / 11; border-radius: 14px; overflow: hidden; background: #dfe5ee; border: 1px solid var(--line); box-shadow: 0 10px 30px rgba(23, 32, 63, .16); }
+.escena-marco { position: sticky; top: 8px; display: grid; gap: 8px; min-width: 0; }
+/* Tan grande como quepa en la columna sin que la barra de la cámara salga de la pantalla. */
+.escena3d { position: relative; aspect-ratio: 16 / 11; max-height: max(300px, calc(100vh - 200px)); width: 100%; border-radius: 14px; overflow: hidden; background: #dfe5ee; border: 1px solid var(--line); box-shadow: 0 10px 30px rgba(23, 32, 63, .16); }
 /* Viñeta suave: oscurece un poco los bordes y lleva la vista al centro de la escena. No tapa los clics. */
 .escena3d::after { content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none; border-radius: inherit; background: radial-gradient(ellipse at 50% 45%, rgba(23, 32, 63, 0) 55%, rgba(23, 32, 63, .2) 100%); }
-.escena3d .chip, .escena3d .camaras { z-index: 2; }
+.escena3d .chip { z-index: 2; }
 .escena3d .lienzo { position: absolute; inset: 0; }
 /* "Preparando la escena…": tapa la escena mientras bajan los modelos, con la miniatura del caso de fondo. */
 .cargando-escena { position: absolute; inset: 0; z-index: 1; display: grid; place-items: center; background: #dfe5ee; transition: opacity .4s ease; }
@@ -83,13 +87,19 @@ fieldset.panel legend { font-weight: 600; color: var(--navy); padding: 0 6px; }
 .cargando-escena.saliendo { opacity: 0; pointer-events: none; }
 .girador { width: 18px; height: 18px; border-radius: 50%; border: 3px solid var(--sky-soft, #d6eefb); border-top-color: var(--navy); animation: girar .9s linear infinite; }
 @keyframes girar { to { transform: rotate(360deg); } }
-.escena3d canvas { width: 100%; height: 100%; display: block; touch-action: none; }
+.escena3d canvas { width: 100%; height: 100%; display: block; }
 .escena3d .chip { position: absolute; left: 10px; top: 10px; background: rgba(255, 255, 255, .92); color: var(--navy); font-size: .8rem; font-weight: 600; padding: 4px 10px; border-radius: 999px; }
 .escena3d .chip.haciendo { top: 44px; background: var(--navy); color: #fff; }
-/* Las cámaras van abajo a la derecha: arriba chocaban con el lugar (en teléfono) y con los iconos de la cabeza. */
-.escena3d .camaras { position: absolute; right: 10px; bottom: 10px; display: flex; gap: 6px; }
-.escena3d .camaras button { min-height: 44px; padding: 4px 14px; border-radius: 999px; border: 1px solid var(--navy); background: rgba(255, 255, 255, .92); color: var(--navy); font: inherit; font-size: .8rem; font-weight: 600; cursor: pointer; }
-.escena3d .camaras button[aria-pressed="true"] { background: var(--navy); color: #fff; }
+.camaras { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.camaras button { min-height: 44px; min-width: 44px; padding: 4px 16px; border-radius: 999px; border: 1px solid var(--navy); background: #fff; color: var(--navy); font: inherit; font-size: .84rem; font-weight: 600; cursor: pointer; }
+.camaras button:hover { background: var(--sky-soft); }
+.camaras button[aria-pressed="true"] { background: var(--navy); color: #fff; }
+.camaras .mover { display: flex; gap: 6px; margin-left: auto; }
+.camaras .mover button { padding: 0; display: grid; place-items: center; }
+.camaras svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+/* Pantalla completa: la escena y las opciones, sin el resto de la página. */
+.sim-arbol:fullscreen { width: 100%; margin: 0; padding: 12px 16px; overflow: auto; background: var(--bg); }
+.sim-arbol:fullscreen .escena3d { aspect-ratio: auto; height: calc(100vh - 140px); max-height: none; }
 /* Icono de una opción sobre el cuerpo o un objeto. Lo coloca Escena3D con transform en cada cuadro. */
 .marca { position: absolute; left: 0; top: 0; width: 44px; height: 44px; border-radius: 50%; border: 3px solid #fff; background: var(--navy); color: #fff; display: grid; place-items: center; cursor: pointer; padding: 0; box-shadow: 0 2px 8px rgba(23, 32, 63, .45); visibility: hidden; animation: latir 1.8s ease-in-out infinite; }
 .marca { z-index: 2; }
@@ -128,13 +138,20 @@ fieldset.panel legend { font-weight: 600; color: var(--navy); padding: 0 6px; }
 
 @media (max-width: 900px) {
   .sim-grid { grid-template-columns: minmax(0, 1fr); }
-  .escena3d { position: relative; top: 0; }
+  .escena-marco { position: relative; top: 0; }
+  .sim-arbol:fullscreen .escena3d { height: 56vh; }
 }
 @media (max-width: 760px) {
   .controles { grid-template-columns: minmax(0, 1fr); }
   .control svg { max-width: 300px; margin-inline: auto; }
 }
 @media (max-width: 640px) {
+  /* Teléfono: la escena va de borde a borde y el estado ocupa menos alto. */
+  .sim-arbol { width: 100%; margin-inline: 0; }
+  .escena3d { width: auto; margin-inline: -24px; aspect-ratio: 5 / 4; border-radius: 0; border-inline: 0; }
+  .sim-grid { gap: 12px; }
+  .estado { font-size: .84rem; gap: 2px 14px; padding: 8px 12px; }
+  .camaras button { padding-inline: 12px; }
   .escenarios { grid-template-columns: minmax(0, 1fr); }
   .demo-paso { grid-template-columns: minmax(0, 1fr); }
   .ilustracion { max-width: 220px; margin-inline: auto; }
@@ -142,4 +159,11 @@ fieldset.panel legend { font-weight: 600; color: var(--navy); padding: 0 6px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .arbol-app *, .arbol-app *::before, .arbol-app *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
+}
+/* Teléfono en vertical: la escena se queda arriba mientras se leen las opciones; antes, al pasar de paso, la página
+   bajaba al título y la escena no se veía. scroll-padding deja el elemento con foco debajo de ella (WCAG 2.4.11). */
+@media (max-width: 640px) and (min-height: 620px) {
+  .escena-marco { display: contents; }
+  .escena3d { position: sticky; top: 0; z-index: 5; aspect-ratio: auto; height: 38vh; }
+  html:has(.sim-arbol) { scroll-padding-top: calc(38vh + 10px); }
 }

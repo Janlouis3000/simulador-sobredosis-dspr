@@ -7,6 +7,7 @@ import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { ESCENARIOS, buildSet, contactShadow, vomitPuddle } from './ambiente.js';
+import { crearSombraContacto, oscurecerHorneado } from './sombraContacto.js';
 import { medirUlceras, ULCERAS_DECL, ULCERAS_COLOR } from './ulceras.js';
 
 // Desde r155 las luces son físicas: se multiplica por PI para conservar la iluminación de la v2 (r147).
@@ -17,13 +18,13 @@ const LI = Math.PI;
 // densidad, la cuarta parte de los píxeles), un mapa de sombras de 1024 px (la cuarta parte de memoria; el borde
 // de la sombra se ve más suave) y menos filtrado de texturas (el piso se ve algo más borroso en ángulo rasante).
 const CALIDADES = {
-  alta: { pixeles: 2, sombra: 2048, anisotropia: 8 },
-  baja: { pixeles: 1, sombra: 1024, anisotropia: 2 },
+  alta: { pixeles: 2, sombra: 2048, anisotropia: 8, contacto: 512 },
+  baja: { pixeles: 1, sombra: 1024, anisotropia: 2, contacto: 256 },
 };
 const CALIDAD = CALIDADES[typeof location === 'undefined' ? '' : new URLSearchParams(location.search).get('calidad')] ?? CALIDADES.alta;
 
 export const Scene3D = (() => {
-  let R, scene, cam, controls, clock, person, props = {}, ready = false, setGroup = null;
+  let R, scene, cam, libre, controls, clock, person, props = {}, ready = false, setGroup = null;
   let contenedor = null, observador = null; // dónde está el lienzo ahora
   let nalox = null; // animación de la naloxona en curso
   let arcada = null; // boca abierta y saliva antes del charco (animarArcada)
@@ -249,9 +250,13 @@ export const Scene3D = (() => {
       if (!o.isMesh) return;
       const m = o.material;
       nitida(m.emissiveMap); nitida(m.map);
-      if (m.emissiveMap) { m.color.set(0x000000); m.emissive.set(0xffffff); o.castShadow = false; o.receiveShadow = false; }
-      else {
-        o.castShadow = true; o.receiveShadow = true;
+      if (m.emissiveMap) {
+        m.color.set(0x000000); m.emissive.set(0xffffff); o.castShadow = false;
+        o.receiveShadow = true; // la sombra de la persona (oscurecerHorneado); la del cuarto ya viene horneada
+        if (!m.userData.contacto) { m.userData.contacto = true; oscurecerHorneado(m); }
+      } else {
+        // Su sombra ya está en el horneado: si la dieran otra vez en vivo, el piso y la mesa se oscurecerían dos veces.
+        o.castShadow = false; o.receiveShadow = true;
         if (m.metalness > 0.5) m.envMapIntensity = 4; // espejo y grifos: reflejan la luz de entorno
       }
     });
@@ -269,15 +274,17 @@ export const Scene3D = (() => {
       // El espejo (casi sin rugosidad) refleja el entorno nítido: con la intensidad de los grifos se veía blanco.
       listo.traverse((o) => {
         const m = o.isMesh && o.material;
+        // Charco del callejón: el piso debajo quedó oscuro en el horneado, así que transparente no sirve. Refleja el
+        // entorno como agua; antes parecía un hueco azul.
+        if (m?.name === 'Agua' && m.envMap !== envMap) {
+          Object.assign(m, { envMap, envMapIntensity: 0.9, metalness: 0.75, roughness: 0.14, needsUpdate: true });
+          m.color.set('#7f898f');
+        }
         if (m && !m.emissiveMap && m.metalness > 0.5 && m.envMap !== envMap) {
           m.envMap = envMap; if (m.roughness < 0.1) m.envMapIntensity = 1; m.needsUpdate = true;
         }
       });
       setGroup.add(listo.clone());
-      // El piso horneado no recibe sombras en vivo: este plano invisible muestra solo la sombra de la persona.
-      const sombra = new THREE.Mesh(new THREE.PlaneGeometry(4.9, 5), new THREE.ShadowMaterial({ opacity: 0.3 }));
-      sombra.rotation.x = -Math.PI / 2; sombra.position.set(0.98, 0.002, 0.72); sombra.receiveShadow = true;
-      setGroup.add(sombra);
       reapoyarCharco();
       return true;
     }
@@ -537,8 +544,8 @@ export const Scene3D = (() => {
       }
     }
     if (arcada && !quieto && p.glb) {
-      if (!arcada.mira) { arcada.mira = true; arcada.vista = view; vistaBoca(); }
-      if (!arcada.volvio && (arcada.tReal ?? ta) >= ARCADA.vuelve && ARCADA_FIJA === null) { arcada.volvio = true; setView(arcada.vista); }
+      if (!arcada.mira) { arcada.mira = true; arcada.vista = guardarVista(); vistaBoca(); }
+      if (!arcada.volvio && (arcada.tReal ?? ta) >= ARCADA.vuelve && ARCADA_FIJA === null) { arcada.volvio = true; volverAVista(arcada.vista); }
     }
   }
 
@@ -705,7 +712,7 @@ vec2 pupila(vec2 uv, vec2 c) {
       setGroup.updateMatrixWorld(true);
       rayo.set(new THREE.Vector3(x, ALTURA_MAX_APOYO + 0.5, z), ABAJO);
       for (const hit of rayo.intersectObject(setGroup, true)) {
-        if (!hit.object.isMesh || hit.object.material?.isShadowMaterial || !hit.object.visible) continue;
+        if (!hit.object.isMesh || !hit.object.visible) continue;
         if (hit.point.y <= ALTURA_MAX_APOYO && hit.point.y > y) y = hit.point.y;
       }
     }
@@ -725,8 +732,22 @@ vec2 pupila(vec2 uv, vec2 c) {
 
   // Sombra de contacto: elipse oscura bajo el cuerpo, de la cabeza a los tobillos.
   const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _d = new THREE.Vector3();
+  // Con el escenario horneado y el personaje GLB, la sombra sigue la forma del cuerpo (sombraContacto.js). El óvalo de
+  // siempre queda para el maniquí y el escenario de respaldo.
+  let contacto = null, contactoHasta = 0, contactoCuadro = 0;
   function updateShadow() {
     const J = person.J;
+    const real = Boolean(escenarioGLB && person.glb);
+    props.shadow.visible = !real;
+    if (real) {
+      // Quieta, la silueta casi no cambia: se vuelve a dibujar cada 12 cuadros. En movimiento, en todos.
+      const mueve = state.t < contactoHasta || state.cons === 3 || state.anim === 'cpr';
+      if (!mueve && contactoCuadro++ % 12) return;
+      if (!mueve) medirSombra(); // el modelo del teléfono puede llegar después que la persona
+      J.head.getWorldPosition(_a); J.ankleL.getWorldPosition(_b);
+      contacto.dibujar(conSombra(), (_a.x + _b.x) / 2, (_a.z + _b.z) / 2, luces.key.position);
+      return;
+    }
     J.head.getWorldPosition(_a); J.ankleL.getWorldPosition(_b); J.ankleR.getWorldPosition(_c); J.spine.getWorldPosition(_d);
     _b.add(_c).multiplyScalar(0.5);
     const ax = _a.x - _b.x, az = _a.z - _b.z, len = Math.hypot(ax, az);
@@ -801,6 +822,14 @@ vec2 pupila(vec2 uv, vec2 c) {
     return out;
   }
 
+  // Lo que da sombra de contacto: el cuerpo, el teléfono y el kit que está en el piso.
+  const conSombra = () => [person.root, props.phone, props.n1, props.n2, props.caja].filter(Boolean);
+  function medirSombra() {
+    const m = [];
+    person.root.traverse((o) => { if (o.isSkinnedMesh && o.castShadow) m.push(o); });
+    for (const g of conSombra().slice(1)) g.traverse((o) => { if (o.isMesh) m.push(o); });
+    contacto.mallas(m);
+  }
   function setPerson(p) {
     if (person) scene.remove(person.root);
     conducta.base = null; // los giros guardados eran de la persona anterior
@@ -809,6 +838,8 @@ vec2 pupila(vec2 uv, vec2 c) {
     targets = poseTargets(name); targets._name = name;
     applyPoseInstant();
     if (p.blink) setLids(p, p.eyeOpen);
+    if (p.glb) medirSombra();
+    contactoHasta = state.t + 1;
   }
 
   // Poses: rotaciones (rad) por articulación + raíz
@@ -1148,7 +1179,7 @@ vec2 pupila(vec2 uv, vec2 c) {
   function darNaloxona(fijo) {
     if (!ready || !person) return;
     // Fosa nasal según las dosis que entraron (dosisAplicadas): una dosis perdida en el aire no se anima ni cuenta.
-    nalox = { t0: state.t, dur: 4.5, lado: (state.dosisAplicadas ?? state.dosesUsed) >= 2 ? 1 : -1, vista: nalox ? nalox.vista : view, fijo };
+    nalox = { t0: state.t, dur: 4.5, lado: (state.dosisAplicadas ?? state.dosesUsed) >= 2 ? 1 : -1, vista: nalox ? nalox.vista : guardarVista(), fijo };
     // Cámara de perfil y algo desde arriba, mirando la nariz: es donde mejor se ve entrar la boquilla. La vista
     // 'face' no sirve aquí: en la posición de rescate la mano de la persona queda entre la cámara y la cara.
     const n = nariz(nalox.lado), lat = new THREE.Vector3().crossVectors(n.up, n.fwd), Y = new THREE.Vector3(0, 1, 0);
@@ -1163,9 +1194,13 @@ vec2 pupila(vec2 uv, vec2 c) {
     if (pos.y < 0.15) pos.y = 0.15;
     camGoal = { pos, target: n.p.clone() };
   }
+  function terminarNaloxona() {
+    const v = nalox.vista;
+    nalox = null; props.mano.visible = false; volverAVista(v);
+  }
   function animarNaloxona() {
     const m = props.mano, u = nalox.fijo ?? (state.t - nalox.t0) / nalox.dur;
-    if (u >= 1) { m.visible = false; const v = nalox.vista; nalox = null; setView(v); return; }
+    if (u >= 1) { terminarNaloxona(); return; }
     const n = nariz(nalox.lado);
     // Llega desde abajo y al frente de la cara, en línea con la fosa nasal.
     // De lado (posición de rescate) llega más desde arriba, para no chocar con la mano que la persona tiene
@@ -1228,10 +1263,17 @@ vec2 pupila(vec2 uv, vec2 c) {
       R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFShadowMap;
       R.outputColorSpace = THREE.SRGBColorSpace; R.toneMapping = THREE.ACESFilmicToneMapping; R.toneMappingExposure = 0.95;
       cam = new THREE.PerspectiveCamera(36, 16 / 10, 0.05, 30);
-      controls = new OrbitControls(cam, R.domElement);
-      controls.enableDamping = true; controls.dampingFactor = 0.08; controls.minDistance = 0.3; controls.maxDistance = 4.5;
+      // Los controles mueven `libre`; `cam`, la que dibuja, la sigue sin salirse del cuarto (seguirCamara). Si los
+      // controles movieran cam, cada choque con una pared le acortaría la distancia para siempre.
+      libre = cam.clone();
+      controls = new OrbitControls(libre, R.domElement);
+      controls.enableDamping = true; controls.dampingFactor = 0.08; controls.minDistance = 0.3; controls.maxDistance = 3.6;
       controls.maxPolarAngle = 1.48; controls.enablePan = false;
       controls.addEventListener('start', () => { camGoal = null; });
+      // En el teléfono, deslizar hacia arriba o abajo sobre la escena mueve la página y hacia los lados gira la
+      // cámara; con dos dedos se acerca y se inclina. Antes la escena atrapaba el dedo y la página no bajaba.
+      R.domElement.style.touchAction = 'pan-y';
+      controls.touches.TWO = THREE.TOUCH.DOLLY_ROTATE;
       clock = new THREE.Timer(); clock.connect(document);
       // Luces: se crean una vez y pasan de una escena a la siguiente (add las quita de la anterior). Si cada caso
       // creara las suyas, cada luz principal traería su propio mapa de sombras de 2048 px (unos 32 MB en la GPU) y
@@ -1248,6 +1290,7 @@ vec2 pupila(vec2 uv, vec2 c) {
       envMap = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
       pmrem.dispose();
       sinNitidez.splice(0).forEach(nitida);
+      contacto = crearSombraContacto(R, { lado: CALIDAD.contacto });
     }
     // El lienzo se muda si el contenedor cambió (el simulador por pasos lo crea de nuevo en cada partida).
     if (contenedor !== container) {
@@ -1266,6 +1309,7 @@ vec2 pupila(vec2 uv, vec2 c) {
     luces.key.color.set(E.key[0]); luces.key.intensity = E.key[1] * LI;
     scene.add(luces.hemi, luces.key, luces.fill, luces.rim);
     scene.background = new THREE.Color(E.bg);
+    casoActual = id;
     setGroup = null; ponerEscenario(id);
     ponerKit(SET[id].kit);
     props.phone = phone(SET[id].telefono);
@@ -1307,8 +1351,93 @@ vec2 pupila(vec2 uv, vec2 c) {
   function resize(container) {
     const w = container.clientWidth, h = container.clientHeight;
     if (!w || !h) return;
-    R.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix();
+    R.setSize(w, h, false); cam.aspect = w / h;
+    // En un cuadro más angosto que el de siempre (pantalla completa en un teléfono) se abre el lente, para que la
+    // persona siga entera a lo ancho.
+    cam.fov = cam.aspect >= ASPECTO ? FOV : Math.min(75, 2 * Math.atan(Math.tan(FOV * D / 2) * ASPECTO / cam.aspect) / D);
+    cam.updateProjectionMatrix();
   }
+
+  // ---------- Cámara dentro del cuarto ----------
+  // Los cuartos tienen pared al fondo y a la izquierda (blender/generar_escenarios.py: x = -1.45, z = -1.75); los otros
+  // dos lados están abiertos y el piso llega a x = 3.4, z = 3.2. Girando se atravesaba la pared y se veía negro.
+  const FOV = 36, ASPECTO = 16 / 11;
+  const CUARTO = { x: [-1.32, 3.2], y: [0.1, 2.5], z: [-1.62, 3.0] };
+  // Muebles grandes que taparían a la persona, como cajas [x0, x1, alto, z0, z1] en metros. Medidas de generar_escenarios.py.
+  const MUEBLES = {
+    fentanilo: [[-1.45, -0.68, 0.6, -1.75, -0.12], [-0.32, 0.42, 1.05, -1.75, -1.27], [0.7, 1.2, 0.85, -1.75, -1.0]],
+    pastillas: [[-1.18, 0.98, 0.85, -1.75, -0.98], [-1.42, -0.95, 1.65, -1.1, -0.6], [0.48, 1.42, 0.55, -0.47, 0.07], [1.14, 1.46, 0.9, -1.1, -0.8], [1.65, 2.65, 1.0, -1.6, -0.65]],
+    xilazina: [[0.0, 1.52, 1.05, -1.75, -0.84], [-1.4, -0.82, 0.7, -1.62, -1.08], [-0.48, 0.08, 0.65, -1.72, -1.15], [1.75, 2.35, 0.9, -1.7, -1.1]],
+    tardio: [[-1.45, -0.28, 0.75, -1.75, 0.24], [-0.18, 0.28, 0.95, -1.75, -1.28], [0.82, 1.88, 1.15, -1.75, -1.24], [-1.45, -0.9, 1.75, 0.2, 1.5]],
+  };
+  const _dir = new THREE.Vector3(), _rayo = new THREE.Vector3(), _vista = new THREE.Spherical();
+  // Hasta dónde (m) se puede alejar la cámara de t en la dirección d sin salir del cuarto ni meterse en un mueble.
+  function despejado(t, d, largo, soloMuebles = false) {
+    let k = largo;
+    if (!soloMuebles) for (const e of ['x', 'y', 'z']) {
+      const [min, max] = CUARTO[e];
+      if (d[e] < 0 && t[e] > min) k = Math.min(k, (min - t[e]) / d[e]);
+      else if (d[e] > 0 && t[e] < max) k = Math.min(k, (max - t[e]) / d[e]);
+    }
+    for (const [x0, x1, alto, z0, z1] of MUEBLES[casoActual] ?? []) {
+      let entra = 0, sale = k;
+      for (const [o, v, min, max] of [[t.x, d.x, x0, x1], [t.y, d.y, -1, alto], [t.z, d.z, z0, z1]]) {
+        const p = (min - o) / (v || 1e-9), q = (max - o) / (v || 1e-9);
+        entra = Math.max(entra, Math.min(p, q)); sale = Math.min(sale, Math.max(p, q));
+      }
+      if (entra > 0 && entra < sale) k = entra; // entra = 0: la persona está dentro de la caja, no la tapa
+    }
+    return k;
+  }
+  // Copia la cámara libre. Si hay una pared o un mueble en medio, sube por encima (hasta casi vertical) y, si ni así
+  // cabe, se acerca. El cambio es gradual; con movimiento reducido o en un corte de cámara (dt nulo), de una vez.
+  // Un mueble tampoco debe tapar la cabeza cuando la cámara mira el cuerpo completo.
+  const _cab = new THREE.Vector3();
+  function cabezaTapada(t, d, k) {
+    person.J.head.getWorldPosition(_cab);
+    _rayo.copy(t).addScaledVector(d, k).sub(_cab);
+    const l = _rayo.length();
+    return despejado(_cab, _rayo.divideScalar(l), l, true) < l - 0.01;
+  }
+  const PASO = 2 * D, TOPE = 10 * D;
+  let casoActual = null, subida = 0, largo = 0;
+  function seguirCamara(dt) {
+    const t = controls.target;
+    _vista.setFromVector3(_dir.copy(libre.position).sub(t));
+    const { radius: quiere, phi } = _vista;
+    let mejor = -1, largoMejor = quiere, phiMejor = phi;
+    for (let f = phi; ; f = Math.max(TOPE, f - PASO)) {
+      const k = despejado(t, _dir.setFromSphericalCoords(1, f, _vista.theta), quiere);
+      const tapa = quiere > 1.2 && person && cabezaTapada(t, _dir, k);
+      const nota = tapa ? k * 0.5 : k;
+      if (nota > mejor + 0.02) { mejor = nota; largoMejor = k; phiMejor = f; }
+      if ((k >= quiere - 1e-6 && !tapa) || f <= TOPE) break;
+    }
+    const a = dt == null || movimientoReducido() ? 1 : 1 - Math.exp(-dt * 8);
+    subida += (phi - phiMejor - subida) * a;
+    largo += (largoMejor / quiere - largo) * a; // como fracción, para no frenar el acercamiento de la persona
+    cam.position.setFromSphericalCoords(quiere * largo, Math.max(TOPE / 2, phi - subida), _vista.theta).add(t);
+    cam.lookAt(t);
+    cam.updateMatrixWorld();
+  }
+  // Botones de la interfaz: girar (grados) y acercar (factor de distancia), para quien no puede arrastrar ni usar la
+  // rueda (teclado, WCAG 2.5.7).
+  const _esf = new THREE.Spherical();
+  function moverCamara({ girar = 0, acercar = 1 }) {
+    if (!ready) return;
+    const target = (camGoal?.target ?? controls.target).clone();
+    _esf.setFromVector3((camGoal?.pos ?? libre.position).clone().sub(target));
+    _esf.theta += girar * D;
+    _esf.radius = Math.max(controls.minDistance, Math.min(controls.maxDistance, _esf.radius * acercar));
+    irA(new THREE.Vector3().setFromSpherical(_esf).add(target), target);
+  }
+  function irA(pos, target, instant = movimientoReducido()) {
+    if (!instant) { camGoal = { pos, target }; return; }
+    libre.position.copy(pos); controls.target.copy(target); controls.update(); seguirCamara(); camGoal = null;
+  }
+  // La cámara de una animación (naloxona, boca) vuelve a donde la persona la tenía, no a la vista de fábrica.
+  const guardarVista = () => ({ v: view, pos: (camGoal?.pos ?? libre.position).clone(), target: (camGoal?.target ?? controls.target).clone() });
+  function volverAVista(g) { if (g.v === 'wide') irA(g.pos, g.target); else setView(g.v); }
 
   function headWorld() { const v = new THREE.Vector3(); person.J.head.getWorldPosition(v); return v; }
   function setView(v, instant) {
@@ -1322,9 +1451,12 @@ vec2 pupila(vec2 uv, vec2 c) {
       target = h.clone().addScaledVector(up, person.faceUp).addScaledVector(fwd, 0.04); // centro de la cara
       pos = target.clone().addScaledVector(fwd, 0.5).addScaledVector(up, -0.16).add(side);
       if (pos.y < 0.12) pos.y = 0.12;
-    } else { target = new THREE.Vector3(0, 0.1, -0.05); pos = new THREE.Vector3(1.5, 1.5, 1.15); }
-    if (instant) { cam.position.copy(pos); controls.target.copy(target); controls.update(); camGoal = null; }
-    else camGoal = { pos, target };
+    } else if (v === 'chest') {
+      // De lado y casi al nivel del pecho: es donde mejor se ve subir y bajar.
+      target = person.J.chest.getWorldPosition(new THREE.Vector3());
+      pos = target.clone().add(new THREE.Vector3(1.0, 0.42, 0.45));
+    } else { target = new THREE.Vector3(-0.02, 0.08, 0.05); pos = new THREE.Vector3(1.57, 1.57, 1.35); }
+    irA(pos, target, instant || movimientoReducido());
   }
 
   function loop(timestamp) {
@@ -1398,16 +1530,18 @@ vec2 pupila(vec2 uv, vec2 c) {
     if (vomito && !props.vomit.visible) placeVomit();
     props.vomit.visible = vomito;
     if (props.vomit.visible && props.vomit.scale.x < 1) props.vomit.scale.setScalar(Math.min(1, props.vomit.scale.x + dt * 0.7));
-    updateShadow();
+    const espera = compilando();
+    if (!espera) updateShadow();
     if (nalox) animarNaloxona();
     // Cámara
     if (camGoal) {
-      cam.position.lerp(camGoal.pos, 1 - Math.exp(-dt * 4));
+      libre.position.lerp(camGoal.pos, 1 - Math.exp(-dt * 4));
       controls.target.lerp(camGoal.target, 1 - Math.exp(-dt * 4));
-      if (cam.position.distanceTo(camGoal.pos) < 0.01) camGoal = null;
+      if (libre.position.distanceTo(camGoal.pos) < 0.01) camGoal = null;
     }
     controls.update();
-    if (!compilando()) R.render(scene, cam);
+    seguirCamara(dt);
+    if (!espera) R.render(scene, cam);
   }
 
   // ---------- Shaders compilados sin congelar la página ----------
@@ -1424,7 +1558,9 @@ vec2 pupila(vec2 uv, vec2 c) {
     if (!porCompilar || !R.extensions.has('KHR_parallel_shader_compile')) { porCompilar = false; return false; }
     porCompilar = false;
     const tope = new Promise((listo) => setTimeout(listo, 15000)); // si nunca termina (contexto perdido), se dibuja igual
-    compilacion = Promise.race([R.compileAsync(scene, cam), tope])
+    const todo = [R.compileAsync(scene, cam)];
+    if (person?.glb && escenarioGLB) todo.push(contacto.compilar(conSombra()));
+    compilacion = Promise.race([Promise.all(todo), tope])
       .catch((e) => console.warn('No se pudieron compilar los shaders por adelantado.', e))
       .finally(() => { compilacion = null; });
     return true;
@@ -1442,7 +1578,13 @@ vec2 pupila(vec2 uv, vec2 c) {
     if (!ready) return;
     Object.assign(state, o);
     const want = o.pose || state.pose;
-    if (targets && want !== targets._name) { targets = poseTargets(want); targets._name = want; if (view === 'face') setTimeout(() => setView('face'), 450); }
+    if (targets && want !== targets._name) {
+      targets = poseTargets(want); targets._name = want; contactoHasta = state.t + 3;
+      // Si la persona cambia de posición (se pone de lado, despierta) antes de que termine la animación de la
+      // naloxona, se corta: la mano quedaba en el aire y la cámara, demasiado cerca.
+      if (nalox && nalox.fijo == null) terminarNaloxona();
+      if (view !== 'wide') setTimeout(() => setView(view), 450);
+    }
   }
 
   // Al escoger un caso: elige la variante y empieza a cargarla antes de "Comenzar".
@@ -1472,5 +1614,5 @@ vec2 pupila(vec2 uv, vec2 c) {
       centro: caja ? caja.getCenter(new THREE.Vector3()).toArray() : null, tamano: caja ? caja.getSize(new THREE.Vector3()).toArray() : null };
   }
 
-  return { init, update, setView, prepare, checkPupils, anclas, darNaloxona, charco, boca, pausar, get view() { return view; } };
+  return { init, update, setView, moverCamara, prepare, checkPupils, anclas, darNaloxona, charco, boca, pausar, get view() { return view; } };
 })();
