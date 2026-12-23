@@ -16,6 +16,8 @@
     "lint": "eslint .",
     "validar": "vitest run src/sim/arbol/validar.test.ts",
     "calibrar": "node scripts/calibrar.js",
+    "cine": "node scripts/blender.js blender/cine.py --dir cine",
+    "cine:color": "node scripts/blender.js blender/cine_color.py --dir cine",
     "comprimir": "node scripts/comprimir.js",
     "inventario": "node scripts/inventario.js",
     "objetos": "node scripts/blender.js blender/preparar_objetos.py",
