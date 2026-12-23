@@ -10,31 +10,25 @@ export const CONTACTOS: ContactResource[] = [
   { id: 'pas', labelKey: 'contacto.pas', value: '1-800-981-0023 o 988', href: 'tel:+18009810023', type: 'phone', availabilityKey: 'contacto.pas.disponible' },
 ];
 
-// Demostración de la naloxona nasal, paso a paso. Sigue el protocolo DSPR (pasos 4 a 7) y la guía de NARCAN.
-// El paso "inclinar la cabeza" no está en la lista de naloxona del protocolo DSPR: el texto aprobado lo
-// menciona al abrir la vía aérea. Se marca para revisión.
-export const PASOS_NALOXONA: NaloxoneStep[] = [
-  { id: 'empaque', textKey: 'naloxona.paso.empaque', altKey: 'naloxona.alt.empaque', ilustracion: 'empaque' },
-  { id: 'no_probar', textKey: 'naloxona.paso.no_probar', altKey: 'naloxona.alt.no_probar', ilustracion: 'no_probar' },
-  { id: 'pulgar', textKey: 'naloxona.paso.pulgar', altKey: 'naloxona.alt.pulgar', ilustracion: 'pulgar' },
-  { id: 'dedos', textKey: 'naloxona.paso.dedos', altKey: 'naloxona.alt.dedos', ilustracion: 'dedos' },
-  { id: 'cabeza', textKey: 'naloxona.paso.cabeza', altKey: 'naloxona.alt.cabeza', ilustracion: 'cabeza', requiereRevisionClinica: true },
-  { id: 'introducir', textKey: 'naloxona.paso.introducir', altKey: 'naloxona.alt.introducir', ilustracion: 'introducir' },
-  { id: 'presionar', textKey: 'naloxona.paso.presionar', altKey: 'naloxona.alt.presionar', ilustracion: 'presionar' },
-  { id: 'retirar', textKey: 'naloxona.paso.retirar', altKey: 'naloxona.alt.retirar', ilustracion: 'retirar' },
-  { id: 'continuar', textKey: 'naloxona.paso.continuar', altKey: 'naloxona.alt.continuar', ilustracion: 'continuar' },
-  { id: 'nuevo', textKey: 'naloxona.paso.nuevo', altKey: 'naloxona.alt.nuevo', ilustracion: 'nuevo' },
+// Cómo usar la naloxona: los 7 pasos del folleto "Salva vidas" de la División (10072), que la persona a cargo compartió
+// el 23 de diciembre de 2026 para que todo el lenguaje sea el del material informativo del equipo de prevención.
+export const PASOS_NALOXONA: NaloxoneStep[] = ['triada', 'boca_arriba', 'via_aerea', 'empaque', 'dedos', 'introducir', 'presionar']
+  .map((id) => ({ id, textKey: `naloxona.paso.${id}`, altKey: `naloxona.alt.${id}`, ilustracion: id }));
+
+// Las demás secciones del folleto: cuántos párrafos tiene cada una (folleto.<id>.titulo y folleto.<id>.1…).
+export const FOLLETO: { id: string; parrafos: number }[] = [
+  { id: 'sobredosis', parrafos: 2 }, { id: 'naloxona', parrafos: 3 }, { id: 'fentanilo', parrafos: 1 }, { id: 'expirada', parrafos: 1 },
 ];
 
 // Procedimiento de la RCP para personas adultas y adolescentes. Textos propios (rcp.paso.<id> en es-PR.json) a partir de
-// las fuentes que compartió la persona a cargo (Cruz Roja Americana y PrimerosAuxilios.net) y de la regla de la AHA de
-// 2025 que ya seguía el simulador: la naloxona no demora la RCP. Pendiente de revisión clínica del equipo.
+// la fuente que compartió la persona a cargo (Cruz Roja Americana) y de la regla de la AHA de
+// 2025 que ya seguía el simulador: la naloxona no demora la RCP. Cuándo hacerla lo indicó el equipo de prevención (23 de diciembre
+// de 2026): si no respira o no tiene pulso; si jadea y tiene pulso, respiraciones de rescate. Pendiente de revisión clínica del equipo.
 export const PASOS_RCP = ['seguridad', 'comprobar', 'llamar', 'posicion', 'manos', 'compresiones', 'respiraciones', 'repetir',
   'dea', 'naloxona', 'seguir'];
 
 export const FUENTES_RCP = [
   { id: 'cruz_roja', href: 'https://www.redcross.org/take-a-class/cpr/performing-cpr/cpr-steps' },
-  { id: 'primeros_auxilios', href: 'https://primerosauxilios.net/notas/asi-se-hace-una-rcp-paso-a-paso-por-eso-salva-vidas.html' },
   { id: 'aha', href: 'https://cpr.heart.org/en/resuscitation-science/cpr-and-ecc-guidelines/adult-and-pediatric-special-circumstances-of-resuscitation/' },
 ];
 

@@ -22,6 +22,7 @@
     "objetos": "node scripts/blender.js blender/preparar_objetos.py",
     "saliva": "node scripts/blender.js blender/generar_saliva.py",
     "telefono": "node scripts/blender.js blender/generar_telefono.py",
+    "ilustraciones": "node scripts/blender.js blender/ilustrar_naloxona.py",
     "botella": "node scripts/blender.js blender/generar_botella.py",
     "escenarios": "node scripts/blender.js blender/generar_escenarios.py --out modelos",
     "fuentes": "node scripts/blender.js blender/generar_escenarios.py --out modelos --revisar",

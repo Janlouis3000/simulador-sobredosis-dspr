@@ -7,7 +7,7 @@ El `index.html` de la raíz es el código fuente y solo funciona con `npm run de
 2. Abre esta carpeta en una terminal y corre `npm install`.
 3. Escribe `claude` y pídele: "Lee CLAUDE.md y ejecuta la fase 4".
 
-**Qué tiene:** menú (Jugar, Instrucciones, Tutorial, Cómo usar la naloxona, Cómo hacer RCP), cuatro escenarios con miniatura y un temporizador de 15 minutos que se puede pausar. Avanza paso a paso: en cada paso se escoge qué hacer en la lista de opciones y el cuerpo responde en la escena 3D. Se ve la naloxona entrar en la fosa nasal, la segunda dosis si a los 3 minutos no responde, la RCP, la posición de rescate y el despertar. Incluye la demostración de la naloxona, dos perfiles (con y sin capacitación en RCP), la conversación al despertar y un informe final con cada decisión explicada.
+**Qué tiene:** menú (Jugar, Instrucciones, Tutorial, Cómo usar la naloxona, Cómo hacer CPR), cuatro escenarios con miniatura y un temporizador de 15 minutos que se puede pausar. Avanza paso a paso: en cada paso se escoge qué hacer en la lista de opciones y el cuerpo responde en la escena 3D. Se ve la naloxona entrar en la fosa nasal, la segunda dosis si a los 3 minutos no responde, el CPR, la posición de rescate y el despertar. Incluye los pasos de la naloxona del folleto de la División, dos perfiles (con y sin capacitación en CPR), la conversación al despertar y un informe final con cada decisión explicada.
 
 ## Comandos
 - `npm test`: pruebas del motor y del árbol (Vitest). La calibración del motor es una prueba de regresión contra la v2: comprueba que los resultados no cambien, no que el modelo sea clínicamente válido.

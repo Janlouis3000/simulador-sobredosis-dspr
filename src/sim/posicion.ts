@@ -1,8 +1,10 @@
 // Estado respiratorio y posición del cuerpo: una sola fuente de las reglas de posición (fase 2, pedido del equipo de
 // prevención). El árbol, el intérprete y la escena usan estas funciones; ningún caso ni componente repite la regla.
 //
-// Reglas (protocolo DSPR, paso 3 y paso 7; AHA 2025: si no respira o solo jadea, RCP sin demorarla):
-// - No respira o solo jadea, o hay una RCP en curso: boca arriba sobre una superficie firme (y RCP).
+// Reglas (protocolo DSPR, paso 3 y paso 7; equipo de prevención, 23 de diciembre de 2026: CPR si no respira o no tiene
+// pulso; si respira muy lento o jadea y tiene pulso, respiraciones de rescate. Lo mismo dice la AHA para quien tiene
+// pulso definido y no respira normalmente o solo jadea):
+// - No respira y no tiene pulso (paro), o hay CPR en curso: boca arriba sobre una superficie firme (y CPR).
 // - Respira por su cuenta, normal o deficiente (lenta o débil), y no responde: de lado (posición de rescate). Regla
 //   de la persona a cargo (30 de noviembre de 2026): normal o espontánea pero deficiente → de lado.
 // - Mientras se dan respiraciones de rescate: boca arriba con la vía aérea abierta (no se pueden dar de lado).
@@ -13,8 +15,8 @@ import { derived } from '../engine';
 import type { Sim } from '../engine';
 import { clasificarRespiracion, clasificarRespuesta } from './observaciones';
 
-/** Respiración: normal (por su cuenta), anormal (muy lenta o débil) o ausente / solo jadea (paro). */
-export type BreathingState = 'normal' | 'espontanea_deficiente' | 'ausente_o_jadea';
+/** Respiración: normal (por su cuenta), deficiente (muy lenta, o jadea y tiene pulso) o ausente (paro: sin pulso). */
+export type BreathingState = 'normal' | 'espontanea_deficiente' | 'ausente';
 export type Responsiveness = 'responde' | 'no_responde';
 export type BodyPosition = 'supine' | 'recovery_side' | 'seated' | 'attempting_to_stand';
 
@@ -28,22 +30,22 @@ export interface EntradaPosicion {
 }
 
 export function getRequiredBodyPosition({ breathingState, responsiveness, vomitingRisk, cprInProgress, rescueBreathsInProgress }: EntradaPosicion): BodyPosition {
-  if (cprInProgress || breathingState === 'ausente_o_jadea') return 'supine';
+  if (cprInProgress || breathingState === 'ausente') return 'supine';
   if (responsiveness === 'responde') return 'seated';
   if (rescueBreathsInProgress && !vomitingRisk) return 'supine';
   // Respira por su cuenta (normal o deficiente): de lado. Con señales de vómito, también.
   return 'recovery_side';
 }
 
-/** Compresiones: solo boca arriba, en una superficie firme y si no respira o solo jadea. */
+/** Compresiones: solo boca arriba, en una superficie firme y si no respira y no tiene pulso. */
 export function rcpPermitida(e: { position: BodyPosition; surfaceIsFirm: boolean; breathingState: BreathingState }): boolean {
-  return e.position === 'supine' && e.surfaceIsFirm && e.breathingState === 'ausente_o_jadea';
+  return e.position === 'supine' && e.surfaceIsFirm && e.breathingState === 'ausente';
 }
 
 /** Con el motor: ¿respira por su cuenta? (el mismo umbral que la reevaluación después de la naloxona). */
 export function estadoRespiratorio(s: Sim): BreathingState {
   const c = clasificarRespiracion(s, true);
-  return c === 'no_respira' ? 'ausente_o_jadea' : c === 'respira_normal' ? 'normal' : 'espontanea_deficiente';
+  return c === 'no_respira' ? 'ausente' : c === 'respira_normal' ? 'normal' : 'espontanea_deficiente';
 }
 
 export function respuestaDe(s: Sim): Responsiveness {

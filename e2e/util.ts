@@ -55,7 +55,7 @@ export async function focoEnTitulo(page: Page): Promise<string> {
 
 /** Juega con clics hasta el informe, escogiendo las respuestas correctas. */
 export async function jugarHastaInforme(page: Page): Promise<void> {
-  const PREF = [/otra dosis/, /^Empezar la RCP/, /RCP de inmediato/, /inclinarle la cabeza/, /respiraciones de rescate/, /Mantenerle la barbilla/,
+  const PREF = [/otra dosis/, /^Empezar la resucitación/, /\(CPR\) de inmediato/, /inclinarle la cabeza/, /respiraciones de rescate/, /Mantenerle la barbilla/,
     /^Ponerla de lado, con/, /limpiarle la boca/, /^Quedarse a su lado/, /hasta que llegue la ambulancia/, /^Llamar al 9-1-1 y poner/, /^Llamar al 9-1-1 en altavoz$/,
     /frotarle el centro/, /^Verificar la respiración/, /Mirar rápido/, /Seguir ayudándole/, /naloxona rápido/,
     // Caso 1 (árbol v2): evaluación libre, señales de vómito y transporte.

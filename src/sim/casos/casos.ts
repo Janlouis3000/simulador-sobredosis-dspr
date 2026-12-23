@@ -58,7 +58,7 @@ export const XILAZINA: CaseDefinition = {
   ...V2,
 };
 
-// Adulto mayor en paro: no respira, solo jadea. La RCP va de inmediato (AHA 2025).
+// Adulto mayor en paro: no respira y no tiene pulso. La RCP va de inmediato (AHA 2025).
 export const TARDIO: CaseDefinition = {
   id: 'tardio', motor: 'tardio', ...textos('tardio'),
   persona: { tipo: 'v', genero: 'm' },

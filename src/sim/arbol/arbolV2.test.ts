@@ -153,7 +153,7 @@ describe('respiraciones de rescate antes de la naloxona (persona a cargo, 30 de 
     expect(via).toBeLessThan(resp);
     expect(resp).toBeLessThan(nalox);
   });
-  it('después de la naloxona, posición de recuperación aunque todavía respire lento; sin respiración, RCP', () => {
+  it('después de la naloxona, posición de rescate aunque todavía respire lento; sin respiración, CPR', () => {
     expect(ARBOL_V2.nodes.find((n) => n.id === 'apoyo')?.routes).toEqual({ no_respira: 'rcp', respira_anormal: 'recuperacion', respira_normal: 'recuperacion' });
     const p = hasta('recuperacion');
     expect(orden(p, /^naloxona\./)).toBeGreaterThanOrEqual(0);
@@ -390,11 +390,23 @@ describe('recorrido al azar del árbol v2', () => {
       expect(avanzarInformacion(ctx, ya).nodo).toBe('rcp');
     }
   });
-  it('si al evaluar no respira o solo jadea (paro), se llama en altavoz y se empieza la RCP', () => {
+  it('si jadea o respira muy lento y tiene pulso: respiraciones de rescate, nunca CPR (equipo de prevención, 23 de diciembre de 2026)', () => {
+    for (const [opioid, clave] of [[1, 'obs.respiracion.casi_nada'], [0.9, 'obs.respiracion.muy_lenta']] as const) {
+      let p = structuredClone(hasta('evaluar'));
+      p.sim.opioid = opioid;
+      const ev = p.observaciones.length;
+      for (const o of ['respuesta', 'respiracion', 'actuar']) p = elegir(ctx, p, o);
+      expect(p.observaciones.slice(ev).map((o) => o.clave)).toContain(clave);
+      expect(p.nodo).toBe('llamar');
+    }
+  });
+  it('si al evaluar no respira y no tiene pulso (paro), se llama en altavoz y se empieza el CPR', () => {
     let p = structuredClone(hasta('evaluar'));
     p.sim.arrest = true;
     for (const o of ['respuesta', 'respiracion', 'actuar']) p = elegir(ctx, p, o);
     expect(p.nodo).toBe('llamar_paro');
+    expect(p.observaciones.map((o) => o.clave)).toContain('obs.respiracion.paro');
+    expect(textos['obs.respiracion.paro']).toBe('No respira y no tiene pulso');
   });
   it('los cuatro casos tienen la evaluación libre, con responder y respirar como signos críticos', () => {
     for (const c of Object.values(CASOS_ARBOL)) {

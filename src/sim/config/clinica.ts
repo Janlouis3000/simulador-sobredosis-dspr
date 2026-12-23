@@ -11,7 +11,7 @@ export const CLINICA: ClinicalConfig = {
     fuentes: [
       'DSPR: cápsula "Administración correcta de la naloxona", afiche "Identifica, actúa y salva una vida" y folleto de naloxona',
       'NARCAN, guía de inicio rápido y hoja de datos en español (Emergent, 2025-2026)',
-      'AHA 2025: si no respira o solo jadea, RCP sin demorarla por la naloxona',
+      'AHA 2025: en un paro, RCP sin demorarla por la naloxona',
       'CDC: la naloxona no revierte la xilazina, pero se administra igual',
       'Persona a cargo del proyecto (30 de noviembre de 2026): efectos visibles de la naloxona (nariz reseca o congestionada, náuseas, vómitos, sudor), abstinencia de golpe, puede no ser efectiva si se usaron otras sustancias y su efecto dura de 20 a 90 minutos; respiración espontánea normal o deficiente: de lado',
     ],

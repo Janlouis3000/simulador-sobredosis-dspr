@@ -4,14 +4,6 @@ import type { Sim } from '../engine';
 import { esperaHastaDosis } from './observaciones';
 import type { DecisionOption } from './tipos';
 
-/** "10 s", "1 min", "1 min 30 s". */
-export function formatoTiempo(seg: number): string {
-  const s = Math.max(0, Math.round(seg));
-  const m = Math.floor(s / 60), r = s % 60;
-  if (m === 0) return `${r} s`;
-  return r === 0 ? `${m} min` : `${m} min ${r} s`;
-}
-
 /**
  * Segundos que consume una opción (null si no consume un tiempo fijo, por ejemplo esperar a la ambulancia). Con
  * `hastaIntervaloDosis` es lo que falta para completar el intervalo desde la última dosis (hace falta `s`).

@@ -61,7 +61,7 @@ export type Condicion =
   /** La persona está de lado / boca arriba (posición del motor). */
   | 'de_lado'
   | 'boca_arriba'
-  /** Compresiones permitidas: boca arriba, superficie firme y no respira o solo jadea (sim/posicion.ts). */
+  /** Compresiones permitidas: boca arriba, superficie firme y no respira y no tiene pulso (sim/posicion.ts). */
   | 'rcp_permitida';
 
 export interface DecisionEffect {

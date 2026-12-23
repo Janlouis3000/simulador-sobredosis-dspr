@@ -20,13 +20,17 @@ ap = argparse.ArgumentParser()
 ap.add_argument("--glb", required=True)
 ap.add_argument("--out", default="modelos/mano_naloxona.glb")
 ap.add_argument("--prev", default="")
+ap.add_argument("--piel", action="store_true", help="mano sin guante ni manga, con la piel de la persona (para ilustrar_naloxona.py)")
+ap.add_argument("--presiona", type=float, default=0, help="metros que baja el émbolo: agrega la clave de forma 'presiona', con el pulgar siguiéndolo")
+ap.add_argument("--embolo", type=float, default=0.075, help="de la punta de la boquilla a la base del émbolo, en metros (0.068 = presionado)")
 args = ap.parse_args(argv)
 
 # Medidas del dispositivo (m), las mismas de cuerpoNaloxona en scene.js: distancias desde la punta de la boquilla.
-HOMBROS = 0.034      # donde apoyan el índice y el dedo del corazón
-EMBOLO = 0.075       # base del émbolo, donde empuja el pulgar
-BOQUILLA = 0.0104    # diámetro de la boquilla, que pasa entre los dos dedos
-GROSOR_DEDO = 0.009  # del centro del hueso a la piel
+HOMBROS = 0.031      # donde apoyan el índice y el dedo del corazón
+EN_FALANGE = 0.8     # a qué altura de la segunda falange apoyan los hombros (1 = la última articulación)
+EMBOLO = args.embolo       # base del émbolo, donde empuja el pulgar
+APOYO = 0.0142       # del centro del dispositivo al centro de cada dedo: la boquilla (1 cm) pasa entre los dos
+GROSOR_DEDO = 0.0125 # del hueso a la piel, del lado de la palma
 
 if not os.path.isfile(args.glb):
     raise SystemExit(f"No existe {args.glb} (--glb): hace falta una persona de generar_personajes_mpfb.py.")
@@ -54,15 +58,6 @@ def cola(n):
     return MW @ pb[n].tail
 
 
-def girar(n, eje, ang):
-    """Gira el hueso alrededor de un eje del mundo que pasa por su cabeza."""
-    b = pb[n]
-    h = MW @ b.head
-    M = Matrix.Translation(h) @ Matrix.Rotation(ang, 4, eje) @ Matrix.Translation(-h) @ (MW @ b.matrix)
-    b.matrix = MW.inverted() @ M
-    upd()
-
-
 upd()
 piel = max((o for o in sc.objects if o.type == 'MESH' and 'index_03_r' in o.vertex_groups),
            key=lambda o: sum(1 for v in o.data.vertices for g in v.groups if o.vertex_groups[g.group].name == 'index_03_r' and g.weight > 0.3))
@@ -75,96 +70,169 @@ K = (K - D * K.dot(D)).normalized()
 Np = K.cross(D).normalized()
 print("EJES K", [round(v, 2) for v in K], "D", [round(v, 2) for v in D], "Np", [round(v, 2) for v in Np])
 
-# Yema del pulgar, medida en la malla (la punta del último hueso no sirve: su largo es arbitrario en el GLB). Se
-# guarda en el sistema del hueso para seguirla al posar.
+# Uña del pulgar (máscara verde del color de vértice, la misma de la cianosis): dice cuál es el dorso y, por el otro
+# lado del dedo, dónde está la yema, que es la que empuja el émbolo. Se guardan en el sistema del último hueso.
+col = piel.data.color_attributes[0]
 gi = piel.vertex_groups['thumb_03_r'].index
-vs = [MP @ v.co for v in piel.data.vertices if any(g.group == gi and g.weight > 0.6 for g in v.groups)]
+del_pulgar = {v.index for v in piel.data.vertices if any(g.group == gi and g.weight > 0.6 for g in v.groups)}
+verde = {}
+for lp in piel.data.loops:
+    if lp.vertex_index in del_pulgar:
+        c = col.data[lp.index if col.domain == 'CORNER' else lp.vertex_index].color
+        verde[lp.vertex_index] = max(verde.get(lp.vertex_index, 0.0), c[1])
+una = [MP @ piel.data.vertices[i].co for i, g in verde.items() if g > 0.5]
+una = sum(una, Vector()) / len(una)
 h0 = cabeza('thumb_03_r')
-c0 = sum(vs, Vector()) / len(vs)
-d0 = (c0 - h0).normalized()
-vs.sort(key=lambda p: (p - h0).dot(d0))
-lejos = vs[int(len(vs) * 0.85):]
-yema_local = (MW @ pb['thumb_03_r'].matrix).inverted() @ (sum(lejos, Vector()) / len(lejos))
+todos = [MP @ piel.data.vertices[i].co for i in del_pulgar]
+c0 = sum(todos, Vector()) / len(todos)
+eje0 = (c0 - h0).normalized()
+dorso = una - h0
+dorso = (dorso - eje0 * dorso.dot(eje0)).normalized()
+centro = h0 + eje0 * (una - h0).dot(eje0)
+cerca = [p for p in todos if abs((p - centro).dot(eje0)) < 0.005]
+yema0 = centro - dorso * max((centro - p).dot(dorso) for p in cerca)
+# Las poses se prueban primero con números (cinemática directa sobre las posiciones en reposo) y al final se pasan a los
+# huesos. Un gesto es una lista de giros (eje del mundo en reposo, ángulo) por articulación.
+R3 = lambda eje, ang: Matrix.Rotation(ang, 3, eje)
 
 
-def yema():
-    return MW @ pb['thumb_03_r'].matrix @ yema_local
+def cadena(puntos, giros):
+    """Posición de cada punto y giro acumulado del último hueso. puntos[i] es la cabeza del hueso i."""
+    A, out = Matrix.Identity(3), [puntos[0].copy()]
+    for i in range(1, len(puntos)):
+        A = A @ giros[i - 1] if i - 1 < len(giros) else A
+        out.append(out[-1] + A @ (puntos[i] - puntos[i - 1]))
+    return out, A
 
 
-# 1. Índice y dedo del corazón: se separan lo justo para la boquilla y se doblan un poco.
-L1 = (cabeza('index_02_r') - cabeza('index_01_r')).length
-sep0 = (cabeza('index_02_r') - cabeza('middle_02_r')).length
-falta = max(0.0, BOQUILLA + 2 * GROSOR_DEDO - sep0)
-abre = math.asin(min(1.0, falta / (2 * L1)))
-print("SEPARACION reposo", round(sep0, 4), "abre", round(math.degrees(abre), 1))
-FLEX = {'index': (0.5, 0.55, 0.3), 'middle': (0.5, 0.55, 0.3), 'ring': (1.3, 1.5, 0.9), 'pinky': (1.35, 1.5, 0.9)}
-for dedo, signo in (('index', 1), ('middle', -1)):
-    # Separar: giro alrededor de la normal de la palma. El índice hacia el pulgar y el del corazón al otro lado.
-    girar(f'{dedo}_01_r', Np, -signo * abre)
-for dedo, angs in FLEX.items():
-    for i, a in enumerate(angs):
-        girar(f'{dedo}_0{i + 1}_r', K, a)
-
-# Punto entre los dos dedos, a media falange: por ahí pasa la boquilla.
-falanges = (cola('index_02_r') - cabeza('index_02_r')) + (cola('middle_02_r') - cabeza('middle_02_r'))
-Pf = (cabeza('index_02_r') + cabeza('middle_02_r')) / 2 + falanges / 4
-entre = (cabeza('index_02_r') - cabeza('middle_02_r')).normalized()
-a_lo_largo = falanges.normalized()
-print("SEPARACION final", round((cabeza('index_02_r') - cabeza('middle_02_r')).length, 4))
-
-# 2. Pulgar: se busca la pose que deja su yema en la base del émbolo. Es decir: a la distancia justa de los dos
-# dedos, centrada entre ellos, con el dispositivo cruzado respecto a los dedos y el pulgar empujando de frente.
-dist = EMBOLO - HOMBROS + GROSOR_DEDO
-reposo = {n: pb[n].matrix.copy() for n in ('thumb_01_r', 'thumb_02_r', 'thumb_03_r')}
+# 1. Los dedos se doblan como al empuñar una jeringuilla: nudillo, articulación media y punta, dentro de lo que permite
+# una mano. El anular y el meñique quedan sueltos, un poco más recogidos cada uno.
+DEDOS = ('index', 'middle', 'ring', 'pinky')
+hueso = {d: [cabeza(f'{d}_0{i}_r') for i in (1, 2, 3)] for d in DEDOS}
+eje_dedo = {d: (hueso[d][2] - hueso[d][0]).normalized().cross(Np).normalized() for d in DEDOS}
+# Dedo con los ejes en reposo: los tres giros son alrededor del mismo eje, así que se pueden componer.
+lado = {'index': 1, 'middle': -1, 'ring': 0, 'pinky': 0}
+L1 = (hueso['index'][1] - hueso['index'][0]).length
+sep0 = (hueso['index'][1] - hueso['middle'][1]).length
+abre = math.asin(max(-0.3, min(0.4, (2 * APOYO - sep0) / (2 * L1))))
 
 
-def poner_pulgar(p):
-    for n in ('thumb_01_r', 'thumb_02_r', 'thumb_03_r'):
-        pb[n].matrix = reposo[n]
+def giros_dedo(d, angs):
+    g = [R3(eje_dedo[d], math.radians(q)) for q in angs]
+    g[0] = R3(Np, -lado[d] * abre) @ g[0]
+    return g
+
+
+def dispositivo(mcp, pip):
+    """Sistema del dispositivo para esos ángulos del índice: los hombros del cuerpo apoyan en la cara de la palma de la
+    segunda falange del índice y del dedo del corazón, con la boquilla entre los dos y cruzado respecto a los dedos."""
+    pts = {}
+    for d, mas in (('index', 0), ('middle', 2)):
+        q, _ = cadena(hueso[d], giros_dedo(d, (mcp + mas, pip + mas)))
+        pts[d] = (q[1].lerp(q[2], EN_FALANGE), (q[2] - q[1]).normalized())
+    Pf = (pts['index'][0] + pts['middle'][0]) / 2
+    a = (pts['index'][1] + pts['middle'][1]).normalized()
+    x = pts['index'][0] - pts['middle'][0]
+    x = (x - a * x.dot(a)).normalized()
+    z = x.cross(a).normalized()
+    if z.dot(D) < 0:
+        z = -z
+    return Pf, x, z.cross(x).normalized(), z
+
+
+# 2. Pulgar: la base gira en todas direcciones; las otras dos articulaciones solo se doblan (positivo, hacia la yema).
+T = [cabeza('thumb_01_r'), cabeza('thumb_02_r'), h0]
+T1 = (T[1] - T[0]).normalized()
+bisagra = -eje0.cross(dorso).normalized()
+LIM = ((-1.35, 1.35), (-1.1, 1.1), (-1.3, 1.3), (-0.1, 0.8), (-0.25, 0.9))
+
+
+def giros_pulgar(p):
+    return [R3(Np, p[0]) @ R3(K, p[1]) @ R3(T1, p[2]), R3(bisagra, p[3]), R3(bisagra, p[4])]
+
+
+def error(p, disp):
+    Pf, x, y, z = disp
+    q, A = cadena(T + [yema0], giros_pulgar(p))
+    yema, empuja = q[3], -(A @ dorso)
+    punta = Pf + z * (HOMBROS - GROSOR_DEDO)
+    fuera = sum(max(0.0, lo - v, v - hi) for v, (lo, hi) in zip(p, LIM))
+    # Que el pulgar no atraviese el cuerpo del dispositivo.
+    choca = 0.0
+    for u, v in ((q[1], q[2]), (q[2], q[3])):
+        for k in (0.2, 0.5, 0.8):
+            c = u.lerp(v, k) - punta
+            choca = max(choca, min(0.030 - abs(c.dot(x)), 0.0155 - abs(c.dot(y)), c.dot(z) + EMBOLO - 0.002, -0.026 - c.dot(z)))
+    return 3 * (yema - (punta - z * EMBOLO)).length + 0.04 * (1 - empuja.dot(z)) + 0.001 * sum(v * v for v in p) + 0.05 * fuera + 2 * max(0.0, choca)
+
+
+def bajar(inicio, disp):
+    """Busca desde una pose, probando giros cada vez más pequeños, la que menos error da."""
+    q, e, paso = list(inicio), error(inicio, disp), 0.3
+    while paso > 0.01:
+        cambio = False
+        for i in range(5):
+            for s in (1, -1):
+                t = list(q); t[i] += s * paso
+                et = error(t, disp)
+                if et < e - 1e-6:
+                    q, e, cambio = t, et, True
+        if not cambio:
+            paso *= 0.5
+    return e, q
+
+
+INICIOS = ((0, 0, 0, 0.3, 0.3), (0.5, 0.5, 0.4, 0.3, 0.3), (-0.5, 0.5, 0.4, 0.3, 0.3), (0.5, -0.5, -0.4, 0.3, 0.3), (-0.5, -0.5, -0.4, 0.3, 0.3),
+           (0, 0, 0.8, 0.2, 0.2), (0, 0, -0.8, 0.2, 0.2), (1.1, -0.2, -1.1, 0, 0), (1.1, 0.3, -0.9, 0.2, 0.1))
+
+
+def buscar(disp):
+    return min((bajar(i, disp) for i in INICIOS), key=lambda r: r[0])
+
+
+# 3. Se prueban los ángulos cómodos del índice y se queda el que deja al pulgar mejor puesto.
+pruebas = [(buscar(dispositivo(m, i)), m, i) for m in (-5, 8, 20, 32, 44) for i in (15, 28, 40, 52)]
+(e, p), mcp, pip = min(pruebas, key=lambda t: t[0][0] + 0.00005 * abs(t[1] - 25) + 0.00005 * abs(t[2] - 35))
+Pf, x, y, z = dispositivo(mcp, pip)
+punta = Pf + z * (HOMBROS - GROSOR_DEDO)
+q, A = cadena(T + [yema0], giros_pulgar(p))
+print("INDICE", mcp, pip, "PULGAR grados", [round(math.degrees(g)) for g in p], "yema a", round((q[3] - (punta - z * EMBOLO)).length * 1000, 1),
+      "mm del émbolo; empuja", round(-(A @ dorso).dot(z), 2), "error", round(e, 4))
+
+
+# 4. De los números a los huesos.
+def aplicar(nombres, giros):
+    reposo = {n: (MW @ pb[n].matrix).copy() for n in nombres}
+    pts, A, donde = [r.translation.copy() for r in reposo.values()], Matrix.Identity(3), None
+    for i, n in enumerate(nombres):
+        donde = pts[0].copy() if i == 0 else donde + A @ (pts[i] - pts[i - 1])
+        A = A @ giros[i]
+        M = Matrix.Translation(donde) @ (A @ reposo[n].to_3x3()).to_4x4()
+        pb[n].matrix = MW.inverted() @ M
         upd()
-    girar('thumb_01_r', Np, p[0]); girar('thumb_01_r', D, p[1]); girar('thumb_01_r', K, p[2])
-    eje = (cabeza('thumb_03_r') - cabeza('thumb_02_r')).cross(Np).normalized()
-    girar('thumb_02_r', eje, p[3]); girar('thumb_03_r', eje, p[4])
 
 
-def error(p):
-    poner_pulgar(p)
-    v = yema() - Pf
-    hacia = (yema() - cabeza('thumb_03_r')).normalized().dot(-v.normalized())
-    limite = sum(max(0.0, abs(a) - lim) for a, lim in zip(p, (1.4, 1.6, 1.4, 1.0, 1.0)))
-    return abs(v.length - dist) + 0.6 * abs(v.dot(entre)) + 0.02 * abs(v.normalized().dot(a_lo_largo)) + 0.01 * (1 - hacia) + 0.05 * limite
+FLEX = {'index': (mcp, pip, 14), 'middle': (mcp + 2, pip + 2, 14), 'ring': (mcp + 14, pip + 14, 24), 'pinky': (mcp + 18, pip + 18, 26)}
+for d in DEDOS:
+    aplicar([f'{d}_0{i}_r' for i in (1, 2, 3)], giros_dedo(d, FLEX[d]))
+PULGAR = [f'thumb_0{i}_r' for i in (1, 2, 3)]
+base_pulgar = [pb[n].matrix_basis.copy() for n in PULGAR]
+aplicar(PULGAR, giros_pulgar(p))
 
-
-p = [0.0, 0.0, 0.0, 0.2, 0.2]
-mejor = error(p)
-paso = 0.35
-for vuelta in range(80):
-    cambio = False
-    for i in range(5):
-        for s in (1, -1):
-            q = list(p); q[i] += s * paso
-            e = error(q)
-            if e < mejor - 1e-5:
-                p, mejor, cambio = q, e, True
-    if not cambio:
-        paso *= 0.5
-        if paso < 0.01:
-            break
-poner_pulgar(p)
-Pt = yema()
-v = Pt - Pf
-print("PULGAR pose", [round(a, 2) for a in p], "error", round(mejor, 4), "yema-dedos", round(v.length, 4), "objetivo", round(dist, 4),
-      "descentrado", round(v.dot(entre), 4), "cruce", round(v.normalized().dot(a_lo_largo), 2))
-# 3. Sistema del dispositivo: z de la yema del pulgar hacia los dos dedos; x del dedo del corazón al índice.
-z = (Pf - Pt).normalized()
-x = cabeza('index_02_r') - cabeza('middle_02_r'); x = (x - z * x.dot(z)).normalized()
-y = z.cross(x).normalized()
-punta = Pf + z * (HOMBROS - GROSOR_DEDO)  # los dedos apoyan en los hombros del cuerpo
-
-# 4. Malla de la piel con la pose aplicada, recortada a la mano y el antebrazo.
+# 5. Malla de la piel con la pose aplicada, recortada a la mano y el antebrazo.
 dg = bpy.context.evaluated_depsgraph_get()
 ev = piel.evaluated_get(dg)
 me = bpy.data.meshes.new_from_object(ev)
+presionada = None
+if args.presiona:
+    # El mismo agarre con el émbolo más abajo: solo se mueve el pulgar.
+    EMBOLO -= args.presiona
+    e2, p2 = bajar(p, (Pf, x, y, z))
+    print("PRESIONA grados", [round(math.degrees(g)) for g in p2], "error", round(e2, 4))
+    for n, m in zip(PULGAR, base_pulgar):
+        pb[n].matrix_basis = m
+    upd(); aplicar(PULGAR, giros_pulgar(p2))
+    presionada = [v.co.copy() for v in bpy.data.meshes.new_from_object(piel.evaluated_get(bpy.context.evaluated_depsgraph_get())).vertices]
 MANO = ('hand_r', 'index_', 'middle_', 'ring_', 'pinky_', 'thumb_')
 nombres = {g.index: g.name for g in piel.vertex_groups}
 peso_mano, peso_brazo = [], []
@@ -176,8 +244,11 @@ for v in piel.data.vertices:
 bm = bmesh.new(); bm.from_mesh(me)
 bm.verts.ensure_lookup_table()
 capa = bm.verts.layers.float.new("antebrazo")  # peso del hueso del antebrazo, para separar guante y manga
+capa_p = bm.verts.layers.float_vector.new("presionada")
+bm.verts.ensure_lookup_table()
 for v in bm.verts:
     v[capa] = peso_brazo[v.index]
+    v[capa_p] = presionada[v.index] if presionada else v.co
 quitar = [v for v in bm.verts if peso_mano[v.index] + peso_brazo[v.index] < 0.5]
 bmesh.ops.delete(bm, geom=quitar, context='VERTS')
 # Tapa del corte del codo, para que no se vea hueco (solo ese borde: los demás bordes abiertos son de la malla).
@@ -192,7 +263,7 @@ def a_final(p):
 
 
 for v in bm.verts:
-    v.co = a_final(MP @ v.co)
+    v.co = a_final(MP @ v.co); v[capa_p] = a_final(MP @ Vector(v[capa_p]))
 bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
 # Guante y manga: se corta la malla con un plano 4.5 cm más arriba de la muñeca, para que el borde de la manga
 # salga recto, y las caras de ese lado llevan el material de la manga.
@@ -209,6 +280,11 @@ if "custom_normal" in me.attributes:
 for o in list(sc.objects):
     bpy.data.objects.remove(o, do_unlink=True)
 mano = bpy.data.objects.new("Mano_naloxona", me); sc.collection.objects.link(mano)
+if presionada:
+    mano.shape_key_add(name="Basis")
+    clave = mano.shape_key_add(name="presiona", from_mix=False)
+    for i, a in enumerate(me.attributes["presionada"].data):
+        clave.data[i].co = a.vector
 
 
 def material(nombre, color, rough):
@@ -221,10 +297,21 @@ def material(nombre, color, rough):
 
 guante = material("Guante", (0.16, 0.42, 0.72), 0.5)   # nitrilo azul
 manga = material("Manga", (0.035, 0.05, 0.14), 0.85)    # azul marino
-me.materials.clear(); me.materials.append(guante); me.materials.append(manga)
+if not args.piel:
+    me.materials.clear(); me.materials.append(guante); me.materials.append(manga)
 for pol, manga_aqui in zip(me.polygons, es_manga):
-    pol.material_index = 1 if manga_aqui else 0
+    if not args.piel:
+        pol.material_index = 1 if manga_aqui else 0
     pol.use_smooth = True
+# Cuánto entra la mano en el dispositivo (cajas del cuerpo y del émbolo), en milímetros: 0 es lo que se busca.
+dentro, sitio = 0.0, None
+for v in me.vertices:
+    vx, vy, vz = v.co.x, v.co.z, -v.co.y
+    if -0.065 < vz < -HOMBROS:
+        hondo = min(0.022 - abs(vx), 0.0075 - abs(vy), vz + 0.065, -HOMBROS - vz)
+        if hondo > dentro:
+            dentro, sitio = hondo, [round(q, 3) for q in (vx, vy, vz)]
+print("ENTRA en el cuerpo", round(dentro * 1000, 1), "mm en", sitio)
 zs = [p.center.z for p in me.polygons]
 print("MALLA", len(me.vertices), "vertices", len(me.polygons), "caras", "largo", round(max(zs) - min(zs), 3), "manga", sum(es_manga))
 
@@ -256,6 +343,6 @@ if args.prev:
 bpy.ops.object.select_all(action='DESELECT')
 mano.select_set(True); bpy.context.view_layer.objects.active = mano
 ruta = os.path.abspath(args.out)
-bpy.ops.export_scene.gltf(filepath=ruta, export_format='GLB', use_selection=True, export_apply=True,
-                          export_animations=False, export_skins=False, export_morph=False, export_cameras=False, export_lights=False)
+bpy.ops.export_scene.gltf(filepath=ruta, export_format='GLB', use_selection=True, export_apply=not presionada,
+                          export_animations=False, export_skins=False, export_morph=bool(presionada), export_morph_normal=False, export_cameras=False, export_lights=False)
 print("GLB exportado:", ruta, round(os.path.getsize(ruta) / 1024), "KB")

@@ -32,8 +32,9 @@ const CASE_INFO = {
   // CDC, guía de 2022 para recetar opioides (ofrecer naloxona a pacientes con más riesgo). Pendiente de revisión.
   tardio: {
     lessons: [
-      'Jadear de vez en cuando no es respirar. Si no respira o solo jadea, empiece la RCP de inmediato.',
-      'En un paro por sobredosis, la RCP con respiraciones mantiene vivo el cerebro mientras la naloxona hace efecto y llega la ambulancia.',
+      'Si no respira o no tiene pulso, empiece la resucitación cardiopulmonar (CPR) de inmediato.',
+      'Si respira muy lento, o jadea y tiene pulso, necesita respiraciones de rescate, no compresiones.',
+      'En un paro por sobredosis, la resucitación cardiopulmonar (CPR) con respiraciones mantiene vivo el cerebro mientras la naloxona hace efecto y llega la ambulancia.',
       'Si hay otra persona, que llame al 9-1-1 y busque el Narcan mientras usted sigue con las compresiones.',
       'En personas mayores, la sobredosis suele ser un accidente: una pastilla de más porque el dolor no se va, confundirse con las dosis, o mezclar el opioide con pastillas para dormir o para los nervios, o con alcohol. Si en la casa hay opioides recetados, tengan Narcan a la mano. Guarde el frasco para los paramédicos.'
     ]
@@ -58,7 +59,7 @@ const NARC_STEPS = [
 ];
 
 // ---------- Despertar y conversación para calmar ----------
-// Al despertar con naloxona, la persona puede tener síntomas de abstinencia: temblor, sudor, náuseas, vómitos y
+// Al despertar con naloxona, la persona puede tener síntomas de abstinencia: sudor, náuseas, vómitos y
 // enojo. Son esperables (hoja de datos de NARCAN en español: "algunas personas pueden experimentar síntomas al
 // despertarse"). La guía de inicio rápido de NARCAN pide quedarse a su lado hasta que llegue la ambulancia, aunque
 // despierte, y dar otra dosis solo si vuelve a tener mucho sueño.
@@ -76,7 +77,7 @@ const NARC_STEPS = [
 // Si la agitación llega a 100 desde el segundo turno, se va (una sola mala respuesta no basta). Al final de los
 // tres turnos se queda: tranquila si la agitación quedó en 35 o menos, de mala gana si no.
 const DOSIS_EXTRA = { t: 'Darle otra dosis de Narcan por si acaso.', accion: 'dosis', d: 30, ok: 'no',
-  fb: 'Ya respira bien: otra dosis no hace falta y empeora la abstinencia (vómitos, temblores y más enojo). Se da otra solo si vuelve a tener mucho sueño.' };
+  fb: 'Ya respira bien: otra dosis no hace falta y empeora la abstinencia (vómitos y más enojo). Se da otra solo si vuelve a tener mucho sueño.' };
 const LLAMAR = { t: 'Llamar al 9-1-1 en altavoz, sin dejar de hablarle: "Voy a pedir que te revisen. Me quedo aquí contigo."', accion: 'llamar', d: 5, ok: 'ok',
   fb: 'Aunque haya despertado, hay que llamar: la naloxona puede pasarse antes que la droga y necesita que la revisen.' };
 
@@ -85,7 +86,7 @@ const DESPERTAR = {
   nota: {
     lo: 'lo',
     variantes: [
-      { emocion: 'enojo', agit: 70, escena: 'Se sienta de golpe, sudando y temblando, y empuja la mano de quien le ayuda.', dice: '"¡¿Qué me hiciste?! ¡Me tumbaste la nota!"' },
+      { emocion: 'enojo', agit: 70, escena: 'Se sienta de golpe, sudando, y empuja la mano de quien le ayuda.', dice: '"¡¿Qué me hiciste?! ¡Me tumbaste la nota!"' },
       { emocion: 'enojo', agit: 60, escena: 'Abre los ojos, ve el dispositivo de Narcan en el piso y se pone furioso.', dice: '"¿Me echaste Narcan? ¡Eso me costó chavos! Ahora me siento malísimo."' },
       { emocion: 'enojo', agit: 75, escena: 'Se incorpora a medias, mareado, y busca sus cosas con la mirada.', dice: '"Déjame quieto. Yo estoy bien. Me voy."' },
       { emocion: 'asco', agit: 55, escena: 'Se sienta con arcadas, se limpia la boca con la mano y mira de mala gana a quien le ayuda.', dice: '"¡Qué asco! ¿Qué me echaste en la nariz? Me siento horrible."' },
@@ -115,7 +116,7 @@ const DESPERTAR = {
       ]},
     ],
     fin: {
-      calma: 'Respira hondo, se sienta al lado de quien le ayudó y dice: "Gracias por no dejarme solo." Todavía tiembla, pero acepta esperar a que lo revisen.',
+      calma: 'Respira hondo, se sienta al lado de quien le ayudó y dice: "Gracias por no dejarme solo." Todavía se siente mal, pero acepta esperar a que lo revisen.',
       malaGana: 'Se queda, pero sigue molesto y mirando la puerta. No le quite el ojo de encima.',
       seVa: 'Se levanta, grita que lo dejen quieto y se va. Si vuelve a usar, puede caer otra vez sin nadie cerca.',
     },
@@ -125,7 +126,7 @@ const DESPERTAR = {
     lo: 'la',
     variantes: [
       { emocion: 'miedo', agit: 65, escena: 'Se despierta asustada y con náuseas. Ve a sus amigos alrededor y se tapa la cara.', dice: '"¿Qué pasó? ¡¿Llamaron a mi mamá?! ¡Me van a matar!"' },
-      { emocion: 'enojo', agit: 70, escena: 'Se sienta de golpe, temblando, y se enoja con todos.', dice: '"¡¿Por qué me echaron eso?! ¡Yo estaba bien! ¡Déjenme quieta!"' },
+      { emocion: 'enojo', agit: 70, escena: 'Se sienta de golpe y se enoja con todos.', dice: '"¡¿Por qué me echaron eso?! ¡Yo estaba bien! ¡Déjenme quieta!"' },
       { emocion: 'asco', agit: 50, escena: 'Tiene arcadas, ve que vomitó y se limpia la cara con asco.', dice: '"¡Qué asco! ¿Vomité delante de todos? ¿Qué me pasó?"' },
       { emocion: 'gratitud', agit: 40, escena: 'Se echa a llorar y le agarra el brazo a quien la ayuda.', dice: '"Gracias… Tenía mucho miedo. No sabía que esa pastilla me iba a hacer esto."' },
     ],
@@ -138,7 +139,7 @@ const DESPERTAR = {
         { t: '"Cálmate, que no es para tanto."', d: -5, ok: 'mid', fb: 'Sí fue para tanto: dejó de respirar. Explíquele con calma lo que pasó.' },
         DOSIS_EXTRA,
       ]},
-      { alta: '"¡Me siento horrible! Tengo ganas de vomitar y me tiemblan las manos."', baja: '"Me siento mal… Tengo ganas de vomitar."', o: [
+      { alta: '"¡Me siento horrible! Tengo ganas de vomitar y me duele la cabeza."', baja: '"Me siento mal… Tengo ganas de vomitar."', o: [
         { t: '"Es normal sentirse así después del Narcan, y se va pasando. Si vas a vomitar, te pongo de lado; aquí estoy. ¿Quieres agua?"', d: -25, ok: 'ok',
           fb: 'Explicarle los síntomas y quedarse cerca le da seguridad. Si vomita, de lado para que no se ahogue.' },
         { t: '"Eso te pasa por tomarte cosas de la calle."', d: 20, ok: 'no', fb: 'El regaño puede esperar. Ahora necesita sentirse segura para quedarse.' },

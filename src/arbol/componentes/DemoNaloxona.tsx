@@ -1,16 +1,15 @@
-// Demostración paso a paso de la naloxona nasal: ilustración, texto visible, narración opcional y controles
-// Anterior, Siguiente, Repetir y Omitir. 
+// "Cómo usar la naloxona": los 7 pasos del folleto de la División (imagen, texto, narración opcional y los controles
+// Anterior, Siguiente y Repetir) y las demás secciones del folleto. Se ve en el menú y en el informe, nunca dentro de la
+// simulación.
 import { useEffect, useRef, useState } from 'react';
 import { registrar } from '../../analitica';
-import { PASOS_NALOXONA } from '../../content/recursos';
+import { FOLLETO, PASOS_NALOXONA } from '../../content/recursos';
 import { useT } from '../idioma';
+import { ICONOS_TRIADA } from './IconosTriada';
 import { IlustracionNaloxona } from './IlustracionNaloxona';
 
-interface Props {
-  /** Se llama al terminar los pasos (vista = true) o al omitir (vista = false). */
-  onFin: (vista: boolean) => void;
-  textoFin?: string;
-}
+const TRIADA = ['pupilas', 'respiracion', 'conciencia'] as const;
+const CUIDADOS = [1, 2, 3];
 
 function narrar(texto: string, idioma: string): void {
   if (!('speechSynthesis' in window)) return;
@@ -20,7 +19,7 @@ function narrar(texto: string, idioma: string): void {
   window.speechSynthesis.speak(u);
 }
 
-export function DemoNaloxona({ onFin, textoFin }: Props) {
+export function DemoNaloxona() {
   const { t, idioma } = useT();
   const [i, setI] = useState(0);
   const [voz, setVoz] = useState(false);
@@ -31,7 +30,13 @@ export function DemoNaloxona({ onFin, textoFin }: Props) {
   const total = PASOS_NALOXONA.length;
   const ultimo = i === total - 1;
 
-  useEffect(() => { titulo.current?.focus(); }, [i]);
+  // Al abrir la página el foco va a su título (App.tsx); al cambiar de paso, al del paso.
+  const primero = useRef(true);
+  useEffect(() => {
+    if (primero.current) { primero.current = false; return; }
+    titulo.current?.focus();
+    if (i === total - 1) registrar('naloxone_demo_completed');
+  }, [i, total]);
   // Narración: con la casilla marcada lee el paso; al desmarcarla calla lo que se estaba leyendo.
   useEffect(() => {
     if (voz && paso) narrar(t(paso.textKey), idioma);
@@ -44,22 +49,21 @@ export function DemoNaloxona({ onFin, textoFin }: Props) {
 
   if (!paso) return null;
   return (
-    <section className="demo" aria-labelledby="demo-titulo">
-      <h3 id="demo-titulo">{t('demo.titulo')}</h3>
+    <>
+    <p className="lead">{t('folleto.intro')}</p>
+    <section className="panel demo" aria-labelledby="demo-titulo">
+      <h2 id="demo-titulo">{t('demo.titulo')}</h2>
       <div className="demo-paso">
         <IlustracionNaloxona id={paso.ilustracion} alt={t(paso.altKey)} />
         <div>
-          <h4 ref={titulo} tabIndex={-1} className="demo-num">{t('demo.paso', { n: i + 1, total })}</h4>
+          <h3 ref={titulo} tabIndex={-1} className="demo-num">{t('demo.paso', { n: i + 1, total })}</h3>
           <p className="demo-texto" aria-live="polite">{t(paso.textKey)}</p>
         </div>
       </div>
       <div className="demo-controles">
         <button type="button" className="btn" onClick={() => setI(i - 1)} disabled={i === 0}>{t('demo.anterior')}</button>
-        {ultimo
-          ? <button type="button" className="btn primary" onClick={() => { registrar('naloxone_demo_completed'); onFin(true); }}>{textoFin ?? t('demo.terminar')}</button>
-          : <button type="button" className="btn primary" onClick={() => setI(i + 1)}>{t('demo.siguiente')}</button>}
+        <button type="button" className="btn primary" onClick={() => setI(i + 1)} disabled={ultimo}>{t('demo.siguiente')}</button>
         <button type="button" className="btn" onClick={() => { setI(0); setRepeticion((n) => n + 1); }}>{t('demo.repetir')}</button>
-        <button type="button" className="btn ghost" onClick={() => onFin(false)}>{t('demo.omitir')}</button>
         <label className="toggle-inline">
           <input type="checkbox" checked={voz} onChange={(e) => {
             setVoz(e.target.checked);
@@ -69,5 +73,25 @@ export function DemoNaloxona({ onFin, textoFin }: Props) {
         </label>
       </div>
     </section>
+    <section className="panel cuidados" aria-labelledby="folleto-cuidados">
+      <h2 id="folleto-cuidados">{t('folleto.cuidados.titulo')}</h2>
+      <ul className="lessons">{CUIDADOS.map((k) => <li key={k}>{t(`folleto.cuidados.${k}`)}</li>)}</ul>
+    </section>
+    <div className="folleto">
+      <section className="panel" aria-labelledby="folleto-triada">
+        <h2 id="folleto-triada">{t('folleto.triada.titulo')}</h2>
+        <ul className="folleto-triada">
+          {TRIADA.map((k) => <li key={k}>{ICONOS_TRIADA[k]}<span><b>{t(`folleto.triada.${k}`)}</b>{t(`folleto.triada.${k}.texto`)}</span></li>)}
+        </ul>
+        <p>{t('folleto.triada.otros')}</p>
+      </section>
+      {FOLLETO.map(({ id, parrafos }) => (
+        <section key={id} className="panel" aria-labelledby={`folleto-${id}`}>
+          <h2 id={`folleto-${id}`}>{t(`folleto.${id}.titulo`)}</h2>
+          {Array.from({ length: parrafos }, (_, k) => <p key={k}>{t(`folleto.${id}.${k + 1}`)}</p>)}
+        </section>
+      ))}
+    </div>
+    </>
   );
 }

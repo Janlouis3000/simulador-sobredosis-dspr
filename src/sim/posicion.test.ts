@@ -7,8 +7,8 @@ import type { BreathingState } from './posicion';
 const base = { breathingState: 'normal' as BreathingState, responsiveness: 'no_responde' as const, vomitingRisk: false, cprInProgress: false };
 
 describe('getRequiredBodyPosition', () => {
-  it('no respira o solo jadea: boca arriba', () => {
-    expect(getRequiredBodyPosition({ ...base, breathingState: 'ausente_o_jadea' })).toBe('supine');
+  it('no respira y no tiene pulso: boca arriba', () => {
+    expect(getRequiredBodyPosition({ ...base, breathingState: 'ausente' })).toBe('supine');
   });
   it('con una RCP en curso: boca arriba, aunque haya riesgo de vómito', () => {
     expect(getRequiredBodyPosition({ ...base, cprInProgress: true, vomitingRisk: true })).toBe('supine');
@@ -31,8 +31,8 @@ describe('getRequiredBodyPosition', () => {
 });
 
 describe('rcpPermitida', () => {
-  const ok = { position: 'supine' as const, surfaceIsFirm: true, breathingState: 'ausente_o_jadea' as BreathingState };
-  it('solo boca arriba, en una superficie firme y si no respira o solo jadea', () => {
+  const ok = { position: 'supine' as const, surfaceIsFirm: true, breathingState: 'ausente' as BreathingState };
+  it('solo boca arriba, en una superficie firme y si no respira y no tiene pulso', () => {
     expect(rcpPermitida(ok)).toBe(true);
   });
   it.each(['recovery_side', 'seated', 'attempting_to_stand'] as const)('nunca en la posición %s', (position) => {

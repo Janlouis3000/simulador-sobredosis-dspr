@@ -9,7 +9,7 @@
 //   y se recuerda que su efecto dura de 20 a 90 minutos (indicación de la persona a cargo, 30 de noviembre de 2026).
 // - Si respira muy lento: 9-1-1, vía aérea, respiraciones de rescate y después la naloxona; de lado cuando ya respira
 //   por su cuenta (indicación de la persona a cargo, 30 de noviembre de 2026).
-// - Después de la naloxona: posición de recuperación, esperar 3 minutos a su lado y, si no reacciona, otra dosis.
+// - Después de la naloxona: posición de rescate, esperar 3 minutos a su lado y, si no reacciona, otra dosis.
 // Los casos 2 a 4 siguen con el árbol v1 hasta que se apruebe esta prueba.
 import { CLINICA } from '../config/clinica';
 import type { DecisionNode, DecisionOption, DecisionTree } from '../tipos';
@@ -98,7 +98,7 @@ const ventilarAntes: DecisionNode = {
   ],
 };
 
-// ---------- Después de la naloxona: posición de recuperación, 3 minutos y otra dosis ----------
+// ---------- Después de la naloxona: posición de rescate, 3 minutos y otra dosis ----------
 // Protocolo DSPR (paso 7: posición de rescate, esperar 3 minutos antes de una segunda dosis, no dejarla sola) e
 // indicación de la persona a cargo (30 de noviembre de 2026): después de la naloxona, de lado; si a los 3 minutos no
 // reacciona, otra dosis. Si deja de respirar, la evaluación va a la RCP (boca arriba). Si todavía no se ha dado la
@@ -124,7 +124,7 @@ const esperarDosis: DecisionNode = {
     opDe('vigilar', 'irse'),
   ],
 };
-// Responde: vigilar; no respira o solo jadea: RCP; sigue sin reaccionar: otra dosis (en la xilazina, solo si no respira
+// Responde: vigilar; no respira y no tiene pulso: RCP; sigue sin reaccionar: otra dosis (en la xilazina, solo si no respira
 // por su cuenta; ver respira_dormida).
 const evalDosis: DecisionNode = {
   id: 'eval_dosis', type: 'assessment', promptKey: 'nodo.eval_dosis.prompt', evalua: 'inicial',

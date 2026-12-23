@@ -73,6 +73,9 @@ export default defineConfig({
   build: {
     outDir: 'dist-web',
     emptyOutDir: true,
+    // Avisos de las licencias de código abierto (three.js, React, Zod: MIT). La licencia pide que acompañen al programa;
+    // estaban en la página de términos hasta diciembre de 2026.
+    license: { fileName: 'licencias.md' },
     // three.js solo ya pesa unos 700 KB sin comprimir (190 KB con gzip); solo se baja al escoger un caso.
     chunkSizeWarningLimit: 800,
     rollupOptions: { input: { index: 'index.html', privacidad: 'privacidad.html', terminos: 'terminos.html' } },

@@ -35,7 +35,7 @@ El foco va al título de cada pantalla menos en `sim` y `repaso`, que ponen el f
 - `Temporizador`: 15 minutos reales desde "Comenzar". `pausado` lo detiene y cualquier decisión lo reanuda. Al llegar a cero, `tiempo.agotado` cambia el paso por "Se terminó el tiempo"; "Añadir 5 minutos" sube `tiempo.vuelta` (la `key` del temporizador) y el paso vuelve donde estaba. La partida no cambia.
 - `anim`: la acción que se está viendo (RCP, respiraciones). Dura `VER_ACCION_MS` (6 s) y el temporizador se cancela al desmontar o con otra acción. No bloquea opciones.
 - `pupilas`: contador que sube con cada revisión de pupilas y acerca la cámara a la cara.
-- `PracticaNaloxona`: `demo` (solo si se pide), `resp` (respuestas escogidas) y `vista` (la que se acaba de escoger, antes de seguir).
+- `PracticaNaloxona`: `resp` (respuestas escogidas) y `vista` (la que se acaba de escoger, antes de seguir).
 
 ### 1.4 Escena 3D del simulador por pasos (`src/arbol/componentes/Escena3D.tsx`)
 
@@ -54,7 +54,7 @@ El foco va al título de cada pantalla menos en `sim` y `repaso`, que ponen el f
 - Al desmontar (salir del caso o reiniciar): `vivo = false`, se cancelan los dos temporizadores y se llama `Scene3D.pausar()` (deja de dibujar).
 - **Dosis vista** (`dosisVistas`): cuando `dosisAplicadas` (dosis que entraron, `f > 0`) sube y no hay movimiento reducido, se llama `darNaloxona()`. Una dosis perdida en el aire sube `dosesUsed` pero no se anima. Si la dosis se dio mientras la escena aún cargaba, la animación se ve al quedar lista la escena, posiblemente todavía bajo la cortina. Es solo visual.
 
-### 1.5 Demostración de la naloxona (`src/arbol/componentes/DemoNaloxona.tsx`)
+### 1.5 Cómo usar la naloxona, en el menú y en el informe (`src/arbol/componentes/DemoNaloxona.tsx`)
 
 - Estado `i` (paso), `voz` (narración) y `repeticion`.
 - La narración lee el paso cuando `voz` está marcada. **Al desmarcarla se calla** lo que se estaba leyendo. **"Repetir"** vuelve al paso 1 y lo lee otra vez, aunque ya se estuviera en él (`repeticion`). Al desmontar se cancela la voz.
@@ -87,6 +87,7 @@ Una dosis no puede empezar durante la arcada: el vómito lleva a su propio nodo.
 | `generar_personajes_mpfb.py` | extensión MPFB 2; `--solo` válido | Mensaje con dónde instalar MPFB, o con las variantes que existen. |
 | `preparar_objetos.py` | `--solo` válido; carpeta `--fuente` | Mensaje; un `.zip` que falta se salta con aviso (como antes). |
 | `generar_mano.py` | `--glb` existe y no está comprimido con meshopt | Mensaje: hace falta la persona sin comprimir. |
+| `ilustrar_naloxona.py` | `--persona`, `--mano` y `--mano-presiona` existen; `--solo` válido | Mensaje con el archivo que falta o con los pasos que existen. |
 | `generar_mano_rcp.py` | `--glb` existe, no está comprimido y tiene los huesos de las manos; la persona lleva camisa de manga larga | Mensaje: hace falta la persona sin comprimir, el rig 'Game engine' o la camisa para la manga. |
 | `miniaturas_escenarios.py` | cada GLB de escenario | Aviso y sigue con los demás (como antes). |
 

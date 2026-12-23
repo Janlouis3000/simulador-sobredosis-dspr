@@ -21,7 +21,8 @@ export function obsRespuesta(s: Sim): Observacion {
 }
 
 export function obsRespiracion(s: Sim): Observacion {
-  if (s.arrest) return { t: s.t, clave: 'obs.respiracion.jadea' };
+  // Paro: no respira y no tiene pulso (CPR). Jadear, con pulso, es respirar casi nada: respiraciones de rescate.
+  if (s.arrest) return { t: s.t, clave: 'obs.respiracion.paro' };
   const n = Math.round(derived(s).rr);
   if (n < 2) return { t: s.t, clave: 'obs.respiracion.casi_nada' };
   if (n < CLINICA.respiracionMuyLentaRpm) return { t: s.t, clave: 'obs.respiracion.muy_lenta', vars: { n } };
@@ -31,7 +32,7 @@ export function obsRespiracion(s: Sim): Observacion {
 
 export function obsSonido(s: Sim): Observacion {
   const d = derived(s);
-  if (s.arrest) return { t: s.t, clave: 'obs.sonido.jadeos' };
+  if (s.arrest) return { t: s.t, clave: 'obs.sonido.ninguno' };
   if (s.aspirated && s.vomitAt !== null && s.t - s.vomitAt < 90) return { t: s.t, clave: 'obs.sonido.gorgoteo' };
   if (d.rr < CLINICA.respiracionMuyLentaRpm && d.cons <= 1)
     return { t: s.t, clave: s.position === 'lado' || s.airwayOpen ? 'obs.sonido.debil' : 'obs.sonido.ronca' };

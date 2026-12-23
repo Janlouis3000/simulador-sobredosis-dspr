@@ -10,7 +10,7 @@ Hay dos formas de distribuirlo. Las dos salen del mismo código.
 ## Sitio web (`dist-web/`)
 
 - **Páginas:**
-  - `index.html` (la dirección principal): el simulador por pasos. Menú, instrucciones, tutorial, cómo usar la naloxona, cómo hacer RCP, cuatro escenarios, temporizador de 15 minutos y escena 3D.
+  - `index.html` (la dirección principal): el simulador por pasos. Menú, instrucciones, tutorial, cómo usar la naloxona, cómo hacer CPR, cuatro escenarios, temporizador de 15 minutos y escena 3D.
   - `arbol.html`: una copia de `index.html`, para los enlaces e iframes que ya usan esa dirección. La escribe `vite.web.config.js`.
   - `clasico.html` ya no existe: el simulador clásico se retiró en diciembre de 2026, a pedido del equipo de prevención.
   - `privacidad.html` y `terminos.html`, más `sitemap.xml` y `robots.txt`: ver "Sitio público" abajo.
@@ -49,7 +49,7 @@ Permissions-Policy: camera=(), microphone=(), geolocation=()
 Lo que se agregó en diciembre de 2026 para publicarlo en el sitio de Salud, y lo que no hizo falta.
 
 **Páginas nuevas** (enlazadas desde el pie del simulador):
-- `privacidad.html`: qué datos usa el simulador (ninguno personal), Google Fonts, los registros del servidor, la voz del navegador y el aviso de altura al iframe.
+- `privacidad.html`: quién lo ofrece, qué datos usa el simulador (ninguno personal) y menores de edad. El equipo de prevención pidió quitar lo demás (23 de diciembre de 2026): ya no menciona Google Fonts (recibe la dirección IP), los registros del servidor ni la voz del navegador. Con las letras alojadas en el sitio, lo primero dejaría de hacer falta.
 - `terminos.html`: herramienta educativa, no sustituye un curso certificado ni la atención médica, fuentes del contenido, contenido sensible con la Línea PAS, uso de la marca y licencias de los recursos.
 - **Antes de publicarlas en salud.pr.gov, la Oficina de Asuntos Legales o quien revise el contenido del sitio del Departamento debe revisar la privacidad y los términos.** Los textos describen lo que hace el código hoy; no son un documento legal aprobado.
 

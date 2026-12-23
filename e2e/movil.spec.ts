@@ -9,8 +9,8 @@ test('caso 2 completo a 400 px', async ({ page }) => {
   const errores = vigilarConsola(page);
   await page.goto('arbol.html');
   await sinScrollLateral(page, 'menú');
-  for (const n of ['Instrucciones', 'Cómo hacer RCP']) {
-    await page.getByRole('button', { name: n }).click();
+  for (const n of ['Instrucciones', 'Cómo usar la naloxona', 'Cómo hacer resucitación cardiopulmonar (CPR)']) {
+    await page.getByRole('button', { name: n, exact: true }).click();
     await sinScrollLateral(page, n);
     await page.getByRole('button', { name: 'Menú principal' }).click();
   }

@@ -1133,8 +1133,8 @@ vec2 pupila(vec2 uv, vec2 c) {
   // el centro del cuerpo) y codo sobre la pose sentada. Medidos a ojo con persona_a1; sirven para todo el rig.
   const MANO = { cara: { shR: [0, 0, 38], elR: [-85, 0, 0] }, boca: { shR: [-15, 0, 42], elR: [-88, 0, 0] }, nariz: { shR: [-17, 0, 62], elR: [-100, 0, 0] } };
   // Árbol v2 (state.efectos): al despertar por la naloxona se frota la nariz (reseca o congestionada por el spray),
-  // suda y tiembla más (abstinencia de golpe). Se suma a los bloques de la emoción. Solo cambia lo que se ve.
-  const NARIZ = 25, TEMBLOR_EFECTOS = 1.2, SUDOR = 0.45;
+  // y suda (abstinencia de golpe). Sin temblor: el equipo de prevención pidió quitarlo (23 de diciembre de 2026). Se suma a los bloques de la emoción. Solo cambia lo que se ve.
+  const NARIZ = 25, SUDOR = 0.45;
   const MANO_IDS = { manoCara: 'cara', manoBoca: 'boca', manoNariz: 'nariz' };
   const conducta = { id: 'quieta', hasta: 0, yaw: 0, pitch: 0, mecer: 0, mano: 0, gy: 0, gp: 0, base: null };
   function nuevaConducta(a) {
@@ -1151,7 +1151,7 @@ vec2 pupila(vec2 uv, vec2 c) {
     conducta.gp = conducta.id === 'cabizbaja' ? 22 : conducta.id === 'mirar' ? -4 : conducta.id === 'apartar' ? -10
       : conducta.id === 'manoCara' ? 14 : conducta.id === 'manoBoca' ? 8 : conducta.id === 'manoNariz' ? 10 : 0;
   }
-  const JC = ['chest', 'neck', 'head', 'shR', 'elR', 'elL'];
+  const JC = ['chest', 'neck', 'head', 'shR', 'elR'];
   function quitarConducta() {
     if (!conducta.base) return;
     for (const k of JC) if (person.J[k] && conducta.base[k]) person.J[k].quaternion.copy(conducta.base[k]);
@@ -1174,14 +1174,13 @@ vec2 pupila(vec2 uv, vec2 c) {
     // Al frotarse la nariz, más rápido y más corto.
     const limpiar = conducta.cualMano === 'boca' ? 6 * Math.sin(state.t * 5) * conducta.mano
       : conducta.cualMano === 'nariz' ? 4 * Math.sin(state.t * 9) * conducta.mano : 0;
-    const temblor = (0.4 + 1.6 * a + (state.efectos ? TEMBLOR_EFECTOS : 0)) * Math.sin(state.t * 61) * Math.sin(state.t * 3.7);
     const M = MANO[conducta.cualMano || 'cara'], m = conducta.mano;
     const off = {
       chest: [6 * conducta.mecer * Math.sin(state.t * 2.6), 0, 0],
       neck: [conducta.pitch * 0.4 + asentir * 0.4, (conducta.yaw + negar) * 0.35, 0],
-      head: [conducta.pitch * 0.6 + asentir * 0.6 + temblor * 0.5, (conducta.yaw + negar) * 0.65 + temblor, 0],
+      head: [conducta.pitch * 0.6 + asentir * 0.6, (conducta.yaw + negar) * 0.65, 0],
       shR: [M.shR[0] * m, limpiar, M.shR[2] * m],
-      elR: [M.elR[0] * m + temblor * 1.5, 0, 0], elL: [-temblor * 1.5, 0, 0],
+      elR: [M.elR[0] * m, 0, 0],
     };
     conducta.base = {};
     const P = POSES.sitting;
@@ -1374,7 +1373,9 @@ vec2 pupila(vec2 uv, vec2 c) {
       const sceneNow = scene;
       cargar(MANO_GLB, prepararMano).then((m) => {
         if (scene !== sceneNow) return;
-        raiz.add(m.clone()); g.visible = false; raiz.userData.real = true; compilarDespues();
+        const mano = m.clone(); raiz.add(mano); g.visible = false;
+        raiz.userData.pulgar = []; mano.traverse((o) => { if (o.morphTargetInfluences) raiz.userData.pulgar.push(o); });
+        raiz.userData.real = true; compilarDespues();
       }, (e) => console.warn('No se pudo cargar la mano; se usa la mano simple.', e));
     }
     // Mano simple: pulgar en el émbolo, índice y dedo del corazón a cada lado de la boquilla (protocolo DSPR, paso 5).
@@ -1449,6 +1450,7 @@ vec2 pupila(vec2 uv, vec2 c) {
     m.visible = true;
     const presion = Math.max(0, Math.min(1, (u - 0.55) / 0.05));
     m.userData.embolo.position.z = m.userData.embolo.userData.z0 + 0.008 * presion;
+    for (const o of m.userData.pulgar || []) o.morphTargetInfluences[0] = presion; // el pulgar baja con el émbolo
     const r = Math.max(0, Math.min(1, (u - 0.6) / 0.18));
     m.userData.rocio.material.opacity = r > 0 && r < 1 ? 0.55 * (1 - r) : 0;
     m.userData.rocio.scale.setScalar(0.008 + 0.03 * r);
@@ -1672,9 +1674,11 @@ vec2 pupila(vec2 uv, vec2 c) {
       sq = compresion(state.t - rcpDesde);
       person.hands.visible = true;
     } else { person.hands.visible = false; rcpDesde = null; }
+    // En paro el pecho no se mueve. Jadea quien casi no respira pero tiene pulso (obs.respiracion.casi_nada).
+    const jadea = !state.arrest && state.rr < 1.5 && state.cons < 3;
     if (state.anim === 'breaths') amp = 1.1 * respiracionDeRescate(state.t);
-    else if (state.arrest) amp = 0.45 * jadeo(state.t);
-    else if (state.rr >= 0.8) {
+    else if (jadea) amp = 0.45 * jadeo(state.t);
+    else if (!state.arrest && state.rr >= 0.8) {
       // La fase se acumula: si se calculara con el tiempo total, el pecho saltaría cada vez que cambia la frecuencia.
       fase = (fase + dt * state.rr / 60) % 1;
       amp = respiracion(fase * 60 / state.rr, state.rr) * Math.min(1, 0.35 + state.rr / 14);
@@ -1684,7 +1688,7 @@ vec2 pupila(vec2 uv, vec2 c) {
     const sz = 1 + 0.07 * amp - hundePecho(person) * sq;
     breathe(person, 1 + 0.025 * amp + 0.02 * sq, sz, 0.05 * amp + 0.07 * sq);
     if (sq) { sumarGiro('neck', 1.3 * sq); sumarGiro('head', -1.5 * sq); sumarGiro('shL', 0, 0, 1.6 * sq); sumarGiro('shR', 0, 0, -1.6 * sq); }
-    else if (amp && state.arrest) sumarGiro('head', -5 * amp); // el jadeo levanta un poco el mentón
+    else if (amp && jadea) sumarGiro('head', -5 * amp); // el jadeo levanta un poco el mentón
     else if (amp) { sumarGiro('shL', 0, 0, 0.8 * amp); sumarGiro('shR', 0, 0, -0.8 * amp); }
     ponerConducta(dt);
     if (person.hands.visible) { const c = person.pecho; person.hands.position.set(0, c.y, c.hueso + (c.sup - c.hueso) * sz); }

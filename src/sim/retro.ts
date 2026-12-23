@@ -55,14 +55,13 @@ export function calcularResultado(caso: CaseDefinition, p: Partida): SimulationR
   if (p.sim.myths > 0 && !mitoExplicado) reforzar.push({ id: 'mitos', textKey: 'retro.reforzar.mitos' });
 
   const practicadas: FeedbackItem[] = [{ id: 'perfil', textKey: `retro.perfil.${p.perfil}` }];
-  if (p.flags.includes('vio_demo')) practicadas.push({ id: 'demo', textKey: 'retro.practica.demo' });
   if (p.acciones.includes('naloxona') || p.flags.includes('dosis_perdida')) practicadas.push({ id: 'naloxona', textKey: 'retro.practica.naloxona' });
   if (p.acciones.includes('apoyo_respiratorio')) practicadas.push({ id: 'apoyo', textKey: p.perfil === 'cpr_trained' ? 'retro.practica.respiraciones' : 'retro.practica.operador' });
   if (p.acciones.includes('rcp')) practicadas.push({ id: 'rcp', textKey: p.perfil === 'cpr_trained' ? 'retro.practica.rcp' : 'retro.practica.compresiones' });
   if (p.dialogo) practicadas.push({ id: 'dialogo', textKey: 'retro.practica.conversacion' });
 
   const primeraDosis = p.sim.doses.find((d) => d.f > 0)?.t ?? null;
-  const apoyo = p.registro.find((r) => ['respiraciones', 'operador', 'rcp_30_2', 'compresiones_guiadas'].includes(r.opcion) && ['ventilar', 'rcp'].includes(r.nodo));
+  const apoyo = p.registro.find((r) => ['respiraciones', 'operador', 'rcp_30_2', 'compresiones_guiadas'].includes(r.opcion) && ['ventilar', 'ventilar_antes', 'rcp'].includes(r.nodo));
   return {
     desenlace,
     perfil: p.perfil,

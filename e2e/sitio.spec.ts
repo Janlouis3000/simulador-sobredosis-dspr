@@ -13,6 +13,8 @@ test('privacidad y términos: accesibles, con título, descripción y enlace de 
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', new RegExp(`/${archivo}$`));
     await expect(page.getByRole('link', { name: titulo, exact: true })).toHaveAttribute('aria-current', 'page');
     await expect(page.getByRole('link', { name: 'Volver al simulador' })).toHaveAttribute('href', './');
+    // El equipo de prevención pidió quitar estas secciones (23 de diciembre de 2026).
+    await expect(page.locator('main')).not.toContainText(/En pocas palabras|Servicios de otras|dentro de otra página|Cambios y contacto|Recursos de otras|PrimerosAuxilios|RCP/);
     await revisarAccesibilidad(page, archivo);
   }
   expect(errores).toEqual([]);

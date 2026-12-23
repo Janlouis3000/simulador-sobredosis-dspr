@@ -22,7 +22,19 @@ Simulador educativo en español para adiestramiento comunitario. Lo desarrolla l
   - Escena: sin el papelito del baño (`generar_escenarios.py`) y sin el kit de naloxona en el piso. `kit()` en `scene.js` lo arma solo para la película (`utileria`). La mano que da la dosis sigue igual.
   - Paro sin haber llamado: `paro` pasa por `llamar_paro` (se salta si ya se llamó). Antes iba directo a la RCP y no había opción de llamar al 9-1-1.
   - Demostración: manos nuevas en `IlustracionNaloxona.tsx` (`Dedo`): mano derecha vista por la palma, pulgar en el émbolo, índice y corazón a cada lado de la boquilla.
-  - Pendiente: el acordeón de PAC para "Cómo usar la naloxona" (la persona a cargo lo está esperando); si se añade tomar el pulso (decisión del equipo clínico: no se cambió nada); revisión clínica de los pasos de la RCP.
+  - Pendiente: si se añade tomar el pulso (decisión del equipo clínico: no se cambió nada); revisión clínica de los pasos de la RCP.
+- **Tercera ronda del equipo de prevención (23 de diciembre de 2026).** Donde el resto de este documento diga otra cosa, vale esto:
+  - Lenguaje del folleto "Salva vidas" de la División (10072), que compartió la persona a cargo: "vías aéreas", "posición de rescate", "posición supina (boca arriba)", "depresión respiratoria", "pupilas contraídas o puntiformes".
+  - En pantalla nunca "RCP": "resucitación cardiopulmonar (CPR)" la primera vez en cada texto y después "CPR" ("el CPR"). En el código y en los nombres internos sigue "rcp".
+  - Regla de respiración: **CPR solo si no respira o no tiene pulso. Si respira muy lento, o jadea y tiene pulso, respiraciones de rescate.** La AHA hace la misma distinción para quien tiene pulso definido y no respira normalmente o solo jadea. En el motor, `arrest` = no respira y no tiene pulso (`obs.respiracion.paro`, pecho quieto en la escena); jadea quien no está en paro y respira menos de 2 por minuto (`obs.respiracion.casi_nada`). `engine.js` y la calibración no cambiaron.
+    - `rcp.nota.5` (página del CPR) conserva una salvedad: si solo jadea y no está claro que tenga pulso, empezar el CPR (AHA y Cruz Roja). Pendiente de confirmación del equipo clínico.
+  - Dentro de la simulación no hay instrucciones: ni la demostración de la naloxona ni los pasos del CPR. Están en la página principal y en el informe.
+  - "Cómo usar la naloxona" (`DemoNaloxona.tsx`, `PASOS_NALOXONA` y `FOLLETO` en `recursos.ts`): los 7 pasos y las demás secciones del folleto. Reemplaza el acordeón que se esperaba.
+  - Imágenes de esos pasos: `blender/ilustrar_naloxona.py` (`npm run ilustraciones`) → `src/assets/naloxona_<paso>.webp`, 960 × 720 con fondo transparente. Reemplazan los dibujos SVG (`PersonaDemo.tsx` se borró). Usan una persona MPFB (`h1`) y la mano de otra (`h2`), CC0; dispositivo genérico.
+  - Mano (`blender/generar_mano.py`): el agarre se busca con números y con los límites de cada articulación: la yema del pulgar en la base del émbolo, índice y corazón a los lados de la boquilla y nada dentro del dispositivo (imprime cuántos milímetros entra). `--piel` la deja sin guante para las imágenes; `--embolo 0.068`, con el émbolo presionado. `modelos/mano_naloxona.glb` se regeneró con `persona_m1` y `--presiona 0.008`: la clave de forma `presiona` baja el pulgar con el émbolo.
+  - Sin temblor, ni en la escena ni en los textos (quedan el sudor y frotarse la nariz).
+  - Instrucciones ya no dice cuánto tarda cada acción: daba pistas.
+  - Se quitó PrimerosAuxilios.net de las fuentes. Privacidad sin "En pocas palabras", "Servicios de otras compañías", "Si el simulador está dentro de otra página" ni "Cambios y contacto"; términos sin "Recursos de otras personas", "Cambios y contacto" ni la nota de la marca, y el contenido se atribuye solo a la División. Como la página ya no los menciona, `build:web` escribe los avisos de licencia en `licencias.md`. Las letras siguen viniendo de Google Fonts.
 - `src/`:
   - `engine.js`: motor fisiológico puro, sin DOM. Es la fuente de verdad clínica del modelo. No cambió en la migración.
   - `escenarios.js`: planes de calibración (los mismos del `test.js` de la v2).
@@ -321,7 +333,7 @@ Simulador educativo en español para adiestramiento comunitario. Lo desarrolla l
   6. Introducir la boquilla en una fosa nasal hasta que los dedos rocen la nariz y presionar el émbolo rápido y firme. Toda la dosis va en una sola fosa nasal.
   7. Posición de rescate. Esperar 3 minutos antes de una segunda dosis. No dejar sola a la persona.
 - **Ley 35 de Puerto Rico.** Protege a quien, de buena fe, administra naloxona (según el folleto DSPR).
-- **AHA 2025.** Si la persona no respira o solo jadea, se hace RCP sin demorarla por la naloxona.
+- **CPR o respiraciones de rescate** (equipo de prevención, 23 de diciembre de 2026; AHA). Si la persona no respira o no tiene pulso, se hace CPR sin demorarlo por la naloxona. Si respira muy lento, o jadea y tiene pulso, se dan respiraciones de rescate.
 - **CDC (xilazina).** La naloxona no revierte la xilazina, pero se administra igual.
 - Cualquier cambio de contenido clínico necesita una fuente citada en el commit y revisión de la persona a cargo del proyecto.
 

@@ -29,7 +29,7 @@ const params = new URLSearchParams(location.search);
 export function App() {
   const { t } = TRADUCTOR;
   const [casoId, setCasoId] = useState('fentanilo');
-  // Perfil predeterminado: con capacitación en RCP.
+  // Perfil predeterminado: con capacitación en CPR.
   const [perfil, setPerfil] = useState<TrainingProfile>('cpr_trained');
   const [pantalla, setPantalla] = useState<Pantalla>('menu');
   const [partida, setPartida] = useState<Partida | null>(null);
@@ -49,7 +49,7 @@ export function App() {
   const primeraPantalla = useRef(true);
   useEffect(() => {
     if (primeraPantalla.current) { primeraPantalla.current = false; return; }
-    if (pantalla !== 'sim' && pantalla !== 'repaso') titulo.current?.focus();
+    if (pantalla !== 'sim') titulo.current?.focus();
   }, [pantalla]);
 
   const comenzar = () => {
@@ -205,7 +205,13 @@ export function App() {
           />
         )}
         {pantalla === 'repaso' && (
-          <DemoNaloxona textoFin={t('demo.volver')} onFin={() => setPantalla(partida ? 'sim' : 'menu')} />
+          <section className="pantalla" aria-labelledby="pantalla-titulo">
+            <h1 id="pantalla-titulo" ref={titulo} tabIndex={-1}>{t('menu.naloxona')}</h1>
+            <DemoNaloxona />
+            <div className="menu-botones">
+              {partida ? <button type="button" className="btn primary" onClick={() => setPantalla('sim')}>{t('demo.volver')}</button> : botonMenu}
+            </div>
+          </section>
         )}
       </div>
     </IdiomaContexto.Provider>

@@ -16,7 +16,7 @@ export interface EstadoEscena {
   vomit: boolean;
   /** Árbol v2: saliva y arcadas antes del vómito (la boca abierta, sin charco). */
   arcadas: boolean;
-  /** Árbol v2: despierta con efectos visibles de la naloxona (sudor, temblor, se frota la nariz). */
+  /** Árbol v2: despierta con efectos visibles de la naloxona (sudor, se frota la nariz). */
   efectos: boolean;
   phone: boolean;
   /** Dispositivos usados, también el que se perdió en el aire (deja de verse en el piso). */

@@ -5,7 +5,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { CLINICA } from '../../sim/config/clinica';
 import {
-  avanzarInformacion, elegir, llamarEnDialogo, marcarDemoVista, nodo, opcionesDisponibles, perfilDialogo, practicarNaloxona,
+  avanzarInformacion, elegir, llamarEnDialogo, nodo, opcionesDisponibles, perfilDialogo, practicarNaloxona,
   quedanDispositivos, responderDialogo, seguirDialogo,
 } from '../../sim/interprete';
 import type { Contexto } from '../../sim/interprete';
@@ -15,9 +15,7 @@ import type { DecisionOption, Partida } from '../../sim/tipos';
 import { estadoEscena, poseDe } from '../estadoEscena';
 import { useT } from '../idioma';
 import { MINUTOS, MINUTOS_EXTRA, VARS_TIEMPO } from '../temporizador';
-import { DemoNaloxona } from './DemoNaloxona';
 import { Escena3D } from './Escena3D';
-import { PasosRcp } from './Rcp';
 import { Temporizador } from './Temporizador';
 
 interface Props { ctx: Contexto; partida: Partida; setPartida: (p: Partida) => void; onSegundo: () => void; onReiniciar: () => void; onMenu: () => void }
@@ -130,9 +128,6 @@ export function Simulacion({ ctx, partida, setPartida, onSegundo, onReiniciar, o
           </>
         )}
 
-        {/* Durante la RCP: el procedimiento completo a la mano. */}
-        {n.id === 'rcp' && <details className="ver-rcp"><summary>{t('rcp.ver')}</summary><PasosRcp /></details>}
-
         {n.type === 'naloxone_practice' && <PracticaNaloxona ctx={ctx} partida={partida} ir={ir} />}
         {n.type === 'dialogue' && <Dialogo ctx={ctx} partida={partida} ir={ir} />}
       </section>
@@ -150,25 +145,18 @@ export function Simulacion({ ctx, partida, setPartida, onSegundo, onReiniciar, o
 
 // ---------- Práctica de naloxona ----------
 // Se confirma lo escogido y se sigue; la explicación queda en el registro y sale en el informe. Sí se ve la consecuencia que
-// hace falta para seguir (un dispositivo perdido). La demostración está en el menú y aquí solo se abre si se pide: el equipo
-// de prevención indicó que no se repita dentro del caso.
+// hace falta para seguir (un dispositivo perdido). Los pasos de la naloxona y del CPR no se ven aquí: están en la página
+// principal, antes de la simulación (equipo de prevención, 23 de diciembre de 2026).
 function PracticaNaloxona({ ctx, partida, ir }: PropsHijo) {
   const { t } = useT();
-  const [demo, setDemo] = useState(false);
   const [resp, setResp] = useState<number[]>([]);
   const [vista, setVista] = useState<number | null>(null);
   const foco = useRef<HTMLHeadingElement>(null);
   const seguir = useRef<HTMLButtonElement>(null);
-  useEffect(() => { if (!demo) foco.current?.focus(); }, [demo, resp.length]);
+  useEffect(() => { foco.current?.focus(); }, [resp.length]);
   // Al escoger, los botones de las opciones desaparecen: el foco pasa al botón para seguir, para no perderse con el teclado.
   useEffect(() => { if (vista !== null) seguir.current?.focus(); }, [vista]);
 
-  if (demo) {
-    return <DemoNaloxona textoFin={t('demo.terminar')} onFin={(vio) => {
-      setDemo(false);
-      if (vio) ir(marcarDemoVista(partida));
-    }} />;
-  }
   // Si se pierde esta dosis, ¿queda otro dispositivo para intentarlo de nuevo?
   const quedaOtro = partida.sim.doses.length + 1 < CLINICA.dispositivosEnKit;
   const i = resp.length;
@@ -200,7 +188,6 @@ function PracticaNaloxona({ ctx, partida, ir }: PropsHijo) {
           {paso.o.map((o, k) => <button key={k} type="button" className="btn opcion" onClick={() => setVista(k)}>{o.t}</button>)}
         </div>
       )}
-      <button type="button" className="btn ghost" onClick={() => setDemo(true)}>{t('practica.ver_demo')}</button>
     </div>
   );
 }

@@ -248,7 +248,7 @@ export function elegir(ctx: Contexto, p0: Partida, opcionId: string): Partida {
   // Árbol v2: la posición la decide sim/posicion.ts. Las compresiones, solo boca arriba en una superficie firme; las
   // respiraciones de rescate, boca arriba. Nunca RCP de lado.
   if (ctx.arbol.reglas?.posicion && e.accionMotor && e.accionMotor !== 'none') {
-    if (e.accionMotor === 'cpr' && !cumple(ctx, p, 'rcp_permitida')) throw new Error('RCP solo boca arriba, en una superficie firme y si no respira o solo jadea');
+    if (e.accionMotor === 'cpr' && !cumple(ctx, p, 'rcp_permitida')) throw new Error('CPR solo boca arriba, en una superficie firme y si no respira y no tiene pulso');
     p.sim.position = posicionMotor(posicionRequerida(p.sim, { cprInProgress: e.accionMotor === 'cpr', rescueBreathsInProgress: e.accionMotor === 'breaths' }), p.sim.position);
   }
   if (p.flags.includes('broncoaspiro') && !p.sim.aspirated && n.id === 'vomito') {
@@ -312,12 +312,6 @@ export function practicarNaloxona(ctx: Contexto, p0: Partida, respuestas: number
   return continuar(ctx, p, ev, n.next);
 }
 
-/** La demostración de naloxona se vio completa (o hasta el final de los pasos). */
-export function marcarDemoVista(p0: Partida): Partida {
-  const p = clonar(p0);
-  sumar(p.flags, 'vio_demo');
-  return p;
-}
 
 // ---------- Conversación al despertar ----------
 function azar(ctx: Contexto): number {

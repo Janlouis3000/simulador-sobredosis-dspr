@@ -52,7 +52,7 @@ const nodos: DecisionNode[] = [
     ],
   },
 
-  // No respira o solo jadea (AHA 2025): llamar en altavoz y empezar la RCP sin demorarla por la naloxona.
+  // No respira y no tiene pulso: llamar en altavoz y empezar la RCP sin demorarla por la naloxona.
   {
     id: 'llamar_paro', type: 'choice', promptKey: 'nodo.llamar_paro.prompt',
     options: [

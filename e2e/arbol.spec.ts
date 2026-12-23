@@ -11,8 +11,13 @@ test('axe sin violaciones en menús, paso, práctica, demostración, conversaci�
   await page.getByRole('button', { name: 'Instrucciones' }).click();
   await revisarAccesibilidad(page, 'instrucciones');
   await page.getByRole('button', { name: 'Menú principal' }).click();
-  await page.getByRole('button', { name: 'Cómo hacer RCP' }).click();
-  await revisarAccesibilidad(page, 'RCP');
+  await page.getByRole('button', { name: 'Cómo hacer resucitación cardiopulmonar (CPR)' }).click();
+  await revisarAccesibilidad(page, 'CPR');
+  await page.getByRole('button', { name: 'Menú principal' }).click();
+  await page.getByRole('button', { name: 'Cómo usar la naloxona' }).click();
+  await revisarAccesibilidad(page, 'cómo usar la naloxona: tríada');
+  for (let i = 0; i < 6; i++) await page.getByRole('button', { name: 'Siguiente' }).click();
+  await revisarAccesibilidad(page, 'cómo usar la naloxona: último paso');
   await page.getByRole('button', { name: 'Menú principal' }).click();
   await page.getByRole('button', { name: 'Jugar' }).click();
   await revisarAccesibilidad(page, 'pregunta del tutorial');
@@ -43,11 +48,9 @@ test('axe sin violaciones en menús, paso, práctica, demostración, conversaci�
   await expect(page.locator('#paso-titulo')).toHaveText('No despierta y respira muy lento. Antes de darle la naloxona, ¿qué hace usted?');
   await revisarAccesibilidad(page, 'respiraciones de rescate antes de la naloxona');
   await page.getByRole('button', { name: /^Dar respiraciones de rescate/ }).click();
-  // Dentro del caso se pasa directo a la práctica; la demostración solo se abre si se pide.
+  // Dentro del caso no hay instrucciones: los pasos de la naloxona solo están en la página principal.
   await expect(page.locator('.practica')).toBeVisible();
-  await page.getByRole('button', { name: 'Ver la demostración' }).click();
-  await revisarAccesibilidad(page, 'demostración de naloxona');
-  await page.getByRole('button', { name: 'Omitir demostración' }).click();
+  await expect(page.getByRole('button', { name: /demostración/i })).toHaveCount(0);
   await page.getByRole('button', { name: /^Pulgar en el émbolo/ }).click();
   await revisarAccesibilidad(page, 'práctica de naloxona');
   await page.getByRole('button', { name: 'Siguiente' }).click();
@@ -107,8 +110,19 @@ test('menú: tutorial (con los controles) y repaso de la naloxona vuelven al men
   await expect(page.locator('.control')).toHaveCount(3);
   await page.getByRole('button', { name: 'Menú principal' }).click();
   await page.getByRole('button', { name: 'Cómo usar la naloxona' }).click();
-  await expect(page.getByText('Paso 1 de 10')).toBeVisible();
-  await page.getByRole('button', { name: 'Omitir demostración' }).click();
+  // Los 7 pasos del folleto de la División: cada uno con su imagen, y las demás secciones.
+  await expect(page.locator('#pantalla-titulo')).toBeFocused();
+  await expect(page.getByText('Paso 1 de 7')).toBeVisible();
+  for (let i = 2; i <= 7; i++) {
+    await page.getByRole('button', { name: 'Siguiente' }).click();
+    await expect(page.getByText(`Paso ${i} de 7`)).toBeFocused();
+    const img = page.locator('.demo img.ilustracion');
+    await expect(img).toHaveAttribute('alt', /.{30,}/);
+    await expect.poll(() => img.evaluate((x) => (x as HTMLImageElement).naturalWidth)).toBe(960);
+  }
+  await expect(page.getByRole('button', { name: 'Siguiente' })).toBeDisabled();
+  await expect(page.locator('.folleto .panel')).toHaveCount(5);
+  await page.getByRole('button', { name: 'Menú principal' }).click();
   await expect(page.getByRole('button', { name: 'Jugar' })).toBeVisible();
   // Los cuatro escenarios con su miniatura; después de ver el tutorial ya no se pregunta por él.
   await page.getByRole('button', { name: 'Tutorial' }).click();
@@ -304,29 +318,31 @@ test('instrucciones: tiempo, signos y posibilidad de muerte, con los números de
   await expect(p).toContainText('hasta 20 minutos simulados');
   await expect(p).toContainText('Tiene 15 minutos para completar el caso');
   await expect(p).toContainText('hay que esperar 3 minutos');
-  await expect(p.getByRole('row', { name: /^Administrar la naloxona/ })).toContainText('15 s');
+  // No dice cuánto tarda cada acción: daba pistas de la respuesta correcta.
+  await expect(p.getByRole('table')).toHaveCount(0);
   await expect(p).toContainText('La persona puede morir.');
   await expect(p).not.toContainText(/[{}]/);
 });
 
-test('RCP: procedimiento completo en el menú, con sus fuentes', async ({ page }) => {
+test('CPR: procedimiento completo en el menú, con sus fuentes', async ({ page }) => {
   await page.goto('./');
-  await page.getByRole('button', { name: 'Cómo hacer RCP' }).click();
+  await page.getByRole('button', { name: 'Cómo hacer resucitación cardiopulmonar (CPR)' }).click();
   await expect(page.locator('.rcp-pasos > li')).toHaveCount(11);
   await expect(page.locator('.rcp-pasos')).toContainText('de 100 a 120 compresiones por minuto');
+  await expect(page.locator('main')).not.toContainText(/PrimerosAuxilios|RCP/);
   await expect(page.getByRole('link', { name: /Cruz Roja/ })).toHaveAttribute('href', /^https:\/\/www\.redcross\.org\//);
 });
 
-test('caso 4: los pasos de la RCP están a la mano durante la RCP y en el informe', async ({ page }) => {
+test('caso 4: los pasos del CPR no salen dentro de la simulación; se abren desde el informe', async ({ page }) => {
   await page.goto('./');
   await entrar(page, /^Adulto mayor/);
-  for (const n of ['Continuar', 'Continuar', /Mirar rápido/, /frotarle el centro/, /^Verificar la respiración/, /^Continuar con los próximos pasos/, /RCP de inmediato/])
+  for (const n of ['Continuar', 'Continuar', /Mirar rápido/, /frotarle el centro/, /^Verificar la respiración/, /^Continuar con los próximos pasos/, /\(CPR\) de inmediato/])
     await page.getByRole('button', { name: n }).click();
   if (await page.getByRole('button', { name: 'Continuar' }).count()) await page.getByRole('button', { name: 'Continuar' }).click();
-  await page.getByText('Ver los pasos completos de la RCP').click();
-  await expect(page.locator('.ver-rcp .rcp-pasos > li')).toHaveCount(11);
+  await expect(page.locator('#paso-titulo')).toBeVisible();
+  await expect(page.locator('.rcp-pasos')).toHaveCount(0);
   await jugarHastaInforme(page);
-  await page.getByRole('button', { name: 'Cómo hacer RCP' }).click();
+  await page.getByRole('button', { name: 'Cómo hacer resucitación cardiopulmonar (CPR)' }).click();
   await page.getByRole('button', { name: 'Volver' }).click();
   await expect(page.locator('.informe h2').first()).toHaveText('Resultado de la intervención');
 });
