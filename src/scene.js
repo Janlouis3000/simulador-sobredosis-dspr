@@ -832,12 +832,16 @@ vec2 pupila(vec2 uv, vec2 c) {
   // - cadera: extensión de las dos caderas hasta apoyar los talones.
   // - brazoL, brazoR: giro del hombro hasta apoyar el antebrazo o la mano.
   // - nuca: el cuello se dobla y la cabeza se extiende lo mismo. La cabeza sube o baja sin cambiar su inclinación, que
-  //   es la que muestra la vía aérea cerrada o abierta.
+  //   es la que muestra la vía aérea cerrada o abierta (ver repartir, para cuando el cuello solo no alcanza).
   // El pelo puede quedar hasta PELO_BAJO bajo el piso (el pelo largo se reparte en el piso).
   // HUNDIDO: la carne y la ropa se aplanan contra el piso. La malla no se deforma, pero si baja un poco el piso tapa lo
   // que sobra y la zona de apoyo se ve ancha, no una línea.
   const HUNDIDO = 0.012, PELO_BAJO = 0.03, ACOSTADA = new Set(['supine', 'open']);
-  const LIMITES = { inclina: [-4, 12], cadera: [-6, 20], brazoL: [-8, 24], brazoR: [-8, 24], nuca: [-46, 40] };
+  const LIMITES = { inclina: [-4, 12], cadera: [-6, 20], brazoL: [-8, 24], brazoR: [-8, 24], cabeza: [-62, 40] };
+  // Giro total para apoyar la cabeza, repartido en orden: primero el cuello (nuca); si llega a su límite, la cabeza cede un
+  // poco hacia atrás (alza), y en último caso la espalda alta (dorso).
+  const entre = (x, a, b) => Math.max(a, Math.min(b, x));
+  const repartir = (g) => ({ nuca: Math.max(-42, g), alza: entre(g + 42, -12, 0), dorso: entre(g + 54, -8, 0) });
   const ZONAS = [['cabeza', /^(head|neck)$/], ['tronco', /^chest$/], ['nalgas', /^(spine|hip[LR])$/], ['piernaL', /^(kneeL|ankleL|ball_l)$/], ['piernaR', /^(kneeR|ankleR|ball_r)$/],
     ['brazoL', /^elL$|_l$/], ['brazoR', /^elR$|_r$/]];
   // Zona de cada vértice (de la muestra), por el hueso que más pesa en él.
@@ -914,11 +918,12 @@ vec2 pupila(vec2 uv, vec2 c) {
       return min;
     };
     for (const name of Object.keys(POSES)) {
-      const a = { inclina: 0, cadera: 0, brazoL: 0, brazoR: 0, nuca: 0 };
+      const a = { inclina: 0, cadera: 0, brazoL: 0, brazoR: 0, cabeza: 0, ...repartir(0) };
       // Cada vuelta mide lo más bajo de cada zona y gira lo que haga falta (Newton). El cuerpo va a lo largo de z, con la
       // cabeza hacia -z. Primero el tronco, que mueve todo lo demás.
       if (ACOSTADA.has(name) && muestra) {
-        for (let k = 0; k < 7; k++) {
+        for (let k = 0; k < 12; k++) {
+          const antes = Object.values(a);
           poner(name, a);
           const m = medir(), piso = m.nalgas.y, girar = (c, sube, brazo) => { a[c] = Math.max(LIMITES[c][0], Math.min(LIMITES[c][1], a[c] + Math.atan2(sube, Math.max(0.06, brazo)) / D)); };
           girar('inclina', m.tronco.y - piso, m.nalgas.z - m.tronco.z);
@@ -926,7 +931,10 @@ vec2 pupila(vec2 uv, vec2 c) {
           girar('cadera', m.piernas.y - piso, m.piernas.z - z('hipL'));
           girar('brazoL', m.brazoL.y - piso, m.brazoL.z - z('shL'));
           girar('brazoR', m.brazoR.y - piso, m.brazoR.z - z('shR'));
-          girar('nuca', piso - m.cabeza.y, z('neck') - z('head'));
+          girar('cabeza', piso - m.cabeza.y, a.cabeza < -54 ? z('chest') - z('head') : z('neck') - z('head'));
+          if (name !== 'supine') a.cabeza = Math.max(-42, a.cabeza); // con la vía aérea abierta la cabeza no cambia de inclinación
+          Object.assign(a, repartir(a.cabeza));
+          if (k > 2 && Object.values(a).every((x, i) => Math.abs(x - antes[i]) < 0.1)) break; // ya no cambia
         }
       }
       // Sentada: las nalgas y los pies en el piso (antes los pies sostenían el cuerpo y las nalgas quedaban en el aire). Se
@@ -939,9 +947,9 @@ vec2 pupila(vec2 uv, vec2 c) {
         }
       }
       // De lado: descansa en el hombro y la cadera de abajo. El tronco se inclina hasta apoyar el hombro, y la pierna y el
-      // brazo de abajo giran en el plano del cuerpo hasta tocar el piso. La cabeza queda sobre el brazo, como debe ser.
+      // brazo de abajo giran en el plano del cuerpo hasta tocar el piso. La cabeza baja hasta apoyarse.
       if (name === 'side' && muestra) {
-        Object.assign(a, { lado: 0, brazoAbajo: 0, piernaAbajo: 0 });
+        Object.assign(a, { lado: 0, brazoAbajo: 0, piernaAbajo: 0, ladea: 0 });
         const girar = (c, tope, sube, brazo) => { a[c] = Math.max(-tope, Math.min(tope, a[c] + Math.atan2(sube, Math.max(0.1, brazo)) / D)); };
         const plano = (k, m) => { const h = p.J[k].getWorldPosition(new THREE.Vector3()); return Math.hypot(m.x - h.x, m.z - h.z); };
         for (let k = 0; k < 7; k++) {
@@ -951,6 +959,8 @@ vec2 pupila(vec2 uv, vec2 c) {
           if (k < 1) continue;
           girar('piernaAbajo', 20, m.piernaL.y - piso, plano('hipL', m.piernaL));
           girar('brazoAbajo', 40, m.brazoL.y - piso, plano('shL', m.brazoL));
+          // Mitad en el cuello y mitad en la cabeza.
+          girar('ladea', 14, piso - m.cabeza.y, plano('neck', m.cabeza));
         }
         // La mano baja o sube hasta que lo más bajo de ella toca el piso (los dedos cambian de largo entre personas).
         let sube = 0;
@@ -996,20 +1006,22 @@ vec2 pupila(vec2 uv, vec2 c) {
   }
 
   // Poses: rotaciones (rad) por articulación + raíz
+  // Boca arriba, la cabeza va casi neutra y los hombros bajan 9° (clavículas; el brazo gira lo mismo al revés). Con la
+  // barbilla sobre el pecho (22°) el cuello tenía que doblarse hasta 46° hacia atrás y la cabeza se hundía en los hombros.
   const POSES = {
     supine: {
       root: { p: [0, 0.135, 0], r: [-90, 0, 0] },
-      neck: [10, 0, 0], head: [12, 0, 0], shR: [0, 0, -14], shL: [0, 0, 14], elR: [-10, 0, 0], elL: [-10, 0, 0],
+      chest: [0, 0, 0], neck: [0, 0, 0], head: [4, 0, 0], clavicle_l: [0, 0, -9], clavicle_r: [0, 0, 9], shR: [0, 0, -23], shL: [0, 0, 23], elR: [-10, 0, 0], elL: [-10, 0, 0],
       hipR: [0, 0, -5], hipL: [0, 0, 5], kneeR: [4, 0, 0], kneeL: [4, 0, 0], ankleR: [20, 0, 0], ankleL: [20, 0, 0],
     },
     open: {
       root: { p: [0, 0.135, 0], r: [-90, 0, 0] },
-      neck: [-14, 0, 0], head: [-22, 0, 0], shR: [0, 0, -14], shL: [0, 0, 14], elR: [-10, 0, 0], elL: [-10, 0, 0],
+      chest: [0, 0, 0], neck: [-14, 0, 0], head: [-22, 0, 0], clavicle_l: [0, 0, -9], clavicle_r: [0, 0, 9], shR: [0, 0, -23], shL: [0, 0, 23], elR: [-10, 0, 0], elL: [-10, 0, 0],
       hipR: [0, 0, -5], hipL: [0, 0, 5], kneeR: [4, 0, 0], kneeL: [4, 0, 0], ankleR: [20, 0, 0], ankleL: [20, 0, 0],
     },
     side: {
       root: { p: [0, 0.205, 0], r: 'side' },
-      neck: [-8, 0, -14], head: [-14, 0, -8],
+      chest: [0, 0, 0], neck: [-8, 0, -14], head: [-14, 0, -8], clavicle_l: [0, 0, 0], clavicle_r: [0, 0, 0],
       shR: [-62, 0, 34], elR: [-112, 0, 0],   // mano de arriba bajo la mejilla
       shL: [-80, 0, -30], elL: [-20, 0, 0],   // brazo de abajo hacia el frente, apoyado en el piso
       hipR: [-78, 0, 24], kneeR: [96, 0, 0], ankleR: [10, 0, 0],
@@ -1017,7 +1029,7 @@ vec2 pupila(vec2 uv, vec2 c) {
     },
     sitting: {
       root: { p: [0, 0.13, -0.28], r: [-12, 0, 0] },
-      neck: [18, 0, 0], head: [16, 0, 0], shR: [-38, 0, -8], shL: [-38, 0, 8], elR: [-62, 0, 0], elL: [-62, 0, 0],
+      chest: [0, 0, 0], neck: [18, 0, 0], head: [16, 0, 0], clavicle_l: [0, 0, 0], clavicle_r: [0, 0, 0], shR: [-38, 0, -8], shL: [-38, 0, 8], elR: [-62, 0, 0], elL: [-62, 0, 0],
       // rodillas arriba y pies en el piso (en la v2 las piernas atravesaban el piso)
       hipR: [-130, 0, -10], hipL: [-130, 0, 10], kneeR: [112, 0, 0], kneeL: [112, 0, 0], ankleR: [0, 0, 0], ankleL: [0, 0, 0],
     },
@@ -1026,14 +1038,14 @@ vec2 pupila(vec2 uv, vec2 c) {
     .multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(-90 * D, 0, 0)));
   // ajuste: giros en grados para que el cuerpo descanse en el piso (groundPoses los calcula por modelo; ver arriba).
   const SIN_AJUSTE = { inclina: 0, cadera: 0, brazoL: 0, brazoR: 0, nuca: 0 };
-  const AJUSTE_DE = { hipR: 'cadera', hipL: 'cadera', shR: 'brazoR', shL: 'brazoL', neck: 'nuca' };
+  const AJUSTE_DE = { hipR: 'cadera', hipL: 'cadera', shR: 'brazoR', shL: 'brazoL', neck: 'nuca', chest: 'dorso' };
   function poseTargets(name, p = person, ajuste = p.ground?.[name]?.ajuste ?? SIN_AJUSTE) {
     const P = POSES[name], out = { ...p.dedos };
     for (const k of Object.keys(P)) {
       if (k === 'root') continue;
-      const x = P[k][0] + (AJUSTE_DE[k] ? ajuste[AJUSTE_DE[k]] : 0) - (k === 'head' ? ajuste.nuca : 0)
+      const x = P[k][0] + ((AJUSTE_DE[k] && ajuste[AJUSTE_DE[k]]) || 0) - (k === 'head' ? ajuste.nuca + (ajuste.dorso ?? 0) - (ajuste.alza ?? 0) : 0)
         - (name === 'sitting' && (k === 'ankleR' || k === 'ankleL') ? ajuste.cadera : 0);
-      const zz = P[k][2] + (k === 'shL' ? ajuste.brazoAbajo ?? 0 : k === 'hipL' ? ajuste.piernaAbajo ?? 0 : 0);
+      const zz = P[k][2] + (k === 'shL' ? ajuste.brazoAbajo ?? 0 : k === 'hipL' ? ajuste.piernaAbajo ?? 0 : k === 'neck' || k === 'head' ? (ajuste.ladea ?? 0) / 2 : 0);
       const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(x * D, P[k][1] * D, zz * D));
       out[k] = p.toLocal ? p.toLocal(k, q) : q;
     }
@@ -1177,7 +1189,7 @@ vec2 pupila(vec2 uv, vec2 c) {
     for (const k of JC) {
       const j = person.J[k]; if (!j) continue;
       conducta.base[k] = j.quaternion.clone();
-      const e = P[k] || [0, 0, 0]; // chest no está en POSES: su pose es la de reposo
+      const e = P[k];
       const qP = new THREE.Quaternion().setFromEuler(new THREE.Euler(e[0] * D, e[1] * D, e[2] * D));
       const qO = qP.clone().multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(off[k][0] * D, off[k][1] * D, off[k][2] * D)));
       const lP = person.toLocal ? person.toLocal(k, qP) : qP, lO = person.toLocal ? person.toLocal(k, qO) : qO;
