@@ -1,5 +1,5 @@
-// Recursos de ayuda de la División (los de CLAUDE.md; no se inventan otros). Reemplaza a DIVISION_HTML en el
-// simulador con árbol: son datos y los muestra un componente con enlaces reales, sin innerHTML.
+// Recursos de ayuda de la División (los de CLAUDE.md; no se inventan otros), pasos de la naloxona y pasos de la RCP.
+// Son datos: los muestra un componente con enlaces reales, sin innerHTML.
 import type { ContactResource, NaloxoneStep, NaloxoneVisualAsset } from '../sim/tipos';
 
 export const CONTACTOS: ContactResource[] = [
@@ -24,6 +24,18 @@ export const PASOS_NALOXONA: NaloxoneStep[] = [
   { id: 'retirar', textKey: 'naloxona.paso.retirar', altKey: 'naloxona.alt.retirar', ilustracion: 'retirar' },
   { id: 'continuar', textKey: 'naloxona.paso.continuar', altKey: 'naloxona.alt.continuar', ilustracion: 'continuar' },
   { id: 'nuevo', textKey: 'naloxona.paso.nuevo', altKey: 'naloxona.alt.nuevo', ilustracion: 'nuevo' },
+];
+
+// Procedimiento de la RCP para personas adultas y adolescentes. Textos propios (rcp.paso.<id> en es-PR.json) a partir de
+// las fuentes que compartió la persona a cargo (Cruz Roja Americana y PrimerosAuxilios.net) y de la regla de la AHA de
+// 2025 que ya seguía el simulador: la naloxona no demora la RCP. Pendiente de revisión clínica del equipo.
+export const PASOS_RCP = ['seguridad', 'comprobar', 'llamar', 'posicion', 'manos', 'compresiones', 'respiraciones', 'repetir',
+  'dea', 'naloxona', 'seguir'];
+
+export const FUENTES_RCP = [
+  { id: 'cruz_roja', href: 'https://www.redcross.org/take-a-class/cpr/performing-cpr/cpr-steps' },
+  { id: 'primeros_auxilios', href: 'https://primerosauxilios.net/notas/asi-se-hace-una-rcp-paso-a-paso-por-eso-salva-vidas.html' },
+  { id: 'aha', href: 'https://cpr.heart.org/en/resuscitation-science/cpr-and-ecc-guidelines/adult-and-pediatric-special-circumstances-of-resuscitation/' },
 ];
 
 // Modelos 3D de la demostración: todavía no hay GLB del dispositivo, la cabeza ni la mano. Sin URLs, la interfaz

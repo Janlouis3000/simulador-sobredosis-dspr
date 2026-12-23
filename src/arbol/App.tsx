@@ -8,15 +8,17 @@ import { calcularResultado } from '../sim/retro';
 import { PERFILES } from '../sim/tipos';
 import type { Modo, Partida, TrainingProfile } from '../sim/tipos';
 import { Controles } from './componentes/Controles';
-import { Informe, Navegadores, Triada } from './componentes/Informe';
+import { Avisos, Informe, Navegadores, Triada } from './componentes/Informe';
 import { DemoNaloxona } from './componentes/DemoNaloxona';
+import { Instrucciones } from './componentes/Instrucciones';
+import { Rcp } from './componentes/Rcp';
 import { Simulacion } from './componentes/Simulacion';
 import { crearContexto, leccionesDe } from './contexto';
 import { IdiomaContexto, TRADUCTOR } from './idioma';
 import { MINIATURAS, precargarEscena } from './miniaturas';
 import { textoDecision } from './registro';
 
-type Pantalla = 'menu' | 'pregunta_tutorial' | 'tutorial' | 'controles' | 'escenarios' | 'modo' | 'sim' | 'repaso';
+type Pantalla = 'menu' | 'pregunta_tutorial' | 'tutorial' | 'instrucciones' | 'controles' | 'rcp' | 'escenarios' | 'modo' | 'sim' | 'repaso';
 
 const MODOS: Modo[] = ['guiado', 'sin_guia'];
 const PASOS_TUTORIAL = [1, 2, 3, 4, 5];
@@ -36,7 +38,7 @@ export function App() {
   const ctx = useMemo(() => crearContexto(caso, { emocionFija: params.get('emocion') }), [caso]);
   const titulo = useRef<HTMLHeadingElement>(null);
 
-  // Siempre español de Puerto Rico (también está en arbol.html; esto lo asegura si la página se incrusta distinto).
+  // Siempre español de Puerto Rico (también está en index.html; esto lo asegura si la página se incrusta distinto).
   useEffect(() => { document.documentElement.lang = IDIOMA; }, []);
   // Al cambiar de pantalla, el foco va a su título (teclado y lectores de pantalla). Al abrir la página no se mueve:
   // el lector empieza arriba, con "Saltar al contenido", y dentro de un iframe con sandbox el navegador bloquea un foco
@@ -71,7 +73,6 @@ export function App() {
       <div className="arbol-app">
         {pantalla === 'menu' && (
           <section className="pantalla menu" aria-labelledby="pantalla-titulo">
-            {/* Mismo formato que el inicio del simulador clásico: título y tríada, y debajo el Programa de Navegadores. */}
             <div className="hero">
               <div className="hero-text">
                 <span className="eyebrow">{t('app.titulo')}</span>
@@ -79,16 +80,18 @@ export function App() {
                 <p className="lead">{t('inicio.lead')}</p>
                 <div className="menu-botones">
                   <button type="button" className="btn primary" onClick={() => setPantalla(tutorialVisto ? 'escenarios' : 'pregunta_tutorial')}>{t('menu.jugar')}</button>
+                  <button type="button" className="btn" onClick={() => setPantalla('instrucciones')}>{t('menu.instrucciones')}</button>
                   <button type="button" className="btn" onClick={() => setPantalla('tutorial')}>{t('menu.tutorial')}</button>
                   <button type="button" className="btn" onClick={() => setPantalla('controles')}>{t('menu.controles')}</button>
                   <button type="button" className="btn" onClick={() => setPantalla('repaso')}>{t('menu.naloxona')}</button>
+                  <button type="button" className="btn" onClick={() => setPantalla('rcp')}>{t('menu.rcp')}</button>
                 </div>
               </div>
               <Triada />
             </div>
             <Navegadores />
             <p className="note">{t('inicio.aviso')}</p>
-            <p className="note"><a href={import.meta.env.VITE_CLASICO ?? './index.html'}>{t('app.clasico')}</a></p>
+            <Avisos />
           </section>
         )}
 
@@ -110,8 +113,30 @@ export function App() {
             <ol className="tutorial">{PASOS_TUTORIAL.map((k) => <li key={k}>{t(`tutorial.paso.${k}`)}</li>)}</ol>
             <div className="menu-botones">
               <button type="button" className="btn primary" onClick={() => { setTutorialVisto(true); setPantalla('escenarios'); }}>{t('tutorial.saltar')}</button>
+              <button type="button" className="btn" onClick={() => setPantalla('instrucciones')}>{t('menu.instrucciones')}</button>
               <button type="button" className="btn" onClick={() => setPantalla('controles')}>{t('menu.controles')}</button>
               {botonMenu}
+            </div>
+          </section>
+        )}
+
+        {pantalla === 'instrucciones' && (
+          <section className="pantalla" aria-labelledby="pantalla-titulo">
+            <h1 id="pantalla-titulo" ref={titulo} tabIndex={-1}>{t('instrucciones.titulo')}</h1>
+            <Instrucciones />
+            <div className="menu-botones">
+              <button type="button" className="btn primary" onClick={() => setPantalla(tutorialVisto ? 'escenarios' : 'pregunta_tutorial')}>{t('menu.jugar')}</button>
+              {botonMenu}
+            </div>
+          </section>
+        )}
+
+        {pantalla === 'rcp' && (
+          <section className="pantalla" aria-labelledby="pantalla-titulo">
+            <h1 id="pantalla-titulo" ref={titulo} tabIndex={-1}>{t('rcp.titulo')}</h1>
+            <Rcp />
+            <div className="menu-botones">
+              {partida ? <button type="button" className="btn primary" onClick={() => setPantalla('sim')}>{t('demo.volver')}</button> : botonMenu}
             </div>
           </section>
         )}
@@ -187,6 +212,7 @@ export function App() {
             onRepetir={comenzar}
             onOtro={() => { setPartida(null); setPantalla('escenarios'); }}
             onRepasar={() => setPantalla('repaso')}
+            onRcp={() => setPantalla('rcp')}
           />
         )}
         {pantalla === 'repaso' && (

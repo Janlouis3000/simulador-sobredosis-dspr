@@ -1,4 +1,4 @@
-// Navegador sin WebGL: el simulador con árbol no lo necesita; el clásico sigue funcionando sin la escena 3D.
+// Navegador sin WebGL: el simulador no lo necesita; queda la lista de opciones.
 import { expect, test } from '@playwright/test';
 import { entrar, jugarHastaInforme } from './util';
 
@@ -10,14 +10,5 @@ test('árbol: funciona completo sin WebGL', async ({ page }) => {
   await expect(page.locator('.escena3d')).toHaveCount(0);
   await expect(page.locator('#paso-titulo')).toHaveText('Antes de empezar');
   await jugarHastaInforme(page);
-  await expect(page.locator('.informe h2')).toHaveText('Resultado de tu intervención');
-});
-
-test('clásico: sin WebGL avisa y la simulación sigue con signos y gráficas', async ({ page }) => {
-  await page.goto('clasico.html');
-  await page.locator('#case-fentanilo').click();
-  await page.getByRole('button', { name: 'Comenzar' }).click();
-  await expect(page.locator('#no3d')).toBeVisible();
-  await page.locator('#act-call').click();
-  await expect(page.locator('#ems')).not.toHaveText('Sin llamar');
+  await expect(page.locator('.informe h2')).toHaveText('Resultado de la intervención');
 });

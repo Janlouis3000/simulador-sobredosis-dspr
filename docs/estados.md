@@ -2,7 +2,7 @@
 
 Mapa de los estados explícitos e implícitos del simulador: qué los cambia, qué pasa al entrar y salir, y qué pasa si algo falla, se cancela o tarda. Es documentación del código tal como está (noviembre de 2026). Las reglas clínicas viven en `src/engine.js` y en el árbol (`src/sim/arbol/arbol.ts`), y este documento no las cambia.
 
-## 1. Simulador por pasos (`arbol.html`)
+## 1. Simulador (`index.html`)
 
 ### 1.1 Pantallas (`src/arbol/App.tsx`, tipo `Pantalla`)
 
@@ -65,7 +65,7 @@ El foco va al título de cada pantalla menos en `sim` y `repaso`, que ponen el f
 | Variable | Valores | Cambia con | Notas |
 |---|---|---|---|
 | `R` (renderer) | `null` → creado | primer `init()` | Las luces y la luz de entorno se crean una vez y pasan de un caso al siguiente. |
-| bucle de dibujo | activo / pausado | `init()` lo activa; `pausar()` lo detiene | El árbol pausa al desmontar `Escena3D`; el clásico, al salir de la pantalla de simulación (`show()` en `ui.js`). |
+| bucle de dibujo | activo / pausado | `init()` lo activa; `pausar()` lo detiene | `Escena3D` la pausa al desmontarse. |
 | persona | maniquí (`buildPerson`) → GLB | `prepare()` empieza la carga; `init()` pone el GLB si ya está, si no el maniquí y lo cambia al llegar | Si el GLB no carga: `console.warn` y queda el maniquí (respaldo visible, no oculto). |
 | manos de la RCP | simples (esferas y cápsulas) → `mano_rcp.glb` | `rescuerHands()` al armar cada persona: si el GLB ya cargó lo pone de una vez; si no, lo carga y lo pone al llegar (`compilarDespues`) | Si no carga: `console.warn` y quedan las simples. Solo se ven con `anim: 'cpr'`. |
 | úlceras (caso 3) | sin / con (`SET.xilazina.ulceras`) | `buildPersonGLB` mide una vez por modelo (`medirUlceras`) | Si no se puede ubicar ninguna (modelo sin huesos de las piernas), la piel queda sin úlceras; el maniquí no las lleva. |
@@ -74,23 +74,11 @@ El foco va al título de cada pantalla menos en `sim` y `repaso`, que ponen el f
 | `arcada` | `null` / `{ t0, mira, vista, volvio }` | empieza cuando `state.vomit` y no hay `nalox`; se borra si `vomit` vuelve a falso | Secuencia de `ARCADA`: boca y saliva, charco a los 2.2 s, cámara de vuelta a los 3.8 s, boca cerrada a los 4.5 s. Espera a que termine la mano de la naloxona. |
 | `camGoal` | `null` / `{ pos, target }` | `setView`, `darNaloxona`, `vistaBoca`; se borra al llegar o cuando la persona mueve la cámara | |
 | `view` | `wide` / `face` | `setView()` | Solo cambia con `setView`; las vistas de la naloxona y de la boca usan `camGoal` y después vuelven a `view`. |
-| `porCompilar` / `compilacion` | sin pendientes → por compilar → compilando → sin pendientes | `compilarDespues()` al poner escenario, persona, reloj, saliva o mano; `compilando()` en `loop` empieza `compileAsync` | Mientras compila no se dibuja (la cortina tapa el lienzo; en el clásico queda el último cuadro) y la página responde. Sin `KHR_parallel_shader_compile` se dibuja como antes. Si no termina en 15 s, se vuelve a dibujar igual. La promesa de `init()` espera a que termine (`compilado()`). |
+| `porCompilar` / `compilacion` | sin pendientes → por compilar → compilando → sin pendientes | `compilarDespues()` al poner escenario, persona, reloj, saliva o mano; `compilando()` en `loop` empieza `compileAsync` | Mientras compila no se dibuja (la cortina tapa el lienzo) y la página responde. Sin `KHR_parallel_shader_compile` se dibuja como antes. Si no termina en 15 s, se vuelve a dibujar igual. La promesa de `init()` espera a que termine (`compilado()`). |
 
-Una dosis no puede empezar durante la arcada: en el árbol el vómito lleva a su propio nodo, y en el clásico abre un diálogo que bloquea las acciones.
+Una dosis no puede empezar durante la arcada: el vómito lleva a su propio nodo.
 
-## 3. Simulador clásico (`index.html` en el código, `clasico.html` en el sitio web; `src/ui.js`)
-
-- **Pantallas**: `intro` → `sim` (`startSim`) → `result` (`showResult`) → `sim` ("Repetir este caso") o `intro` ("Escoger otro caso"). Fuera de `sim` la escena se pausa.
-- **Candados**:
-  - `busy`: mientras `run()` avanza el tiempo en bloques con `setTimeout`.
-  - `modalOpen`: mientras hay un diálogo abierto (vómito, despertar, Narcan paso a paso).
-  - `doAction` y `rtTick` no hacen nada si `S.ended`, `busy` o `modalOpen`.
-  - Foco (`bloqueado`, `focoAntes`): al bloquearse, `render()` recuerda la acción que tenía el foco; al desbloquearse, si el foco quedó en el cuerpo de la página, vuelve a ella (o a la primera acción disponible). Con `modalOpen` el resto de la página queda `inert`.
-- **Tiempo real** (`cfg.realtime`): `rtTimer = setInterval(rtTick, 1000)`. Se reinicia en `startSim` y se cancela en `finish`.
-- **Fin**: `finish(reason)` se ejecuta una sola vez (`S.ended`). Detiene el reloj y muestra el resultado después de 1.1 s (ambulancia o muerte) o de 0.3 s.
-- **Sin WebGL**: `Scene3D.init` lanza un error, `has3D = false` y se muestra el aviso `no3d`. La simulación sigue con signos y gráficas.
-
-## 4. Scripts de modelos 3D (Blender)
+## 3. Scripts de modelos 3D (Blender)
 
 | Script | Comprobaciones al empezar | Si falta algo |
 |---|---|---|

@@ -7,7 +7,6 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "build:arbol": "vite build --config vite.arbol.config.js",
     "build:web": "vite build --config vite.web.config.js",
     "test:e2e": "vite build --config vite.web.config.js && playwright test",
     "preview": "vite preview",

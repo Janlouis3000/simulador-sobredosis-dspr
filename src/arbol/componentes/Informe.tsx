@@ -15,6 +15,19 @@ interface Props {
   onRepetir: () => void;
   onOtro: () => void;
   onRepasar: () => void;
+  onRcp: () => void;
+}
+
+/** Lo que el simulador no es, y a quién llamar en una emergencia (textos del equipo de prevención, diciembre de 2026). */
+export function Avisos() {
+  const { t } = useT();
+  return (
+    <div className="avisos">
+      <p>{t('aviso.taller')}</p>
+      <p>{t('aviso.diagnostico')}</p>
+      <p><b>{t('aviso.emergencia')}</b></p>
+    </div>
+  );
 }
 
 export function Contactos() {
@@ -37,9 +50,7 @@ export function Contactos() {
 const GRUPOS_NAPRO = [1, 2, 3, 4];
 
 /**
- * Bloque de la División como en el inicio del simulador clásico: el Programa de Navegadores (NaPro) en azul y los
- * contactos al lado. Los textos son los mismos del clásico (DIVISION_HTML en content.js); aquí los contactos son
- * enlaces reales.
+ * Bloque de la División en el inicio: el Programa de Navegadores (NaPro) en azul y los contactos al lado, con enlaces.
  */
 export function Navegadores() {
   const { t } = useT();
@@ -63,7 +74,7 @@ export function Navegadores() {
   );
 }
 
-/** Tríada de la sobredosis por opioides, con los mismos dibujos y textos del inicio del simulador clásico. */
+/** Tríada de sobredosis por opioides. */
 export function Triada() {
   const { t } = useT();
   return (
@@ -88,7 +99,7 @@ export function Triada() {
   );
 }
 
-export function Informe({ resultado: r, lecciones, decisiones, onRepetir, onOtro, onRepasar }: Props) {
+export function Informe({ resultado: r, lecciones, decisiones, onRepetir, onOtro, onRepasar, onRcp }: Props) {
   const { t } = useT();
   const titulo = useRef<HTMLHeadingElement>(null);
   useEffect(() => { titulo.current?.focus(); }, []);
@@ -170,11 +181,12 @@ export function Informe({ resultado: r, lecciones, decisiones, onRepetir, onOtro
         <button type="button" className="btn primary" onClick={onRepetir}>{t('resultado.repetir')}</button>
         <button type="button" className="btn" onClick={onOtro}>{t('resultado.otro')}</button>
         <button type="button" className="btn" onClick={onRepasar}>{t('resultado.repasar')}</button>
+        <button type="button" className="btn" onClick={onRcp}>{t('menu.rcp')}</button>
       </div>
 
       <h3>{t('resultado.recursos')}</h3>
       <Contactos />
-      <p className="note">{t('resultado.aviso')}</p>
+      <Avisos />
     </div>
   );
 }

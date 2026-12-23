@@ -28,7 +28,7 @@ export interface Contexto {
   llamarEnDialogo: { d: number };
   /** Azar inyectable para pruebas (variante de la conversación y orden de las respuestas). */
   azar?: () => number;
-  /** Fija la emoción al despertar (como ?emocion= en el simulador clásico). */
+  /** Fija la emoción al despertar (capturas, talleres y pruebas). */
   emocionFija?: string | null;
 }
 
@@ -252,7 +252,7 @@ export function elegir(ctx: Contexto, p0: Partida, opcionId: string): Partida {
     p.sim.position = posicionMotor(posicionRequerida(p.sim, { cprInProgress: e.accionMotor === 'cpr', rescueBreathsInProgress: e.accionMotor === 'breaths' }), p.sim.position);
   }
   if (p.flags.includes('broncoaspiro') && !p.sim.aspirated && n.id === 'vomito') {
-    // Igual que el simulador clásico (openVomit): el vómito pasa a los pulmones.
+    // Regla de la v2: el vómito pasa a los pulmones.
     p.sim.aspirated = true; p.sim.damage += 28; p.sim.o2 = Math.max(10, p.sim.o2 - 14);
   }
   if (n.id === 'vomito' && o.id === 'de_lado') p.sim.vomitHandled = true;
@@ -277,7 +277,7 @@ export function elegir(ctx: Contexto, p0: Partida, opcionId: string): Partida {
 
 /**
  * Práctica de naloxona: respuestas = índice escogido en cada paso de ctx.practica (se detiene si se perdió la dosis).
- * Igual que giveDose del simulador clásico: probarla al aire pierde el dispositivo; usar las dos fosas o presionar
+ * Reglas de la v2: probarla al aire pierde el dispositivo; usar las dos fosas o presionar
  * despacio da solo parte de la dosis.
  */
 export function practicarNaloxona(ctx: Contexto, p0: Partida, respuestas: number[]): Partida {

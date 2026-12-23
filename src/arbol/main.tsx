@@ -1,4 +1,4 @@
-// Punto de entrada de arbol.html. Antes de mostrar la aplicación, valida el árbol y su contenido: si hay errores,
+// Punto de entrada de index.html. Antes de mostrar la aplicación, valida el árbol y su contenido: si hay errores,
 // los muestra y no arranca (nodos sin destino, ramas inalcanzables, textos faltantes, etc.).
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';

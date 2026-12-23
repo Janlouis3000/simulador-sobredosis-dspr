@@ -337,7 +337,7 @@ describe('11. transporte declinado después de una explicación respetuosa', () 
     const r = calcularResultado(FENTANILO, p);
     expect(r.transporte).toBe('declined_transport_after_informed_persuasion');
     expect(r.desenlace).not.toBe('riesgo');
-    expect(textos['resultado.transporte_declinado']).toMatch(/No puedes obligarla/);
+    expect(textos['resultado.transporte_declinado']).toMatch(/No se le puede obligar/);
   });
   it('si se calma, acepta el transporte y no se pregunta', () => {
     const { p } = jugar(ctx, 'cpr_trained', mejor);
@@ -419,7 +419,7 @@ describe('casos 2 a 4 con el árbol v2', () => {
     expect(p.sim.doses).toHaveLength(1);
     expect(p.sim.awakeAt).toBeNull();
     expect(p.fin).toBe('ems');
-    expect(textos['fb.respira_dormida.vigilar']).toMatch(/No busques más dosis/);
+    expect(textos['fb.respira_dormida.vigilar']).toMatch(/No busque más dosis/);
   });
   it('caso 3: si no respira por su cuenta, otra dosis también; los demás casos no muestran el paso de la xilazina', () => {
     const x = structuredClone(jugar(ctxDe(XILAZINA), 'cpr_trained', mejor, (q) => q.nodo === 'respira_dormida').p);

@@ -1,24 +1,22 @@
 # Publicar el simulador (enlace e iframe)
 
-Hay tres formas de distribuirlo. Las tres salen del mismo código.
+Hay dos formas de distribuirlo. Las dos salen del mismo código.
 
 | Build | Comando | Resultado | Para qué |
 |---|---|---|---|
 | Sitio web | `npm run build:web` | `dist-web/` (unos 10.9 MB en 29 archivos) | Publicarlo con un enlace o dentro de otra página (iframe) |
-| Simulador por pasos, un archivo | `npm run build:arbol` | `dist-arbol/arbol.html` (unos 14.7 MB, con la escena 3D y los modelos) | Compartir por correo o abrir con doble clic |
-| Simulador clásico 3D, un archivo | `npm run build` | `dist/index.html` (unos 14.1 MB) | Compartir por correo o abrir con doble clic |
+| Un solo archivo | `npm run build` | `dist/index.html` (unos 17 MB, con la escena 3D y los modelos) | Compartir por correo o abrir con doble clic |
 
 ## Sitio web (`dist-web/`)
 
 - **Páginas:**
-  - `index.html` (la dirección principal) y `arbol.html`: la misma página, el simulador por pasos con árbol de decisiones: menú, tutorial, cuatro escenarios, modo guiado o sin guía y escena 3D con iconos sobre la persona. Es el recomendado para la comunidad y para teléfonos. `arbol.html` sigue funcionando para los enlaces e iframes que ya lo usan.
-  - `clasico.html`: el simulador clásico con escena 3D y acciones libres. El árbol tiene un enlace a esta página ("Abrir el simulador clásico").
+  - `index.html` (la dirección principal): el simulador por pasos. Menú, instrucciones, tutorial, cómo usar la naloxona, cómo hacer RCP, cuatro escenarios, modo guiado o sin guía y escena 3D.
+  - `arbol.html`: una copia de `index.html`, para los enlaces e iframes que ya usan esa dirección. La escribe `vite.web.config.js`.
+  - `clasico.html` ya no existe: el simulador clásico se retiró en diciembre de 2026, a pedido del equipo de prevención.
   - `privacidad.html` y `terminos.html`, más `sitemap.xml` y `robots.txt`: ver "Sitio público" abajo.
-  - En el código fuente y en `npm run dev`, `index.html` sigue siendo el clásico: el build web (`vite.web.config.js`) cambia los nombres al final.
 - **Tamaños.** Cada página baja solo lo suyo:
-  - El árbol: unos 122 KB comprimidos (React, el árbol y los textos) y las cuatro miniaturas de los escenarios (unos 25 KB cada una). La escena 3D (three.js, unos 184 KB comprimidos) y los modelos del caso se bajan al comenzar un escenario. Sin WebGL sigue funcionando con la lista de opciones.
-  - `clasico.html`: unos 195 KB comprimidos de código (three.js).
-  - Modelos 3D: de 0.5 a 1.2 MB cada uno. Un caso baja una persona (0.58 a 0.74 MB) y su escenario (0.49 a 1.2 MB). El clásico baja solo los del caso escogido, cuando se escoge.
+  - El simulador: unos 122 KB comprimidos (React, el árbol y los textos) y las cuatro miniaturas de los escenarios (unos 25 KB cada una). La escena 3D (three.js, unos 184 KB comprimidos) y los modelos del caso se bajan al comenzar un escenario. Sin WebGL sigue funcionando con la lista de opciones.
+  - Modelos 3D: de 0.5 a 1.2 MB cada uno. Un caso baja una persona (0.58 a 0.74 MB) y su escenario (0.49 a 1.2 MB).
 - **Rutas relativas:** funciona en cualquier carpeta del servidor, por ejemplo `https://www.salud.pr.gov/simulador/arbol.html`.
 - **Requisitos del servidor:** es un sitio estático (HTML, JS, CSS, GLB) y no necesita base de datos ni servidor de aplicaciones. Sirve cualquier servidor web, Azure Static Web Apps, GitHub Pages o un bucket de S3.
 - **Tipo de los modelos:** el servidor debe enviar los `.glb` como `model/gltf-binary`. Si no lo hace, la mayoría de los navegadores igual los aceptan.
@@ -49,7 +47,7 @@ Permissions-Policy: camera=(), microphone=(), geolocation=()
 
 Lo que se agregó en diciembre de 2026 para publicarlo en el sitio de Salud, y lo que no hizo falta.
 
-**Páginas nuevas** (enlazadas desde el pie del árbol y del clásico):
+**Páginas nuevas** (enlazadas desde el pie del simulador):
 - `privacidad.html`: qué datos usa el simulador (ninguno personal), Google Fonts, los registros del servidor, la voz del navegador y el aviso de altura al iframe.
 - `terminos.html`: herramienta educativa, no sustituye un curso certificado ni la atención médica, fuentes del contenido, contenido sensible con la Línea PAS, uso de la marca y licencias de los recursos.
 - **Antes de publicarlas en salud.pr.gov, la Oficina de Asuntos Legales o quien revise el contenido del sitio del Departamento debe revisar la privacidad y los términos.** Los textos describen lo que hace el código hoy; no son un documento legal aprobado.
@@ -97,7 +95,7 @@ Lo que se agregó en diciembre de 2026 para publicarlo en el sitio de Salud, y l
 
 **Atributos del `sandbox`:**
 - `allow-scripts` es necesario: el simulador es una aplicación de JavaScript.
-- `allow-same-origin` es necesario para cargar sus propios archivos. Los modelos del clásico se bajan del mismo servidor.
+- `allow-same-origin` es necesario para cargar sus propios archivos.
 - `allow-popups` y `allow-popups-to-escape-sandbox` hacen que los enlaces de recursos (sitio web, correo, teléfono) abran bien fuera del iframe.
 - No hace falta nada más: el simulador no pide cámara, micrófono, ubicación, almacenamiento ni formularios.
 

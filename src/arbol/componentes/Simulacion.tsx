@@ -19,6 +19,7 @@ import { textoDecision } from '../registro';
 import { DemoNaloxona } from './DemoNaloxona';
 import { Escena3D } from './Escena3D';
 import type { Marca } from './Escena3D';
+import { PasosRcp } from './Rcp';
 
 interface Props { ctx: Contexto; partida: Partida; modo: Modo; setPartida: (p: Partida) => void; onReiniciar: () => void; onMenu: () => void }
 /** Cambia de partida. conRetro: mostrar la explicación de la decisión que se acaba de tomar. */
@@ -213,6 +214,9 @@ export function Simulacion({ ctx, partida, modo, setPartida, onReiniciar, onMenu
             })()}
           </>
         )}
+
+        {/* Durante la RCP, en modo guiado: el procedimiento completo a la mano. */}
+        {guiado && n.id === 'rcp' && <details className="ver-rcp"><summary>{t('rcp.ver')}</summary><PasosRcp /></details>}
 
         {n.type === 'naloxone_practice' && <PracticaNaloxona ctx={ctx} partida={partida} ir={ir} modo={modo} />}
         {n.type === 'dialogue' && <Dialogo ctx={ctx} partida={partida} ir={ir} modo={modo} />}

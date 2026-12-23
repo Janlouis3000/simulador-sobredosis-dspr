@@ -11,15 +11,15 @@ Simulador educativo en español para adiestramiento comunitario, de la División
   - Si una prueba del motor falla, el cambio contradice el modelo o el protocolo: no ajustes la prueba.
 - **Protocolo DSPR, Ley 35, AHA 2025 y CDC (xilazina):** están en la sección "Reglas que no se cambian sin fuente" de `CLAUDE.md`.
 - **Contactos:** solo los que aparecen en `CLAUDE.md`. No inventes teléfonos, correos ni enlaces.
-- **Idioma:** español formal de Puerto Rico, lenguaje sencillo y sin estigma. Se dice "persona que usa sustancias", no "adicto".
+- **Idioma:** español formal de Puerto Rico, lenguaje sencillo y sin estigma. Se dice "persona que usa sustancias", no "adicto". A la persona usuaria se le habla de usted.
 - **Marca DSPR:** azul marino `#1C2854`, dorado `#e5bc44`, celeste `#8ACFF3`, gris `#cccccc`; Poppins para el texto y Cinzel para títulos. Los logos no se deforman ni se recolorean.
 - **Accesibilidad (WCAG 2.2 AA):** HTML semántico, botones reales, foco al título de cada paso, objetivos táctiles de 44 px, `prefers-reduced-motion`. Los iconos de la escena 3D repiten la lista de opciones y van con `aria-hidden`.
 - **Privacidad y seguridad:** sin datos que identifiquen a la persona, sin servicios externos nuevos y sin `eval` ni `new Function` (el sitio lleva política de seguridad de contenido).
 
 ## Dónde está cada cosa
 
-- `index.html` + `src/*.js`: simulador clásico (motor `engine.js`, escena 3D `scene.js`, interfaz `ui.js`, textos `content.js`).
-- `arbol.html` + `src/arbol/` (React y TypeScript) + `src/sim/` (lógica pura): simulador por pasos con árbol de decisiones.
+- `index.html` + `src/arbol/` (React y TypeScript) + `src/sim/` (lógica pura): el simulador por pasos con árbol de decisiones.
+  - Motor `src/engine.js`, escena 3D `src/scene.js`, lecciones y diálogos `src/content.js`.
   - `src/sim/arbol/arbol.ts`: el árbol. `src/sim/interprete.ts`: transiciones puras. `src/sim/casos/casos.ts`: los cuatro casos.
   - `src/content/locales/es-PR.json`: todos los textos de la interfaz del árbol.
 - `modelos/`: personas y escenarios GLB. `blender/`: scripts que los generan.
@@ -28,7 +28,7 @@ Simulador educativo en español para adiestramiento comunitario, de la División
 
 ## Cómo trabajar
 
-- `npm install` una vez; `npm run dev` para desarrollar (`/arbol.html` y `/index.html`).
+- `npm install` una vez; `npm run dev` para desarrollar.
 - Antes de dar un cambio por terminado deben pasar: `npm test`, `npm run typecheck`, `npm run lint` y `npm run test:e2e`.
 - TypeScript estricto. Los textos nuevos de la interfaz van en `es-PR.json`, no escritos dentro de los componentes.
 - Prueba en el navegador, también a 400 px de ancho, y sin errores en la consola.

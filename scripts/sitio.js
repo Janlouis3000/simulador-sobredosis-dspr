@@ -6,10 +6,10 @@
 export const SITIO_URL = (process.env.SITIO_URL || 'https://janlouis3000.github.io/simulador-sobredosis-dspr/').replace(/\/*$/, '/');
 
 // Páginas públicas del build web: archivo → dirección relativa a SITIO_URL ('' es la dirección principal).
-// arbol.html es la misma página que index.html (el árbol): su canonical es la dirección principal.
+// El build web también escribe arbol.html, una copia de index.html para los enlaces e iframes que ya usan esa dirección:
+// su canonical es la dirección principal.
 export const PAGINAS = {
-  'arbol.html': '',
-  'index.html': 'clasico.html', // en el código fuente index.html es el clásico; el build web lo renombra
+  'index.html': '',
   'privacidad.html': 'privacidad.html',
   'terminos.html': 'terminos.html',
 };

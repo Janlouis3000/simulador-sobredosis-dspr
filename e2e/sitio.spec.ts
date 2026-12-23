@@ -18,8 +18,8 @@ test('privacidad y términos: accesibles, con título, descripción y enlace de 
   expect(errores).toEqual([]);
 });
 
-test('el pie del árbol y del clásico enlaza a privacidad y términos', async ({ page }) => {
-  for (const archivo of ['index.html', 'clasico.html']) {
+test('el pie enlaza a privacidad y términos, también en arbol.html (la dirección anterior)', async ({ page }) => {
+  for (const archivo of ['index.html', 'arbol.html']) {
     await page.goto(archivo);
     const pie = page.getByRole('list', { name: 'Información del sitio' });
     await expect(pie.getByRole('link', { name: 'Privacidad' })).toHaveAttribute('href', './privacidad.html');
@@ -33,9 +33,9 @@ test('el pie del árbol y del clásico enlaza a privacidad y términos', async (
 test('sitemap.xml y robots.txt usan la dirección pública con https', async ({ request }) => {
   const sitemap = await (await request.get('sitemap.xml')).text();
   const urls = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-  expect(urls).toHaveLength(4);
+  expect(urls).toHaveLength(3);
   for (const u of urls) expect(u).toMatch(/^https:\/\//);
-  expect(urls.some((u) => u.endsWith('/arbol.html'))).toBe(false); // es la misma página que la principal
+  expect(urls.some((u) => /arbol|clasico/.test(u))).toBe(false); // arbol.html es la misma página que la principal
   const robots = await (await request.get('robots.txt')).text();
   expect(robots).toMatch(/^User-agent: \*$/m);
   expect(robots).toMatch(/^Sitemap: https:\/\/.+\/sitemap\.xml$/m);

@@ -1,4 +1,4 @@
-// Lo que la persona usuaria observa, calculado con el motor. Mismos umbrales que los textos de signos de ui.js.
+// Lo que la persona usuaria observa, calculado con el motor. Mismos umbrales que los signos de la v2.
 import { derived } from '../engine';
 import type { Sim } from '../engine';
 import { CLINICA } from './config/clinica';

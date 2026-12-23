@@ -1,5 +1,5 @@
-// Traduce la partida al estado que dibuja la escena 3D (Scene3D.update). Las mismas reglas del simulador clásico
-// (render y poseName en ui.js): pose, respiración, cianosis, pupilas, teléfono, dosis usadas y conducta al despertar.
+// Traduce la partida al estado que dibuja la escena 3D (Scene3D.update). Da la pose
+// y los signos a la vista: pose, respiración, cianosis, pupilas, teléfono, dosis usadas y conducta al despertar.
 import { derived } from '../engine';
 import type { AccionMotor } from '../engine';
 import type { DialogueProfile, Partida } from '../sim/tipos';

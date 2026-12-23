@@ -1,6 +1,6 @@
 // Los cuatro casos del simulador con árbol. Cada caso es solo configuración del mismo árbol y del mismo motor:
 // los valores fisiológicos están en engine.js (CASES) y no cambiaron. Las lecciones de cada caso se muestran
-// desde CASE_INFO (content.js), igual que en el simulador clásico.
+// desde CASE_INFO (content.js).
 import { CLINICA } from '../config/clinica';
 import type { CaseDefinition, LearningObjective } from '../tipos';
 

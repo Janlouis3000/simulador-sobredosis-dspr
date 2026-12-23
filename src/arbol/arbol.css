@@ -39,7 +39,7 @@ fieldset.panel legend { font-weight: 600; color: var(--navy); padding: 0 6px; }
 .menu .menu-botones { display: grid; gap: 10px; max-width: 420px; }
 .menu .menu-botones .btn { font-size: 1.05rem; padding-block: 12px; }
 .tutorial { display: grid; gap: 10px; padding-left: 22px; margin: 0; font-size: 1.02rem; }
-/* Inicio con el formato del simulador clásico: título y tríada arriba, Programa de Navegadores debajo. */
+/* Inicio: título y tríada arriba, Programa de Navegadores debajo. */
 .pantalla.menu { max-width: none; gap: 24px; }
 .menu .hero-text { gap: 14px; }
 .arbol-app .triada-titulo { font-family: var(--font-body); font-size: .76rem; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: var(--navy); margin-bottom: 10px; }
@@ -169,3 +169,39 @@ fieldset.panel legend { font-weight: 600; color: var(--navy); padding: 0 6px; }
   .escena3d { position: sticky; top: 0; z-index: 5; aspect-ratio: auto; height: 38vh; }
   html:has(.sim-arbol) { scroll-padding-top: calc(38vh + 10px); }
 }
+
+/* Menú: con un número impar de botones secundarios, el último ocupa las dos columnas. */
+.menu .menu-botones .btn:last-child:nth-child(even) { grid-column: 1 / -1; }
+
+/* Avisos del inicio y del informe: qué no es el simulador y a quién llamar en una emergencia. */
+.avisos { display: grid; gap: 6px; max-width: 88ch; border-left: 4px solid var(--gold); background: var(--gold-soft); border-radius: 0 8px 8px 0; padding: 12px 16px; color: var(--navy); }
+
+/* Instrucciones: tiempo, duración, decisiones, signos y desenlaces. */
+.avisos b { display: block; text-wrap: balance; }
+
+.instrucciones { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.instrucciones .columna { display: grid; gap: 16px; }
+@media (max-width: 900px) { .instrucciones { grid-template-columns: minmax(0, 1fr); } }
+.instrucciones .fatal { border-left: 6px solid var(--crit); }
+.tabla-tiempos { width: 100%; border-collapse: collapse; font-size: .95rem; }
+.tabla-tiempos caption { text-align: left; font-weight: 600; color: var(--navy); padding-bottom: 6px; }
+.tabla-tiempos th, .tabla-tiempos td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); font-weight: 400; }
+.tabla-tiempos td { text-align: right; white-space: nowrap; font-weight: 600; font-variant-numeric: tabular-nums; }
+.tabla-tiempos thead th { font-weight: 600; color: var(--muted); }
+.tabla-tiempos thead th:last-child { text-align: right; }
+.tabla-tiempos .grupo { font-weight: 600; color: var(--navy); background: var(--surface-2); }
+.signos-lista { margin: 0; display: grid; gap: 10px; }
+.signos-lista dt { font-weight: 600; color: var(--navy); }
+.signos-lista dd { margin: 0; }
+
+/* Procedimiento de la RCP */
+.rcp-pasos { list-style: none; counter-reset: rcp; margin: 0; padding: 0; display: grid; gap: 10px; max-width: 88ch; }
+.rcp-pasos li { counter-increment: rcp; display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 12px; align-items: start; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; }
+.rcp-pasos li::before { content: counter(rcp); width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: var(--navy); color: #fff; font-weight: 700; }
+.rcp-pasos b { color: var(--navy); }
+.pantalla .titulo-menor { font-size: 1rem; }
+.pantalla .note ul { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 4px; }
+.pantalla .note a { color: var(--navy); }
+.ver-rcp summary { cursor: pointer; font-weight: 600; color: var(--navy); min-height: 44px; display: flex; align-items: center; }
+.ver-rcp summary::before { content: "▸"; margin-right: 8px; }
+.ver-rcp[open] summary::before { content: "▾"; }

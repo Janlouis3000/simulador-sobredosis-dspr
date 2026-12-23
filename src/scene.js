@@ -1114,8 +1114,8 @@ vec2 pupila(vec2 uv, vec2 c) {
   }
 
   // ---------- Conducta al despertar ----------
-  // Equivalente web del Random Behavior System de Unity: cada emoción (state.emocion, la pone la conversación de
-  // ui.js) es un contenedor de bloques de conducta con su porcentaje. Cada pocos segundos se escoge un bloque al
+  // Equivalente web del Random Behavior System de Unity: cada emoción (state.emocion, la pone la
+  // conversación al despertar) es un contenedor de bloques de conducta con su porcentaje. Cada pocos segundos se escoge un bloque al
   // azar según esos porcentajes. La agitación (state.agit, 0 a 1) acorta la espera, agranda los gestos y suma un
   // temblor fino, que es parte de la abstinencia.
   // Los giros se escriben como en POSES (grados, sin rotación de reposo) y se convierten con toLocal, así que

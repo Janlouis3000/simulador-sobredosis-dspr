@@ -1,5 +1,5 @@
-// Arma el contexto del intérprete con el contenido existente. DESPERTAR, NARC_STEPS y LLAMAR siguen en
-// content.js (los comparte el simulador clásico); aquí se validan con Zod antes de usarlos.
+// Arma el contexto del intérprete con el contenido existente. DESPERTAR, NARC_STEPS y LLAMAR están en
+// content.js; aquí se validan con Zod antes de usarlos.
 import { CASE_INFO, DESPERTAR, LLAMAR, NARC_STEPS } from '../content.js';
 import { arbolDe } from '../sim/arbol/registro';
 import { EsquemaDialogo } from '../sim/arbol/esquemas';
@@ -12,7 +12,7 @@ export const DIALOGOS: Record<string, DialogueProfile> = Object.fromEntries(
 
 export const PRACTICA: PasoPractica[] = NARC_STEPS as PasoPractica[];
 
-/** "Para recordar en este caso": las mismas lecciones del simulador clásico (CASE_INFO en content.js). */
+/** "Para recordar en este caso": las lecciones de CASE_INFO (content.js). */
 export function leccionesDe(motor: string): string[] {
   const info = (CASE_INFO as Record<string, { lessons?: unknown }>)[motor];
   return Array.isArray(info?.lessons) ? info.lessons.filter((x): x is string => typeof x === 'string') : [];

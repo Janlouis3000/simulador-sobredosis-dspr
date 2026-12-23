@@ -9,6 +9,11 @@ test('caso 2 completo a 400 px', async ({ page }) => {
   const errores = vigilarConsola(page);
   await page.goto('arbol.html');
   await sinScrollLateral(page, 'menú');
+  for (const n of ['Instrucciones', 'Cómo hacer RCP']) {
+    await page.getByRole('button', { name: n }).click();
+    await sinScrollLateral(page, n);
+    await page.getByRole('button', { name: 'Menú principal' }).click();
+  }
   await page.getByRole('button', { name: 'Jugar' }).click();
   await page.getByRole('button', { name: 'Escoger escenario' }).click();
   await sinScrollLateral(page, 'escenarios');
@@ -17,7 +22,7 @@ test('caso 2 completo a 400 px', async ({ page }) => {
   await page.getByRole('button', { name: 'Comenzar' }).click();
   await sinScrollLateral(page, 'aviso');
   for (const n of ['Continuar', 'Continuar']) await page.getByRole('button', { name: n }).click();
-  for (const n of [/Mirar rápido/, /frotarle el centro/, /mirar el pecho/, /^Ya sé si responde/, 'Continuar', /^Llamar al 9-1-1 y poner/]) await page.getByRole('button', { name: n }).click();
+  for (const n of [/Mirar rápido/, /frotarle el centro/, /mirar el pecho/, /^Ya se sabe si responde/, 'Continuar', /^Llamar al 9-1-1 y poner/]) await page.getByRole('button', { name: n }).click();
   await page.getByRole('button', { name: 'Continuar' }).click();
   await page.getByRole('button', { name: /inclinarle la cabeza/ }).click();
   await page.getByRole('button', { name: /^Dar respiraciones de rescate/ }).click();

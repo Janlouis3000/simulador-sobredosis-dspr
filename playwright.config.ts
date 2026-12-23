@@ -17,7 +17,7 @@ export default defineConfig({
   use: { baseURL: `http://localhost:${PUERTO}/`, channel: 'msedge', trace: 'off' },
   webServer: {
     command: `node node_modules/vite/bin/vite.js preview --config vite.web.config.js --port ${PUERTO} --strictPort`,
-    url: `http://localhost:${PUERTO}/arbol.html`,
+    url: `http://localhost:${PUERTO}/index.html`,
     reuseExistingServer: true,
     timeout: 60_000,
   },
