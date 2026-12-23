@@ -175,13 +175,13 @@ const otraDosis: DecisionNode = {
 
 // ---------- Paro ----------
 // Deja de respirar durante el caso: antes del CPR se verifica el pulso (persona a cargo, 23 de diciembre de 2026). En el
-// motor, cuando deja de respirar del todo ya no tiene pulso. Empezar el CPR sin verificarlo queda como "aceptable" y no
-// como error: la AHA (2025) no le pide tomar el pulso a quien no es personal de salud. REQUIERE REVISIÓN CLÍNICA.
+// motor, cuando deja de respirar del todo ya no tiene pulso. Vale igual para todas las personas, sean o no personal de
+// salud (persona a cargo, 23 de diciembre de 2026, para estandarizar): empezar el CPR sin verificarlo es incorrecto.
 const paro: DecisionNode = {
   id: 'paro', type: 'choice', promptKey: 'nodo.paro.prompt',
   options: [
     op('paro', 'pulso', 'llamar_paro', 'correcta', { labelKey: 'op.evaluar.pulso', feedbackKey: 'fb.evaluar.pulso', effects: VERIFICAR_PULSO }),
-    op('paro', 'sin_pulso', 'llamar_paro', 'aceptable'),
+    op('paro', 'sin_pulso', 'llamar_paro', 'incorrecta'),
     op('paro', 'esperar', 'paro', 'incorrecta', { effects: { elapsedSeconds: T.esperarSinActuar, clinicalSafety: -1 } }),
   ],
 };

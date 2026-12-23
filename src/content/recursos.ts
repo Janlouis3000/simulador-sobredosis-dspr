@@ -25,7 +25,8 @@ export const FOLLETO: { id: string; parrafos: number }[] = [
 // 2025 que ya seguía el simulador: la naloxona no demora la RCP. Cuándo hacerla lo indicó el equipo de prevención (23 de diciembre
 // de 2026): el pulso se verifica antes; CPR solo si no tiene pulso; si no respira o jadea y tiene pulso, respiraciones de rescate.
 // Los 10 segundos y "si no se siente con claridad, empezar" son de la AHA (2025, soporte vital básico en adultos), que lo dice
-// para personal de salud: a las demás personas no les pide tomar el pulso. Pendiente de revisión clínica del equipo.
+// para personal de salud. Aquí la respiración y el pulso se verifican siempre, sea o no personal de salud, para estandarizar (persona
+// a cargo, 23 de diciembre de 2026).
 export const PASOS_RCP = ['seguridad', 'comprobar', 'llamar', 'pulso', 'posicion', 'manos', 'compresiones', 'respiraciones', 'repetir',
   'dea', 'naloxona', 'seguir'];
 

@@ -394,7 +394,7 @@ describe('recorrido al azar del árbol v2', () => {
   it('al dejar de respirar no se ofrece el CPR sin preguntar por el pulso; empezarlo sin verificarlo no es la mejor respuesta', () => {
     let p = hasta('evaluar');
     for (let i = 0; i < 60 && p.nodo !== 'paro'; i++) p = elegir(ctx, p, 'dormir');
-    expect(opcionesDisponibles(ctx, p).map((o) => [o.id, o.calidad])).toEqual([['pulso', 'correcta'], ['sin_pulso', 'aceptable'], ['esperar', 'incorrecta']]);
+    expect(opcionesDisponibles(ctx, p).map((o) => [o.id, o.calidad])).toEqual([['pulso', 'correcta'], ['sin_pulso', 'incorrecta'], ['esperar', 'incorrecta']]);
     const sin = elegir(ctx, p, 'sin_pulso');
     expect(sin.nodo).toBe('llamar_paro');
     expect(sin.acciones).not.toContain('verificar_pulso');

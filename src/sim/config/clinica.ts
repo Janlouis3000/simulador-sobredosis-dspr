@@ -15,7 +15,8 @@ export const CLINICA: ClinicalConfig = {
       'CDC: la naloxona no revierte la xilazina, pero se administra igual',
       'Persona a cargo del proyecto (30 de noviembre de 2026): efectos visibles de la naloxona (nariz reseca o congestionada, náuseas, vómitos, sudor), abstinencia de golpe, puede no ser efectiva si se usaron otras sustancias y su efecto dura de 20 a 90 minutos; respiración espontánea normal o deficiente: de lado',
       'Persona a cargo del proyecto (23 de diciembre de 2026): el pulso se verifica antes del CPR; si no respira o jadea pero tiene pulso, no se hace CPR, sino respiraciones de rescate',
-      'AHA 2025, soporte vital básico en adultos: el personal de salud verifica el pulso durante no más de 10 segundos y, si no lo siente con claridad, empieza la RCP. A quien no es personal de salud no le pide tomar el pulso',
+      'AHA 2025, soporte vital básico en adultos: el personal de salud verifica el pulso durante no más de 10 segundos y, si no lo siente con claridad, empieza la RCP. A quien no es personal de salud no se lo pide',
+      'Persona a cargo del proyecto (23 de diciembre de 2026): para estandarizar, la respiración y el pulso se verifican siempre, aunque la persona no sea personal de salud',
     ],
   },
 
