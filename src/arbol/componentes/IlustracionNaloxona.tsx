@@ -1,13 +1,12 @@
 // Imágenes de los pasos de la naloxona. Se dibujan en Blender con luz, piel y cabello realistas
 // (blender/ilustrar_naloxona.py → src/assets/naloxona_<paso>.webp). El dispositivo es genérico, sin marca ni logotipo.
-// El paso de la tríada lleva tres fotos, cada una con su nombre.
+// El paso de la tríada lleva una foto por signo, con su nombre, y aparte la de la cianosis, que es otro signo.
 import { useT } from '../idioma';
 
 const IMAGENES = Object.fromEntries(Object.entries(import.meta.glob<string>('../../assets/naloxona_*.webp', { query: '?url', import: 'default', eager: true }))
   .map(([ruta, url]) => [/naloxona_(\w+)\.webp$/.exec(ruta)?.[1] ?? ruta, url]));
 
 export const TRIADA = ['pupilas', 'respiracion', 'conciencia'] as const;
-export type SignoTriada = (typeof TRIADA)[number];
 
 /** Baja las imágenes de un paso antes de que haga falta, para que "Siguiente" la muestre de una vez. */
 export function precargarIlustracion(id: string): void {
@@ -16,8 +15,8 @@ export function precargarIlustracion(id: string): void {
 }
 
 /** Foto pequeña de un signo, al lado de su texto (por eso va sin texto alternativo). */
-export function MiniaturaTriada({ signo }: { signo: SignoTriada }) {
-  return <img src={IMAGENES[`triada_${signo}`]} alt="" width={960} height={720} loading="lazy" decoding="async" />;
+export function MiniaturaSigno({ id }: { id: string }) {
+  return <img src={IMAGENES[id]} alt="" width={960} height={720} loading="lazy" decoding="async" />;
 }
 
 export function IlustracionNaloxona({ id, alt }: { id: string; alt: string }) {
@@ -31,6 +30,10 @@ export function IlustracionNaloxona({ id, alt }: { id: string; alt: string }) {
           <figcaption>{t(`folleto.triada.${k}`)}</figcaption>
         </figure>
       ))}
+      <figure className="otro-signo">
+        <img className="ilustracion" src={IMAGENES['cianosis']} alt={t('naloxona.alt.cianosis')} width={960} height={720} />
+        <figcaption>{t('folleto.otros.pie')}</figcaption>
+      </figure>
     </div>
   );
 }

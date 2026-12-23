@@ -1,4 +1,4 @@
-// Árbol v2: prueba vertical de la fase 2 (pedido del equipo de prevención), solo para el caso 1 por ahora. Es el
+// Árbol v2: fase 2 (pedido del equipo de prevención). Es el
 // árbol v1 (arbol.ts) con estos cambios, todos con datos; el intérprete es el mismo para los dos:
 // - Evaluación sin orden fijo: responde, respiración, color y pupilas en el orden que se quiera. Cada revisión deja
 //   un flag; "Actuar" aparece cuando están los signos críticos del caso (CaseDefinition.signosCriticos).
@@ -10,7 +10,9 @@
 // - Si respira muy lento: 9-1-1, vía aérea, respiraciones de rescate y después la naloxona; de lado cuando ya respira
 //   por su cuenta (indicación de la persona a cargo, 30 de noviembre de 2026).
 // - Después de la naloxona: posición de rescate, esperar 3 minutos a su lado y, si no reacciona, otra dosis.
-// Los casos 2 a 4 siguen con el árbol v1 hasta que se apruebe esta prueba.
+// - Antes del CPR se verifica el pulso: no respira o jadea, pero tiene pulso → respiraciones de rescate; sin pulso → CPR
+//   (indicación de la persona a cargo, 23 de diciembre de 2026).
+// Desde el 30 de noviembre de 2026 lo usan los cuatro casos.
 import { CLINICA } from '../config/clinica';
 import type { DecisionNode, DecisionOption, DecisionTree } from '../tipos';
 import { ARBOL } from './arbol';
@@ -37,8 +39,12 @@ function opDe(nodo: string, id: string, cambios: Partial<DecisionOption> = {}): 
 
 // ---------- Evaluación sin orden fijo ----------
 const REVISADO = {
-  respuesta: 'responsiveness_checked', respiracion: 'breathing_checked', color: 'skin_color_checked', pupilas: 'pupils_checked',
+  respuesta: 'responsiveness_checked', respiracion: 'breathing_checked', pulso: 'pulse_checked', color: 'skin_color_checked', pupilas: 'pupils_checked',
 } as const;
+
+const VERIFICAR_PULSO: DecisionOption['effects'] = {
+  elapsedSeconds: T.verificarPulso, observa: ['pulso'], flags: [REVISADO.pulso], requiredActions: ['verificar_pulso'],
+};
 
 const evaluar: DecisionNode = {
   id: 'evaluar', type: 'choice', promptKey: 'nodo.evaluar.prompt',
@@ -51,6 +57,9 @@ const evaluar: DecisionNode = {
       labelKey: 'op.respiracion.mirar_pecho', feedbackKey: 'fb.respiracion.mirar_pecho', ocultarSiFlags: [REVISADO.respiracion],
       effects: { elapsedSeconds: T.evaluarRespiracion, observa: ['respiracion'], flags: [REVISADO.respiracion], requiredActions: ['evaluar_respiracion'] },
     }),
+    // Sale al ver que no respira o que jadea, y entonces hay que verificarlo antes de seguir: decide entre el CPR y las
+    // respiraciones de rescate. Si respira, no se ofrece: no retrasa la llamada al 9-1-1.
+    op('evaluar', 'pulso', 'evaluar', 'correcta', { requiere: ['no_respira_o_jadea'], ocultarSiFlags: [REVISADO.pulso], effects: VERIFICAR_PULSO }),
     op('evaluar', 'color', 'evaluar', 'correcta', {
       ocultarSiFlags: [REVISADO.color],
       effects: { elapsedSeconds: T.mirarColor, observa: ['color'], flags: [REVISADO.color] },
@@ -62,7 +71,7 @@ const evaluar: DecisionNode = {
     opDe('responde', 'agua', { next: 'evaluar' }),
     opDe('responde', 'dormir', { next: 'evaluar' }),
     // Las pupilas y el color no son requisito: no retrasan la llamada al 9-1-1 ni la naloxona.
-    op('evaluar', 'actuar', 'eval_inicial', 'correcta', { requiere: ['signos_criticos'] }),
+    op('evaluar', 'actuar', 'eval_inicial', 'correcta', { requiere: ['signos_criticos', 'pulso_si_hace_falta'] }),
   ],
 };
 const evalInicial: DecisionNode = {
@@ -165,6 +174,17 @@ const otraDosis: DecisionNode = {
 };
 
 // ---------- Paro ----------
+// Deja de respirar durante el caso: antes del CPR se verifica el pulso (persona a cargo, 23 de diciembre de 2026). En el
+// motor, cuando deja de respirar del todo ya no tiene pulso. Empezar el CPR sin verificarlo queda como "aceptable" y no
+// como error: la AHA (2025) no le pide tomar el pulso a quien no es personal de salud. REQUIERE REVISIÓN CLÍNICA.
+const paro: DecisionNode = {
+  id: 'paro', type: 'choice', promptKey: 'nodo.paro.prompt',
+  options: [
+    op('paro', 'pulso', 'llamar_paro', 'correcta', { labelKey: 'op.evaluar.pulso', feedbackKey: 'fb.evaluar.pulso', effects: VERIFICAR_PULSO }),
+    op('paro', 'sin_pulso', 'llamar_paro', 'aceptable'),
+    op('paro', 'esperar', 'paro', 'incorrecta', { effects: { elapsedSeconds: T.esperarSinActuar, clinicalSafety: -1 } }),
+  ],
+};
 // Si la persona entra en paro y nadie ha llamado al 9-1-1, primero se llama en altavoz y se empieza la RCP (protocolo
 // DSPR, paso 1; AHA 2025). Antes se pasaba directo a la RCP, que habla del personal del 9-1-1 y no ofrecía llamar (lo
 // señaló el equipo de prevención, diciembre de 2026). Si ya se llamó, el paso se salta.
@@ -241,7 +261,7 @@ const nodos: DecisionNode[] = [
   recuperacion, esperarDosis, evalDosis, respiraDormida, otraDosis,
   rcp, de('reevaluar', { routes: { no_respira: 'rcp', respira_anormal: 'recuperacion', respira_normal: 'recuperacion' } }),
   de('lateral'), de('vigilar'), de('eval_vigilar', { routes: { no_respira: 'rcp', respira_anormal: 'recuperacion', respira_normal: 'vigilar' } }),
-  arcadas, vomito, de('paro', { next: 'llamar_paro' }), de('pulso'),
+  arcadas, vomito, paro, de('pulso'),
   de('despierta', { next: 'eval_transporte' }), evalTransporte, transporte,
   de('esperar'), de('resultado'),
 ];
@@ -251,5 +271,5 @@ export const ARBOL_V2: DecisionTree = {
   inicio: 'aviso',
   nodes: nodos,
   interrupciones: { ...ARBOL.interrupciones, arcadas: 'arcadas' },
-  reglas: { posicion: true, senalesVomito: true, efectosNaloxona: true },
+  reglas: { posicion: true, senalesVomito: true, efectosNaloxona: true, pulso: true },
 };

@@ -16,6 +16,7 @@ import { estadoEscena, poseDe } from '../estadoEscena';
 import { useT } from '../idioma';
 import { MINUTOS, MINUTOS_EXTRA, VARS_TIEMPO } from '../temporizador';
 import { Escena3D } from './Escena3D';
+import type { Revisa } from './Escena3D';
 import { Temporizador } from './Temporizador';
 
 interface Props { ctx: Contexto; partida: Partida; setPartida: (p: Partida) => void; onSegundo: () => void; onReiniciar: () => void; onMenu: () => void }
@@ -36,13 +37,15 @@ export function Simulacion({ ctx, partida, setPartida, onSegundo, onReiniciar, o
   // Al acabarse el tiempo se puede añadir más: `tiempo.vuelta` monta otra vez el temporizador.
   const [tiempo, setTiempo] = useState({ vuelta: 0, agotado: false });
   const [anim, setAnim] = useState<AccionMotor>('none');
-  const [pupilas, setPupilas] = useState(0);
+  const [revisa, setRevisa] = useState<Revisa | null>(null);
+  const revisiones = useRef(0);
   const reloj = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(reloj.current), []);
 
   const ir: Ir = (p) => {
     setDesde(partida.observaciones.length);
     setPausado(false); // decidir también quita la pausa
+    setRevisa(null); // y la cámara vuelve de lo que se estaba revisando
     setPartida(p);
   };
   const escoger = (o: DecisionOption) => {
@@ -52,11 +55,18 @@ export function Simulacion({ ctx, partida, setPartida, onSegundo, onReiniciar, o
       setAnim(accion);
       reloj.current = window.setTimeout(() => setAnim('none'), VER_ACCION_MS);
     } else setAnim('none');
-    if (o.effects?.flags?.includes('vio_pupilas')) setPupilas((x) => x + 1);
     ir(elegir(ctx, partida, o.id));
+    // Al revisar la respiración se ve de cerca si el abdomen y el pecho suben y bajan; las pupilas, en la cara.
+    const v = o.effects?.flags?.includes('vio_pupilas') ? 'face' : o.effects?.observa?.includes('respiracion') ? 'chest' : null;
+    if (v) setRevisa({ v, n: ++revisiones.current });
   };
   const enfoque = `${partida.nodo}|${partida.registro.length}|${partida.dialogo?.turno ?? ''}|${partida.dialogo?.ultima ? 1 : 0}|${tiempo.agotado ? 1 : 0}`;
-  useEffect(() => { titulo.current?.focus(); }, [enfoque]);
+  const observado = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    titulo.current?.focus();
+    // En el teléfono, el foco en el título dejaba lo que se acaba de observar escondido detrás de la escena.
+    if (observado.current?.childElementCount) observado.current.scrollIntoView({ block: 'nearest' });
+  }, [enfoque]);
 
   const nuevas = partida.observaciones.slice(desde);
   // La primera línea es el título del paso; las demás, si las hay, una lista de instrucciones (personal del 9-1-1).
@@ -77,12 +87,12 @@ export function Simulacion({ ctx, partida, setPartida, onSegundo, onReiniciar, o
         estado={estadoEscena(partida, anim, ctx.dialogos[ctx.caso.dialogo])}
         lugar={t(ctx.caso.lugarKey)}
         descripcion={t('escena.alt', { lugar: t(ctx.caso.lugarKey), posicion: t(`escena.pos.${pose}`) })}
-        pupilas={pupilas}
+        revisa={revisa}
         haciendo={anim === 'none' ? undefined : t(`escena.haciendo.${anim}`)}
       />
       <div className="sim-col">
       {/* Lo que se observa después de la última decisión. Se anuncia sin mover el foco. */}
-      <div aria-live="polite" className="ultimo">
+      <div aria-live="polite" className="ultimo" ref={observado}>
         {nuevas.length > 0 && (
           <div className="panel observa">
             <h3>{t('obs.titulo')}</h3>

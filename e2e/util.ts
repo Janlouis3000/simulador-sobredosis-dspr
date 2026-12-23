@@ -57,7 +57,7 @@ export async function focoEnTitulo(page: Page): Promise<string> {
 export async function jugarHastaInforme(page: Page): Promise<void> {
   const PREF = [/otra dosis/, /^Empezar la resucitación/, /\(CPR\) de inmediato/, /inclinarle la cabeza/, /respiraciones de rescate/, /Mantenerle la barbilla/,
     /^Ponerla de lado, con/, /limpiarle la boca/, /^Quedarse a su lado/, /hasta que llegue la ambulancia/, /^Llamar al 9-1-1 y poner/, /^Llamar al 9-1-1 en altavoz$/,
-    /frotarle el centro/, /^Verificar la respiración/, /Mirar rápido/, /Seguir ayudándole/, /naloxona rápido/,
+    /frotarle el centro/, /^Verificar la respiración/, /^Verificar el pulso/, /Mirar rápido/, /Seguir ayudándole/, /naloxona rápido/,
     // Caso 1 (árbol v2): evaluación libre, señales de vómito y transporte.
     /^Continuar con los próximos pasos/, /^Ponerla de lado ahora/, /^Ponerla de lado de inmediato/, /^Explicarle con calma/];
   const BUENAS = /^Pulgar en el émbolo|^Nada: viene|^Introducir|Hablarle bajo|Eso que sientes|Te entiendo|Don Ramón, mire|Eso es por el medicamento|No es molestia|Estás a salvo|Es normal sentirse/;

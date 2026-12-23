@@ -5,7 +5,7 @@ import es from '../../content/locales/es-PR.json';
 import { DIALOGOS } from '../../arbol/contexto';
 import { CASOS_ARBOL, FENTANILO, PASTILLAS, TARDIO, XILAZINA } from '../casos/casos';
 import { CLINICA } from '../config/clinica';
-import { avanzarInformacion, cumple, crearPartida, elegir, nodo, opcionesDisponibles, perfilDialogo, responderDialogo, seguirDialogo } from '../interprete';
+import { cumple, crearPartida, elegir, nodo, opcionesDisponibles, perfilDialogo, responderDialogo, seguirDialogo } from '../interprete';
 import { alAzar, ctxDe, jugar, mejor, semilla } from '../prueba-util';
 import { calcularResultado } from '../retro';
 import { faltaParaDosis } from '../observaciones';
@@ -379,34 +379,66 @@ describe('recorrido al azar del árbol v2', () => {
       let p = hasta('evaluar', perfil);
       for (let i = 0; i < 60 && p.nodo !== 'paro'; i++) p = elegir(ctx, p, 'dormir');
       expect(p.nodo, perfil).toBe('paro');
-      const llamar = avanzarInformacion(ctx, p);
+      const llamar = elegir(ctx, p, 'pulso');
       expect(llamar.nodo).toBe('llamar_paro');
+      expect(llamar.observaciones.at(-1)?.clave).toBe('obs.pulso.no');
       const buena = opcionesDisponibles(ctx, llamar).find((o) => o.calidad === 'correcta');
       const rcp = elegir(ctx, llamar, buena?.id ?? '');
       expect(rcp.sim.called911).not.toBeNull();
       expect(rcp.nodo).toBe('rcp');
       const ya = structuredClone(p);
       ya.sim.called911 = 0;
-      expect(avanzarInformacion(ctx, ya).nodo).toBe('rcp');
+      expect(elegir(ctx, ya, 'pulso').nodo).toBe('rcp');
     }
   });
-  it('si jadea o respira muy lento y tiene pulso: respiraciones de rescate, nunca CPR (equipo de prevención, 23 de diciembre de 2026)', () => {
-    for (const [opioid, clave] of [[1, 'obs.respiracion.casi_nada'], [0.9, 'obs.respiracion.muy_lenta']] as const) {
-      let p = structuredClone(hasta('evaluar'));
-      p.sim.opioid = opioid;
-      const ev = p.observaciones.length;
-      for (const o of ['respuesta', 'respiracion', 'actuar']) p = elegir(ctx, p, o);
-      expect(p.observaciones.slice(ev).map((o) => o.clave)).toContain(clave);
-      expect(p.nodo).toBe('llamar');
-    }
+  it('al dejar de respirar no se ofrece el CPR sin preguntar por el pulso; empezarlo sin verificarlo no es la mejor respuesta', () => {
+    let p = hasta('evaluar');
+    for (let i = 0; i < 60 && p.nodo !== 'paro'; i++) p = elegir(ctx, p, 'dormir');
+    expect(opcionesDisponibles(ctx, p).map((o) => [o.id, o.calidad])).toEqual([['pulso', 'correcta'], ['sin_pulso', 'aceptable'], ['esperar', 'incorrecta']]);
+    const sin = elegir(ctx, p, 'sin_pulso');
+    expect(sin.nodo).toBe('llamar_paro');
+    expect(sin.acciones).not.toContain('verificar_pulso');
+    expect(calcularResultado(FENTANILO, sin).reforzar.map((x) => x.id)).toContain('verificar_pulso');
+    const esperar = elegir(ctx, p, 'esperar');
+    expect(esperar.sim.t).toBeGreaterThan(p.sim.t);
+    expect(calcularResultado(FENTANILO, elegir(ctx, p, 'pulso')).completadas.map((x) => x.id)).toContain('verificar_pulso');
   });
-  it('si al evaluar no respira y no tiene pulso (paro), se llama en altavoz y se empieza el CPR', () => {
+  it('si jadea pero tiene pulso: respiraciones de rescate, nunca CPR (equipo de prevención, 23 de diciembre de 2026)', () => {
+    let p = structuredClone(hasta('evaluar'));
+    p.sim.opioid = 0.9; // 1.6 por minuto
+    const ev = p.observaciones.length;
+    expect(ids(p)).not.toContain('pulso');
+    for (const o of ['respuesta', 'respiracion']) p = elegir(ctx, p, o);
+    // Jadea: hasta verificar el pulso no se puede seguir.
+    expect(ids(p)).toContain('pulso');
+    expect(ids(p)).not.toContain('actuar');
+    for (const o of ['pulso', 'actuar']) p = elegir(ctx, p, o);
+    const vio = p.observaciones.slice(ev).map((o) => o.clave);
+    expect(vio).toEqual(expect.arrayContaining(['obs.respiracion.casi_nada', 'obs.pulso.si']));
+    expect(p.nodo).toBe('llamar');
+    p = jugar(ctx, 'cpr_trained', mejor, (q) => q.nodo === 'naloxona', p).p;
+    expect(pasos(p)).toContain('ventilar_antes.respiraciones');
+    expect(pasos(p).some((x) => x.startsWith('rcp.'))).toBe(false);
+  });
+  it('si respira muy lento no se pide el pulso y siguen las respiraciones de rescate', () => {
+    let p = structuredClone(hasta('evaluar'));
+    p.sim.opioid = 0.8; // 3.2 por minuto
+    for (const o of ['respuesta', 'respiracion']) p = elegir(ctx, p, o);
+    expect(p.observaciones.map((o) => o.clave)).toContain('obs.respiracion.muy_lenta');
+    expect(ids(p)).not.toContain('pulso');
+    expect(elegir(ctx, p, 'actuar').nodo).toBe('llamar');
+  });
+  it('si al evaluar no respira, se verifica el pulso; sin pulso, se llama en altavoz y se empieza el CPR', () => {
     let p = structuredClone(hasta('evaluar'));
     p.sim.arrest = true;
-    for (const o of ['respuesta', 'respiracion', 'actuar']) p = elegir(ctx, p, o);
+    for (const o of ['respuesta', 'respiracion']) p = elegir(ctx, p, o);
+    expect(ids(p)).not.toContain('actuar');
+    for (const o of ['pulso', 'actuar']) p = elegir(ctx, p, o);
     expect(p.nodo).toBe('llamar_paro');
-    expect(p.observaciones.map((o) => o.clave)).toContain('obs.respiracion.paro');
-    expect(textos['obs.respiracion.paro']).toBe('No respira y no tiene pulso');
+    expect(p.observaciones.map((o) => o.clave)).toEqual(expect.arrayContaining(['obs.respiracion.paro', 'obs.pulso.no']));
+    // Lo que se ve al mirar la respiración no dice nada del pulso.
+    expect(textos['obs.respiracion.paro']).not.toMatch(/pulso/);
+    expect(textos['obs.respiracion.casi_nada']).not.toMatch(/pulso/);
   });
   it('los cuatro casos tienen la evaluación libre, con responder y respirar como signos críticos', () => {
     for (const c of Object.values(CASOS_ARBOL)) {

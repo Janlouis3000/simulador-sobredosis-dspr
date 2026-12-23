@@ -21,13 +21,28 @@ export function obsRespuesta(s: Sim): Observacion {
 }
 
 export function obsRespiracion(s: Sim): Observacion {
-  // Paro: no respira y no tiene pulso (CPR). Jadear, con pulso, es respirar casi nada: respiraciones de rescate.
+  // Solo lo que se ve. Si tiene pulso o no, se sabe al verificarlo (obsPulso).
   if (s.arrest) return { t: s.t, clave: 'obs.respiracion.paro' };
+  if (jadea(s)) return { t: s.t, clave: 'obs.respiracion.casi_nada' };
   const n = Math.round(derived(s).rr);
-  if (n < 2) return { t: s.t, clave: 'obs.respiracion.casi_nada' };
   if (n < CLINICA.respiracionMuyLentaRpm) return { t: s.t, clave: 'obs.respiracion.muy_lenta', vars: { n } };
   if (n < CLINICA.respiracionNormalMinRpm) return { t: s.t, clave: 'obs.respiracion.lenta', vars: { n } };
   return { t: s.t, clave: 'obs.respiracion.normal', vars: { n } };
+}
+
+/** Jadea: casi no respira, pero tiene pulso (respiraciones de rescate, no CPR). */
+export function jadea(s: Sim): boolean {
+  return !s.arrest && Math.round(derived(s).rr) <= CLINICA.jadeoMaxRpm;
+}
+
+/** No respira o jadea: antes del CPR hay que verificar el pulso (equipo de prevención, 23 de diciembre de 2026). */
+export function hayQueVerificarPulso(s: Sim): boolean {
+  return s.arrest || jadea(s);
+}
+
+/** En el motor, el paro (arrest) es no respirar y no tener pulso. */
+export function obsPulso(s: Sim): Observacion {
+  return { t: s.t, clave: s.arrest ? 'obs.pulso.no' : 'obs.pulso.si' };
 }
 
 export function obsSonido(s: Sim): Observacion {

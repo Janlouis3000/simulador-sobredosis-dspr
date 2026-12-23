@@ -9,6 +9,8 @@ function aplica(a: AccionCritica, p: Partida): boolean {
     case 'posicion_lateral': return p.flags.includes('llego_lateral') || p.flags.includes('vomito_de_lado') || p.sim.vomitAt !== null;
     case 'apoyo_respiratorio': return p.flags.includes('hubo_respiracion_anormal');
     case 'rcp': return p.flags.includes('hubo_paro');
+    // Solo si no respiraba o jadeaba (o entró en paro).
+    case 'verificar_pulso': return p.flags.includes('pulso_requerido');
     default: return true;
   }
 }

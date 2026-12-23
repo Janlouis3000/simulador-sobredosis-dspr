@@ -6,7 +6,7 @@ import { CLINICA } from '../../sim/config/clinica';
 import { useT } from '../idioma';
 import { VARS_TIEMPO } from '../temporizador';
 
-const SIGNOS = ['conciencia', 'respiracion', 'pupilas', 'color'];
+const SIGNOS = ['conciencia', 'respiracion', 'pulso', 'pupilas', 'color'];
 const DESENLACES = ['sobrevive', 'dano', 'riesgo', 'muerte'];
 
 export function Instrucciones() {

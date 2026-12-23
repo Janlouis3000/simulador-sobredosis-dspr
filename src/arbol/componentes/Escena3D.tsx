@@ -27,6 +27,10 @@ interface Escena {
   setView(vista: Vista, alInstante?: boolean): void;
   /** Gira (grados) y acerca (factor de distancia) la cámara. */
   moverCamara(m: { girar?: number; acercar?: number }): void;
+  /** Acerca la cámara a lo que se está revisando, sin perder la vista que tenía la persona usuaria. */
+  mirar(vista: Vista): void;
+  /** Vuelve a esa vista, si la persona usuaria no movió la cámara mientras tanto. */
+  dejarDeMirar(): void;
   checkPupils(): void;
   darNaloxona(fijo?: number): void;
   /** Deja de dibujar (al salir del caso); init() vuelve a empezar. */
@@ -35,14 +39,19 @@ interface Escena {
 // `?nalox=0.62` en la dirección deja la animación de la naloxona quieta en ese punto (capturas y talleres).
 const naloxFija = Number(new URLSearchParams(location.search).get('nalox')) || undefined;
 
+export interface Revisa { v: 'chest' | 'face'; n: number }
+
 interface Props {
   motor: CaseId;
   estado: EstadoEscena;
   lugar: string;
   /** Descripción en texto de lo que se ve (para lectores de pantalla). */
   descripcion: string;
-  /** Sube cada vez que se revisan las pupilas: acerca la cámara a la cara y abre un párpado. */
-  pupilas: number;
+  /**
+   * Lo que se está revisando en la última decisión: el pecho y el abdomen (respiración) o la cara (pupilas, con el
+   * párpado abierto). La cámara se acerca y, con la próxima decisión, vuelve a donde estaba. `n` cambia cada vez.
+   */
+  revisa: Revisa | null;
   haciendo?: string;
 }
 
@@ -55,7 +64,7 @@ const ESPERA_MAXIMA_MS = 12_000;
 const FUNDIDO_MS = 400;
 const movimientoReducido =() => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 
-export function Escena3D({ motor, estado, lugar, descripcion, pupilas, haciendo }: Props) {
+export function Escena3D({ motor, estado, lugar, descripcion, revisa, haciendo }: Props) {
   const { t } = useT();
   const lienzo = useRef<HTMLDivElement>(null);
   const api = useRef<Escena | null>(null);
@@ -64,9 +73,9 @@ export function Escena3D({ motor, estado, lugar, descripcion, pupilas, haciendo 
   const [fallo, setFallo] = useState(false);
   // Mientras bajan los modelos se tapa la escena (en vez de mostrar el maniquí de cápsulas un momento).
   const [carga, setCarga] = useState<'cargando' | 'saliendo' | 'lista'>('cargando');
-  // Cámara escogida con los botones; revisar las pupilas después de eso acerca la cámara a la cara.
-  const [camara, setCamara] = useState<{ v: Vista; pupilas: number }>({ v: 'wide', pupilas: 0 });
-  const vista = pupilas > camara.pupilas ? 'face' : camara.v;
+  // Cámara escogida con los botones; revisar la respiración o las pupilas después de eso acerca la cámara.
+  const [camara, setCamara] = useState<{ v: Vista; n: number }>({ v: 'wide', n: 0 });
+  const vista = revisa && revisa.n > camara.n ? revisa.v : camara.v;
   useEffect(() => { estadoRef.current = estado; });
 
   // Carga diferida de la escena (three.js + modelos del caso).
@@ -113,10 +122,11 @@ export function Escena3D({ motor, estado, lugar, descripcion, pupilas, haciendo 
   }, [estado, lista]);
 
   useEffect(() => {
-    if (!lista || pupilas === 0) return;
-    api.current?.setView('face');
-    api.current?.checkPupils();
-  }, [pupilas, lista]);
+    if (!lista) return;
+    if (!revisa) { api.current?.dejarDeMirar(); return; }
+    api.current?.mirar(revisa.v);
+    if (revisa.v === 'face') api.current?.checkPupils();
+  }, [revisa, lista]);
 
   // Pantalla completa de toda la simulación (la escena y las opciones). El iPhone no la ofrece: ahí no sale el botón.
   const marco = useRef<HTMLDivElement>(null);
@@ -132,7 +142,7 @@ export function Escena3D({ motor, estado, lugar, descripcion, pupilas, haciendo 
   };
 
   if (fallo) return null;
-  const ver = (v: Vista) => { api.current?.setView(v); setCamara({ v, pupilas }); };
+  const ver = (v: Vista) => { api.current?.setView(v); setCamara({ v, n: revisa?.n ?? camara.n }); };
   return (
     <div className="escena-marco" ref={marco}>
     <div className={haciendo ? 'escena3d haciendo' : 'escena3d'}>

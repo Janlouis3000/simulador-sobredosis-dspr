@@ -28,7 +28,7 @@ export const FENTANILO: CaseDefinition = {
   persona: { tipo: 'h', genero: 'm' },
   dialogo: 'nota',
   objetivos: OBJETIVOS,
-  accionesCriticas: ['comprobar_respuesta', 'evaluar_respiracion', 'llamar_911', 'naloxona', 'abrir_via_aerea', 'apoyo_respiratorio', 'posicion_lateral', 'no_dejar_sola'],
+  accionesCriticas: ['comprobar_respuesta', 'evaluar_respiracion', 'verificar_pulso', 'llamar_911', 'naloxona', 'abrir_via_aerea', 'apoyo_respiratorio', 'posicion_lateral', 'no_dejar_sola'],
   dosisExtraSiRespira: true,
   revision: CLINICA.revision,
   ...V2,
@@ -39,7 +39,7 @@ export const PASTILLAS: CaseDefinition = {
   persona: { tipo: 'a', genero: 'f' },
   dialogo: 'joven',
   objetivos: OBJETIVOS,
-  accionesCriticas: ['comprobar_respuesta', 'evaluar_respiracion', 'llamar_911', 'naloxona', 'abrir_via_aerea', 'apoyo_respiratorio', 'posicion_lateral', 'no_dejar_sola'],
+  accionesCriticas: ['comprobar_respuesta', 'evaluar_respiracion', 'verificar_pulso', 'llamar_911', 'naloxona', 'abrir_via_aerea', 'apoyo_respiratorio', 'posicion_lateral', 'no_dejar_sola'],
   dosisExtraSiRespira: true,
   revision: CLINICA.revision,
   ...V2,
@@ -52,19 +52,19 @@ export const XILAZINA: CaseDefinition = {
   persona: { tipo: 'h', genero: 'm' },
   dialogo: 'nota',
   objetivos: [...OBJETIVOS, { id: 'xilazina', textKey: 'objetivo.xilazina' }],
-  accionesCriticas: ['comprobar_respuesta', 'evaluar_respiracion', 'llamar_911', 'naloxona', 'abrir_via_aerea', 'apoyo_respiratorio', 'posicion_lateral', 'no_dejar_sola'],
+  accionesCriticas: ['comprobar_respuesta', 'evaluar_respiracion', 'verificar_pulso', 'llamar_911', 'naloxona', 'abrir_via_aerea', 'apoyo_respiratorio', 'posicion_lateral', 'no_dejar_sola'],
   dosisExtraSiRespira: false,
   revision: CLINICA.revision,
   ...V2,
 };
 
-// Adulto mayor en paro: no respira y no tiene pulso. La RCP va de inmediato (AHA 2025).
+// Adulto mayor en paro: no respira y no tiene pulso. Después de verificar el pulso, la RCP va de inmediato (AHA 2025).
 export const TARDIO: CaseDefinition = {
   id: 'tardio', motor: 'tardio', ...textos('tardio'),
   persona: { tipo: 'v', genero: 'm' },
   dialogo: 'mayor',
   objetivos: [...OBJETIVOS, { id: 'rcp_inmediata', textKey: 'objetivo.rcp_inmediata' }],
-  accionesCriticas: ['comprobar_respuesta', 'evaluar_respiracion', 'llamar_911', 'rcp', 'naloxona', 'posicion_lateral', 'no_dejar_sola'],
+  accionesCriticas: ['comprobar_respuesta', 'evaluar_respiracion', 'verificar_pulso', 'llamar_911', 'rcp', 'naloxona', 'posicion_lateral', 'no_dejar_sola'],
   dosisExtraSiRespira: true,
   revision: CLINICA.revision,
   ...V2,

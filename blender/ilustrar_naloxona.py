@@ -32,7 +32,7 @@ ap.add_argument("--ancho", type=int, default=960)
 ap.add_argument("--muestras", type=int, default=160)
 ap.add_argument("--hilos", type=int, default=0)
 args = ap.parse_args(argv)
-PASOS = ("triada_pupilas", "triada_respiracion", "triada_conciencia", "boca_arriba", "via_aerea", "empaque", "dedos", "introducir", "presionar")
+PASOS = ("triada_pupilas", "triada_respiracion", "triada_conciencia", "cianosis", "boca_arriba", "via_aerea", "empaque", "dedos", "introducir", "presionar")
 solo = [s for s in args.solo.split(",") if s] or PASOS
 if malos := set(solo) - set(PASOS):
     raise SystemExit(f"--solo no conoce {', '.join(sorted(malos))}. Pasos: {', '.join(PASOS)}")
@@ -286,7 +286,12 @@ def persona(parpados=1.0, boca=0.0, cianosis=0.6):
                 k.value = parpados
             elif k.name == "jawOpen":
                 k.value = boca
-    bpy.data.materials["Piel_cine"].node_tree.nodes["cianosis_valor"].outputs[0].default_value = cianosis
+    nodos = bpy.data.materials["Piel_cine"].node_tree.nodes
+    nodos["cianosis_valor"].outputs[0].default_value = cianosis
+    for n in nodos:  # con luz de día, el morado de la película se veía como pintalabios: más oscuro y azulado
+        for e in n.inputs if n.type == 'MIX' else ():
+            if e.type == 'RGBA' and abs(e.default_value[0] - 0.115) < 1e-3 and abs(e.default_value[2] - 0.165) < 1e-3:
+                e.default_value = (0.062, 0.060, 0.098, 1)
     arm.rotation_mode = 'XYZ'; arm.rotation_euler = (-math.pi / 2, 0, 0)
     bpy.context.view_layer.update()
     return arm, mallas
@@ -305,10 +310,28 @@ def puntos(o):
     return r
 
 
+PECHO, HOMBROS = 22, 12  # grados: la espalda alta hacia atrás y los hombros hacia los pies
+
+
 def acostar(arm, mallas, inclina, ladea=0.0):
-    """Brazos a los lados y cabeza apoyada. `inclina`: grados de la cabeza (negativo = barbilla arriba, vías aéreas abiertas);
-    `ladea`: grados que la cabeza cae hacia la cámara, sin fuerza en el cuello."""
+    """Acostada sin fuerza: apoyan a la vez las nalgas, la espalda alta y la nuca, y los brazos quedan a los lados.
+    `inclina`: grados de la cabeza (negativo = barbilla arriba, vías aéreas abiertas); `ladea`: grados que la cabeza cae
+    hacia la cámara.
+    De pie, la espalda alta de MakeHuman va encorvada. Si solo se dobla el cuello para llegar al piso, hace falta mucho giro
+    (45°), la barbilla se mete en la camisa y el cuello baja desde los hombros: por eso primero se aplana la espalda."""
+    Y, Z = Vector((0, 1, 0)), Vector((0, 0, 1))
+    piel = mallas["Piel"]; ropa = next(o for n, o in mallas.items() if n.startswith("Ropa"))
+    bajo = lambda pr, y0, y1: min(p.z for p in pr if y0 < p.y < y1)
+    girar(arm, "chest", X, -PECHO)
+    base = arm.pose.bones["spine_01"].matrix_basis.copy(); lo, hi = -5.0, 25.0
+    for _ in range(8):  # la cintura se dobla hasta que la espalda alta y las nalgas quedan a la misma altura
+        g = (lo + hi) / 2
+        arm.pose.bones["spine_01"].matrix_basis = base; bpy.context.view_layer.update()
+        girar(arm, "spine_01", X, g)
+        pr = puntos(ropa); espalda = bajo(pr, 1.1, 1.45)
+        lo, hi = (g, hi) if espalda < bajo(pr, 0.75, 1.05) else (lo, g)
     for l, s in (("L", 1), ("R", -1)):
+        girar(arm, "clavicle_" + l.lower(), Z, -s * HOMBROS)
         MW = arm.matrix_world
         d = (MW @ arm.pose.bones["el" + l].head - MW @ arm.pose.bones["sh" + l].head).normalized()
         meta = Vector((s * 0.16, -0.98, -0.05)).normalized()
@@ -316,23 +339,23 @@ def acostar(arm, mallas, inclina, ladea=0.0):
         d = (MW @ arm.pose.bones["hand_" + l.lower()].head - MW @ arm.pose.bones["el" + l].head).normalized()
         meta = Vector((s * 0.10, -0.99, 0.03)).normalized()
         girar(arm, "el" + l, d.cross(meta).normalized(), math.degrees(d.angle(meta)))
-    piel = mallas["Piel"]; ropa = next(o for n, o in mallas.items() if n.startswith("Ropa"))
-    espalda = min(p.z for p in puntos(ropa) if 1.1 < p.y < 1.4)
+    espalda = bajo(puntos(ropa), 1.1, 1.45)
     # El cuello se dobla hasta que la nuca llega al piso; la cabeza compensa para quedar con la inclinación pedida
-    # (giro negativo alrededor de x: hacia atrás, con la barbilla arriba).
+    # (giro negativo alrededor de x: hacia atrás, con la barbilla arriba). Al ladearse, la mitad la gira el cuello.
     base = {n: arm.pose.bones[n].matrix_basis.copy() for n in ("neck", "head")}
-    lo, hi = 0.0, 48.0
+    lo, hi = -10.0, 48.0
     for _ in range(9):
         a = (lo + hi) / 2
         for n, m in base.items():
             arm.pose.bones[n].matrix_basis = m
         bpy.context.view_layer.update()
-        girar(arm, "neck", X, -a); girar(arm, "head", X, inclina + a); girar(arm, "head", Vector((0, 1, 0)), -ladea)
+        girar(arm, "neck", X, -a); girar(arm, "neck", Y, -ladea / 2)
+        girar(arm, "head", X, inclina + PECHO - g + a); girar(arm, "head", Y, -ladea / 2)
         nuca = min(p.z for p in puntos(piel) if p.y > 1.52) - 0.004  # y el pelo aplastado
-        lo, hi = (a, hi) if nuca > espalda else (lo, a)
-    print("APOYO espalda", round(espalda, 3), "nuca", round(nuca, 3), "cuello", round(a, 1))
+        lo, hi = (a, hi) if nuca > espalda + 0.008 else (lo, a)
+    print("APOYO espalda", round(espalda, 3), "nalgas", round(bajo(puntos(ropa), 0.75, 1.05), 3), "nuca", round(nuca, 3), "cintura", round(g, 1), "cuello", round(a, 1))
     seguir_cabeza(arm)
-    return piel, min(espalda, nuca) + 0.006
+    return piel, espalda + 0.013  # la carne y la ropa se aplanan contra el piso
 
 
 def nariz(piel, arm):
@@ -340,7 +363,8 @@ def nariz(piel, arm):
     b = arm.matrix_world @ arm.pose.bones["head"].matrix; r = b.to_3x3() @ (arm.matrix_world @ arm.data.bones["head"].matrix_local).to_3x3().inverted()
     arriba, frente = (r @ Vector((0, 1, 0))).normalized(), (r @ Vector((0, 0, 1))).normalized()
     cab = arm.matrix_world @ arm.pose.bones["head"].head
-    cara = [p for p in puntos(piel) if abs(p.x) < 0.012 and 0.0 < (p - cab).dot(arriba) < 0.13]
+    lado = arriba.cross(frente)
+    cara = [p for p in puntos(piel) if abs((p - cab).dot(lado)) < 0.012 and 0.0 < (p - cab).dot(arriba) < 0.13]
     punta = max(cara, key=lambda p: p.dot(frente))
     return punta - arriba * 0.006 - frente * 0.013 + L * 0.0075, arriba, frente
 
@@ -610,8 +634,8 @@ for paso in solo:
         piso(0)
     else:
         ojo_abierto = paso == "triada_pupilas"
-        arm, mallas = persona(0.0 if ojo_abierto else 1.0, 0.16 if paso == "triada_respiracion" else 0.05, {"triada_respiracion": 0.62, "triada_pupilas": 0.25}.get(paso, 0.45))
-        piel, suelo = acostar(arm, mallas, {"via_aerea": -30, "introducir": -30, "presionar": -30}.get(paso, -3), 26 if paso == "triada_conciencia" else 0)
+        arm, mallas = persona(0.0 if ojo_abierto else 1.0, 0.16 if paso == "triada_respiracion" else 0.05, {"triada_respiracion": 0.62, "triada_pupilas": 0.25, "cianosis": 1.0}.get(paso, 0.45))
+        piel, suelo = acostar(arm, mallas, {"via_aerea": -30, "introducir": -30, "presionar": -30}.get(paso, -10), {"triada_conciencia": 26, "cianosis": 16}.get(paso, 0))
         piso(suelo)
         nar, arriba, frente = nariz(piel, arm)
         cab = nar - frente * 0.06
@@ -639,7 +663,14 @@ for paso in solo:
                 hombro = arm.matrix_world @ arm.pose.bones["shR"].head
                 donde = hombro + Vector((-0.050, -0.005, 0.07))
                 mano_en_hombro(mallas, donde, donde + Vector((-0.30, -0.34, 0.24)))
-                camara(cam, tuple(cab + Vector((-0.78, -0.10, 0.66))), tuple(cab + Vector((-0.03, -0.105, -0.02))), 56, f=4.5, foco=tuple(cab + L * 0.05))
+                camara(cam, tuple(cab + Vector((-0.78, -0.10, 0.66))), tuple(cab + Vector((-0.03, -0.140, -0.02))), 54, f=4.5, foco=tuple(cab + L * 0.05))
+            elif paso == "cianosis":  # de cerca: los labios morados y la piel azulada alrededor
+                nt = bpy.data.materials["Piel_cine"].node_tree
+                next(n for n in nt.nodes if n.type == 'MATH' and abs(n.inputs[1].default_value - 0.38) < 1e-4).inputs[1].default_value = 0.90
+                next(e for n in nt.nodes if n.type == 'MIX' for e in n.inputs if e.type == 'RGBA' and abs(e.default_value[2] - 0.78) < 1e-3).default_value = (0.42, 0.53, 0.74, 1)
+                next(n for n in nt.nodes if n.type == 'BUMP').inputs["Strength"].default_value = 0.35
+                boca = nar - arriba * 0.030
+                camara(cam, tuple(boca + frente * 0.40 + L * 0.36 - arriba * 0.10), tuple(boca + arriba * 0.016 - frente * 0.012), 104, f=5.6, foco=tuple(boca + frente * 0.012))
             elif paso == "via_aerea":
                 camara(cam, tuple(cab + L * 0.95 + Vector((0, -0.10, 0.18))), tuple(cab + Vector((0, -0.065, -0.035))), 70, f=4)
             else:

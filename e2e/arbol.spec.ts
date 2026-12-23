@@ -45,7 +45,7 @@ test('axe sin violaciones en menús, paso, práctica, demostración, conversaci�
   await revisarAccesibilidad(page, 'vía aérea antes de la naloxona');
   await page.getByRole('button', { name: /inclinarle la cabeza/ }).click();
   // Caso 1 (árbol v2): respira muy lento; las respiraciones de rescate van antes de la naloxona.
-  await expect(page.locator('#paso-titulo')).toHaveText('No despierta y respira muy lento. Antes de darle la naloxona, ¿qué hace usted?');
+  await expect(page.locator('#paso-titulo')).toHaveText('No despierta y respira muy lento o jadea. Antes de darle la naloxona, ¿qué hace usted?');
   await revisarAccesibilidad(page, 'respiraciones de rescate antes de la naloxona');
   await page.getByRole('button', { name: /^Dar respiraciones de rescate/ }).click();
   // Dentro del caso no hay instrucciones: los pasos de la naloxona solo están en la página principal.
@@ -113,8 +113,9 @@ test('menú: tutorial (con los controles) y repaso de la naloxona vuelven al men
   // Los 7 pasos del folleto de la División: cada uno con su imagen, y las demás secciones.
   await expect(page.locator('#pantalla-titulo')).toBeFocused();
   await expect(page.getByText('Paso 1 de 7')).toBeVisible();
-  // Paso 1: tres fotos, una por signo de la tríada, con su nombre y su texto alternativo.
-  await expect(page.locator('.fotos-triada figcaption')).toHaveText(['Pupilas contraídas o puntiformes', 'Depresión respiratoria', 'Pérdida de conciencia']);
+  // Paso 1: una foto por signo de la tríada y, aparte, la de la cianosis, con su nombre y su texto alternativo.
+  await expect(page.locator('.fotos-triada figcaption')).toHaveText(['Pupilas contraídas o puntiformes', 'Depresión respiratoria', 'Pérdida de conciencia',
+    'Otro signo: cianosis (piel y labios azules o violetas)']);
   for (const foto of await page.locator('.fotos-triada img').all()) {
     await expect(foto).toHaveAttribute('alt', /.{30,}/);
     await expect.poll(() => foto.evaluate((x) => (x as HTMLImageElement).naturalWidth)).toBe(960);
@@ -333,7 +334,9 @@ test('instrucciones: tiempo, signos y posibilidad de muerte, con los números de
 test('CPR: procedimiento completo en el menú, con sus fuentes', async ({ page }) => {
   await page.goto('./');
   await page.getByRole('button', { name: 'Cómo hacer resucitación cardiopulmonar (CPR)' }).click();
-  await expect(page.locator('.rcp-pasos > li')).toHaveCount(11);
+  await expect(page.locator('.rcp-pasos > li')).toHaveCount(12);
+  // El pulso se verifica antes de las compresiones (equipo de prevención, 23 de diciembre de 2026).
+  await expect(page.locator('.rcp-pasos > li').nth(3)).toContainText('Si tiene pulso, no haga CPR');
   await expect(page.locator('.rcp-pasos')).toContainText('de 100 a 120 compresiones por minuto');
   await expect(page.locator('main')).not.toContainText(/PrimerosAuxilios|RCP/);
   await expect(page.getByRole('link', { name: /Cruz Roja/ })).toHaveAttribute('href', /^https:\/\/www\.redcross\.org\//);
@@ -342,8 +345,15 @@ test('CPR: procedimiento completo en el menú, con sus fuentes', async ({ page }
 test('caso 4: los pasos del CPR no salen dentro de la simulación; se abren desde el informe', async ({ page }) => {
   await page.goto('./');
   await entrar(page, /^Adulto mayor/);
-  for (const n of ['Continuar', 'Continuar', /Mirar rápido/, /frotarle el centro/, /^Verificar la respiración/, /^Continuar con los próximos pasos/, /\(CPR\) de inmediato/])
-    await page.getByRole('button', { name: n }).click();
+  for (const n of ['Continuar', 'Continuar', /Mirar rápido/, /frotarle el centro/, /^Verificar la respiración/]) await page.getByRole('button', { name: n }).click();
+  // No respira: antes de seguir hay que verificar el pulso. Sin pulso, CPR.
+  await expect(page.locator('.observa')).toContainText('No respira: el abdomen y el pecho no suben ni bajan');
+  await expect(page.locator('.observa')).not.toContainText('pulso');
+  await expect(page.getByRole('button', { name: /^Continuar con los próximos pasos/ })).toHaveCount(0);
+  await page.getByRole('button', { name: /^Verificar el pulso en el cuello/ }).click();
+  await expect(page.locator('.observa')).toContainText('No tiene pulso');
+  await revisarAccesibilidad(page, 'después de verificar el pulso');
+  for (const n of [/^Continuar con los próximos pasos/, /\(CPR\) de inmediato/]) await page.getByRole('button', { name: n }).click();
   if (await page.getByRole('button', { name: 'Continuar' }).count()) await page.getByRole('button', { name: 'Continuar' }).click();
   await expect(page.locator('#paso-titulo')).toBeVisible();
   await expect(page.locator('.rcp-pasos')).toHaveCount(0);

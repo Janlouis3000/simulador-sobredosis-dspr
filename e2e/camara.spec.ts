@@ -38,10 +38,33 @@ test('los botones giran y acercan la cámara, también con el teclado', async ({
     expect(cambio(antes, despues), n).toBeGreaterThan(2);
     antes = despues;
   }
-  await page.getByRole('button', { name: 'Pecho', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Pecho', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: 'Pecho y abdomen' }).click();
+  await expect(page.getByRole('button', { name: 'Pecho y abdomen' })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByRole('button', { name: 'Vista general' })).toHaveAttribute('aria-pressed', 'false');
   await revisarAccesibilidad(page, 'barra de la cámara');
+  expect(errores).toEqual([]);
+});
+
+test('al verificar la respiración la cámara se acerca al abdomen y después vuelve a donde estaba', async ({ page }) => {
+  const errores = vigilarConsola(page);
+  await page.goto('arbol.html?persona=h1');
+  await entrar(page);
+  await hastaElPaso(page);
+  const pecho = page.getByRole('button', { name: 'Pecho y abdomen' }), general = page.getByRole('button', { name: 'Vista general' });
+  const antes = await mirar(page);
+  await page.getByRole('button', { name: /^Verificar la respiración/ }).click();
+  await expect(pecho).toHaveAttribute('aria-pressed', 'true');
+  await page.waitForTimeout(1500);
+  expect(cambio(antes, await mirar(page)), 'se acercó').toBeGreaterThan(5);
+  await page.getByRole('button', { name: /frotarle el centro/ }).click();
+  await expect(general).toHaveAttribute('aria-pressed', 'true');
+  await page.waitForTimeout(1500);
+  expect(cambio(antes, await mirar(page)), 'volvió a la vista general').toBeLessThan(3);
+  // Si la persona escoge otra vista mientras tanto, se queda en esa.
+  await page.getByRole('button', { name: /mirarle las pupilas/ }).click();
+  await page.getByRole('button', { name: 'Cara', exact: true }).click();
+  await page.getByRole('button', { name: /^Mirarle los labios/ }).click();
+  await expect(page.getByRole('button', { name: 'Cara', exact: true })).toHaveAttribute('aria-pressed', 'true');
   expect(errores).toEqual([]);
 });
 
@@ -72,6 +95,12 @@ test.describe('teléfono', () => {
       expect(titulo.y).toBeLessThan(800);
     };
     await revisar();
+    // Lo que se observa queda a la vista, entre la escena y el título del paso.
+    await page.getByRole('button', { name: /^Verificar la respiración/ }).click();
+    await expect(page.locator('#paso-titulo')).toBeFocused();
+    await revisar();
+    const escena = (await page.locator('.escena3d').boundingBox())!, dato = (await page.getByText(/^Respira muy lento/).boundingBox())!;
+    expect(dato.y).toBeGreaterThanOrEqual(escena.y + escena.height);
     await page.getByRole('button', { name: /frotarle el centro/ }).click();
     await revisar();
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));

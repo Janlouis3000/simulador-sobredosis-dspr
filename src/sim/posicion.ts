@@ -1,9 +1,9 @@
 // Estado respiratorio y posición del cuerpo: una sola fuente de las reglas de posición (fase 2, pedido del equipo de
 // prevención). El árbol, el intérprete y la escena usan estas funciones; ningún caso ni componente repite la regla.
 //
-// Reglas (protocolo DSPR, paso 3 y paso 7; equipo de prevención, 23 de diciembre de 2026: CPR si no respira o no tiene
-// pulso; si respira muy lento o jadea y tiene pulso, respiraciones de rescate. Lo mismo dice la AHA para quien tiene
-// pulso definido y no respira normalmente o solo jadea):
+// Reglas (protocolo DSPR, paso 3 y paso 7; equipo de prevención, 23 de diciembre de 2026: el pulso se
+// verifica antes del CPR; CPR solo si no tiene pulso; si no respira, jadea o respira muy lento y tiene pulso,
+// respiraciones de rescate. Lo mismo dice la AHA para quien tiene pulso definido y no respira normalmente o jadea):
 // - No respira y no tiene pulso (paro), o hay CPR en curso: boca arriba sobre una superficie firme (y CPR).
 // - Respira por su cuenta, normal o deficiente (lenta o débil), y no responde: de lado (posición de rescate). Regla
 //   de la persona a cargo (30 de noviembre de 2026): normal o espontánea pero deficiente → de lado.

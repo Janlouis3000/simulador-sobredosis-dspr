@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { registrar } from '../../analitica';
 import { FOLLETO, PASOS_NALOXONA } from '../../content/recursos';
 import { useT } from '../idioma';
-import { IlustracionNaloxona, MiniaturaTriada, TRIADA, precargarIlustracion } from './IlustracionNaloxona';
+import { IlustracionNaloxona, MiniaturaSigno, TRIADA, precargarIlustracion } from './IlustracionNaloxona';
 
 const CUIDADOS = [1, 2, 3];
 
@@ -52,7 +52,6 @@ export function DemoNaloxona() {
   if (!paso) return null;
   return (
     <>
-    <p className="lead">{t('folleto.intro')}</p>
     <section className="panel demo" aria-labelledby="demo-titulo">
       <h2 id="demo-titulo">{t('demo.titulo')}</h2>
       <div className={paso.ilustracion === 'triada' ? 'demo-paso ancho' : 'demo-paso'}>
@@ -83,9 +82,13 @@ export function DemoNaloxona() {
       <section className="panel" aria-labelledby="folleto-triada">
         <h2 id="folleto-triada">{t('folleto.triada.titulo')}</h2>
         <ul className="folleto-triada">
-          {TRIADA.map((k) => <li key={k}><MiniaturaTriada signo={k} /><span><b>{t(`folleto.triada.${k}`)}</b>{t(`folleto.triada.${k}.texto`)}</span></li>)}
+          {TRIADA.map((k) => <li key={k}><MiniaturaSigno id={`triada_${k}`} /><span><b>{t(`folleto.triada.${k}`)}</b>{t(`folleto.triada.${k}.texto`)}</span></li>)}
         </ul>
-        <p>{t('folleto.triada.otros')}</p>
+        <h3>{t('folleto.otros.titulo')}</h3>
+        <ul className="folleto-triada">
+          <li><MiniaturaSigno id="cianosis" /><span><b>{t('folleto.otros.cianosis')}</b>{t('folleto.otros.cianosis.texto')}</span></li>
+        </ul>
+        <p><b>{t('folleto.otros.flojo')}</b></p>
       </section>
       {FOLLETO.map(({ id, parrafos }) => (
         <section key={id} className="panel" aria-labelledby={`folleto-${id}`}>

@@ -1,6 +1,7 @@
 // Traduce la partida al estado que dibuja la escena 3D (Scene3D.update). Da la pose
 // y los signos a la vista: pose, respiración, cianosis, pupilas, teléfono, dosis usadas y conducta al despertar.
 import { derived } from '../engine';
+import { jadea } from '../sim/observaciones';
 import type { AccionMotor } from '../engine';
 import type { DialogueProfile, Partida } from '../sim/tipos';
 
@@ -10,6 +11,8 @@ export interface EstadoEscena {
   pose: Pose;
   anim: AccionMotor;
   rr: number;
+  /** Casi no respira, pero tiene pulso: se ven jadeos sueltos (obs.respiracion.casi_nada). */
+  jadea: boolean;
   arrest: boolean;
   cyan: number;
   cons: number;
@@ -43,6 +46,7 @@ export function estadoEscena(p: Partida, anim: AccionMotor, dialogo: DialoguePro
     pose: poseDe(p, anim),
     anim,
     rr: s.arrest ? 0 : d.rr,
+    jadea: jadea(s),
     arrest: s.arrest,
     cyan: Math.max(0, Math.min(1, (92 - s.o2) / 42)),
     cons: d.cons,

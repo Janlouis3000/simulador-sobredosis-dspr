@@ -32,8 +32,8 @@ const CASE_INFO = {
   // CDC, guía de 2022 para recetar opioides (ofrecer naloxona a pacientes con más riesgo). Pendiente de revisión.
   tardio: {
     lessons: [
-      'Si no respira o no tiene pulso, empiece la resucitación cardiopulmonar (CPR) de inmediato.',
-      'Si respira muy lento, o jadea y tiene pulso, necesita respiraciones de rescate, no compresiones.',
+      'Si no respira, verifique el pulso sin tardar más de 10 segundos. Si no tiene pulso, empiece la resucitación cardiopulmonar (CPR) de inmediato.',
+      'Una persona puede no respirar, o jadear, y tener pulso. En ese caso necesita respiraciones de rescate, no compresiones.',
       'En un paro por sobredosis, la resucitación cardiopulmonar (CPR) con respiraciones mantiene vivo el cerebro mientras la naloxona hace efecto y llega la ambulancia.',
       'Si hay otra persona, que llame al 9-1-1 y busque el Narcan mientras usted sigue con las compresiones.',
       'En personas mayores, la sobredosis suele ser un accidente: una pastilla de más porque el dolor no se va, confundirse con las dosis, o mezclar el opioide con pastillas para dormir o para los nervios, o con alcohol. Si en la casa hay opioides recetados, tengan Narcan a la mano. Guarde el frasco para los paramédicos.'

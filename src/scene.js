@@ -397,10 +397,12 @@ export const Scene3D = (() => {
     }
     if (!(y1 > y0 && z1 > z0)) return null;
     c.addScaledVector(d, (y0 + y1) / 2).addScaledVector(l, (z0 + z1) / 2);
-    const lim = (k) => Math.min(1.4, Math.max(0.7, k));
+    // El puño de una camisa suelta es más ancho que la muñeca: la correa se abre hasta rodearlo (con 1.4 de tope, en h1
+    // quedaba hundida en la manga y salía a pedazos), pero a lo largo del brazo el reloj casi no crece.
+    const lim = (k) => Math.min(1.75, Math.max(0.7, k));
     const ky = lim(((y1 - y0) / 2 + RELOJ.holgura) / RELOJ.alto), kz = lim(((z1 - z0) / 2 + RELOJ.holgura) / RELOJ.radio);
     const W = new THREE.Matrix4().makeBasis(a, d, l).setPosition(c)
-      .multiply(new THREE.Matrix4().makeScale((ky + kz) / 2, ky, kz));
+      .multiply(new THREE.Matrix4().makeScale(Math.min(1.25, (ky + kz) / 2), ky, kz));
     return J.elL.matrixWorld.clone().invert().multiply(W);
   }
   function ponerReloj(p) {
@@ -797,6 +799,10 @@ vec2 pupila(vec2 uv, vec2 c) {
     s.scale.set(0.62, Math.max(0.7, len + 0.45), 1);
   }
 
+  // Cuánto sale el abdomen al respirar por su cuenta (respiración diafragmática) y con las respiraciones de rescate, que
+  // levantan más el pecho. Pedido de la persona a cargo (23 de diciembre de 2026): al verificar la respiración se tiene
+  // que notar si el abdomen sube y baja. Es solo visual; antes era 0.05 y con 4 por minuto subía unos 4 mm.
+  const ABDOMEN = 0.18, ABDOMEN_RESCATE = 0.05;
   // Escala de respiración en ejes del cuerpo (x ancho, y largo, z profundidad) → ejes locales del hueso.
   // HUNDE: cuánto baja el esternón en cada compresión de la RCP, en metros (solo visual). AHA: al menos 5 cm en
   // adultos. El pecho se aplana lo que haga falta en cada cuerpo para bajar eso (hundePecho), hasta COMPRIME_MAX.
@@ -1529,7 +1535,7 @@ vec2 pupila(vec2 uv, vec2 c) {
     if (yaListo) ponerGLB(yaListo); else setPerson(buildPerson(SET[id]));
     const persona = yaListo ? Promise.resolve() : cargar(url).then((m) => { if (scene === sceneNow) ponerGLB(m); });
     persona.catch((e) => console.warn('No se pudo cargar el personaje GLB; se usa el maniquí.', e));
-    setView('wide', true);
+    mirada = null; setView('wide', true);
     resize(container);
     ready = true;
     // Se cumple cuando el personaje y el escenario horneado están en la escena ('glb'), o cuando alguno no cargó y
@@ -1638,6 +1644,16 @@ vec2 pupila(vec2 uv, vec2 c) {
   const guardarVista = () => ({ v: view, tocada, pos: (camGoal?.pos ?? libre.position).clone(), target: (camGoal?.target ?? controls.target).clone() });
   function volverAVista(g) { if (g.v === 'wide' && g.tocada) irA(g.pos, g.target); else setView(g.v); }
 
+  // Revisar algo (la respiración, las pupilas) acerca la cámara; al terminar vuelve a la vista de antes, salvo que la
+  // persona haya movido la cámara o escogido otra vista mientras tanto.
+  let mirada = null;
+  function mirar(v) { mirada ??= guardarVista(); setView(v); mirada.v2 = v; }
+  function dejarDeMirar() {
+    const g = mirada; mirada = null;
+    if (g && person && view === g.v2 && !tocada) volverAVista(g);
+  }
+  function verVista(v, instant) { mirada = null; setView(v, instant); }
+
   function headWorld() { const v = new THREE.Vector3(); person.J.head.getWorldPosition(v); return v; }
   function setView(v, instant) {
     view = v; tocada = false;
@@ -1651,9 +1667,10 @@ vec2 pupila(vec2 uv, vec2 c) {
       pos = target.clone().addScaledVector(fwd, 0.5).addScaledVector(up, -0.16).add(side);
       if (pos.y < 0.12) pos.y = 0.12;
     } else if (v === 'chest') {
-      // De lado y casi al nivel del pecho: es donde mejor se ve subir y bajar.
+      // De lado y casi al nivel del cuerpo: es donde mejor se ve subir y bajar el pecho y el abdomen.
       target = person.J.chest.getWorldPosition(new THREE.Vector3());
-      pos = target.clone().add(new THREE.Vector3(1.0, 0.42, 0.45));
+      if (person.J.spine_01) target.lerp(person.J.spine_01.getWorldPosition(new THREE.Vector3()), 0.6);
+      pos = target.clone().add(new THREE.Vector3(0.95, 0.27, 0.22));
     } else if (targets?._name === 'sitting') { target = new THREE.Vector3(-0.02, 0.3, 0); pos = new THREE.Vector3(1.75, 1.55, 1.6); }
     else { target = new THREE.Vector3(-0.02, 0.08, 0.05); pos = new THREE.Vector3(1.57, 1.57, 1.35); }
     irA(pos, target, instant || movimientoReducido());
@@ -1675,7 +1692,7 @@ vec2 pupila(vec2 uv, vec2 c) {
       person.hands.visible = true;
     } else { person.hands.visible = false; rcpDesde = null; }
     // En paro el pecho no se mueve. Jadea quien casi no respira pero tiene pulso (obs.respiracion.casi_nada).
-    const jadea = !state.arrest && state.rr < 1.5 && state.cons < 3;
+    const jadea = !state.arrest && (state.jadea || state.rr < 1.5) && state.cons < 3;
     if (state.anim === 'breaths') amp = 1.1 * respiracionDeRescate(state.t);
     else if (jadea) amp = 0.45 * jadeo(state.t);
     else if (!state.arrest && state.rr >= 0.8) {
@@ -1686,7 +1703,7 @@ vec2 pupila(vec2 uv, vec2 c) {
     // La compresión aplana el pecho y las manos bajan con su superficie: quedan apoyadas, sin hundirse. El resto del
     // cuerpo responde: la barriga sale, los hombros ceden y la cabeza se mece un poco.
     const sz = 1 + 0.07 * amp - hundePecho(person) * sq;
-    breathe(person, 1 + 0.025 * amp + 0.02 * sq, sz, 0.05 * amp + 0.07 * sq);
+    breathe(person, 1 + 0.025 * amp + 0.02 * sq, sz, (state.anim === 'breaths' ? ABDOMEN_RESCATE : ABDOMEN) * amp + 0.07 * sq);
     if (sq) { sumarGiro('neck', 1.3 * sq); sumarGiro('head', -1.5 * sq); sumarGiro('shL', 0, 0, 1.6 * sq); sumarGiro('shR', 0, 0, -1.6 * sq); }
     else if (amp && jadea) sumarGiro('head', -5 * amp); // el jadeo levanta un poco el mentón
     else if (amp) { sumarGiro('shL', 0, 0, 0.8 * amp); sumarGiro('shR', 0, 0, -0.8 * amp); }
@@ -1833,5 +1850,5 @@ vec2 pupila(vec2 uv, vec2 c) {
   const reposo = () => Object.fromEntries(Object.entries(person?.reposo ?? {}).map(([k, m]) => [k, [...m.elements]]));
   const utileria = () => ({ mano: props.mano, ...kit(), telefono: props.phone, manosRCP: person?.hands });
 
-  return { init, update, esqueleto, reposo, utileria, setView, moverCamara, prepare, checkPupils, darNaloxona, charco, boca, pausar, get view() { return view; } };
+  return { init, update, esqueleto, reposo, utileria, setView: verVista, mirar, dejarDeMirar, moverCamara, prepare, checkPupils, darNaloxona, charco, boca, pausar, get view() { return view; } };
 })();

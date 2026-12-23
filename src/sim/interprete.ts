@@ -5,7 +5,7 @@ import { advance, createSim } from '../engine';
 import type { AccionMotor, Sim } from '../engine';
 import { CLINICA } from './config/clinica';
 import {
-  clasificarRespiracion, clasificarRespuesta, esperaHastaDosis, faltaParaDosis,obsColor, obsPupilas, obsRespiracion, obsRespuesta, obsSonido,
+  clasificarRespiracion, clasificarRespuesta, esperaHastaDosis, faltaParaDosis, hayQueVerificarPulso, obsColor, obsPulso, obsPupilas, obsRespiracion, obsRespuesta, obsSonido,
 } from './observaciones';
 import { estadoRespiratorio, posicionCorporal, posicionMotor, posicionRequerida, rcpPermitida } from './posicion';
 import type {
@@ -67,6 +67,8 @@ export function cumple(ctx: Contexto, p: Partida, c: Condicion): boolean {
     // Igual que el motor: de lado, la vía aérea cuenta como abierta.
     case 'via_aerea_abierta': return p.sim.airwayOpen || p.sim.position === 'lado';
     case 'signos_criticos': return (ctx.caso.signosCriticos ?? []).every((f) => p.flags.includes(f));
+    case 'no_respira_o_jadea': return p.flags.includes('pulso_requerido');
+    case 'pulso_si_hace_falta': return !p.flags.includes('pulso_requerido') || p.flags.includes('pulse_checked');
     case 'de_lado': return p.sim.position === 'lado';
     case 'boca_arriba': return p.sim.position === 'espalda';
     case 'rcp_permitida': return rcpPermitida({
@@ -139,6 +141,7 @@ function observar(s: Sim, o: Observable): Observacion[] {
   switch (o) {
     case 'respuesta': return [obsRespuesta(s)];
     case 'respiracion': return [obsRespiracion(s), obsSonido(s)];
+    case 'pulso': return [obsPulso(s)];
     case 'color': return [obsColor(s)];
     case 'pupilas': return [obsPupilas(s)];
   }
@@ -177,7 +180,12 @@ function irA(ctx: Contexto, p: Partida, destino: string, evento: EventoArbol | n
       const clas = clasificar(p, n);
       // En la evaluación inicial y en el transporte, lo observado ya se anotó al escoger cada opción.
       if (n.evalua === 'respuesta') p.observaciones.push(obsRespuesta(p.sim));
-      else if (n.evalua === 'respiracion' || n.evalua === 'respiracion_propia') p.observaciones.push(obsRespiracion(p.sim), obsSonido(p.sim), obsColor(p.sim));
+      else if (n.evalua === 'respiracion' || n.evalua === 'respiracion_propia') {
+        p.observaciones.push(obsRespiracion(p.sim));
+        // Al volver a revisarla, si no respira o jadea, también se le verifica el pulso.
+        if (ctx.arbol.reglas?.pulso && hayQueVerificarPulso(p.sim)) p.observaciones.push(obsPulso(p.sim));
+        p.observaciones.push(obsSonido(p.sim), obsColor(p.sim));
+      }
       if (clas === 'respira_anormal') sumar(p.flags, 'hubo_respiracion_anormal');
       if (clas === 'no_respira') sumar(p.flags, 'hubo_paro');
       const sig = n.routes?.[clas];
@@ -214,7 +222,10 @@ function continuar(ctx: Contexto, p: Partida, eventos: EventoArbol[], normal: st
     p.observaciones.push({ t: p.sim.t, clave: 'obs.evento.vomito_de_lado' });
     if (evento === 'vomit') return irA(ctx, p, normal, evento);
   }
-  if (eventos.includes('arrest')) sumar(p.flags, 'hubo_paro');
+  if (eventos.includes('arrest')) {
+    sumar(p.flags, 'hubo_paro');
+    if (ctx.arbol.reglas?.pulso) sumar(p.flags, 'pulso_requerido');
+  }
   const destino = evento ? (ctx.arbol.interrupciones[evento] ?? normal) : normal;
   return irA(ctx, p, destino, evento);
 }
@@ -244,6 +255,7 @@ export function elegir(ctx: Contexto, p0: Partida, opcionId: string): Partida {
   if (e.flags?.includes('vio_pupilas') && !e.observa?.includes('pupilas')) p.observaciones.push(obsPupilas(p.sim));
   for (const ob of e.observa ?? []) p.observaciones.push(...observar(p.sim, ob));
   if (e.observa?.includes('respiracion') && clasificarRespiracion(p.sim, false) !== 'respira_normal') sumar(p.flags, 'abnormal_breathing_identified');
+  if (ctx.arbol.reglas?.pulso && e.observa?.includes('respiracion') && hayQueVerificarPulso(p.sim)) sumar(p.flags, 'pulso_requerido');
   if (e.observacionKey) p.observaciones.push({ t: p.sim.t, clave: e.observacionKey });
   // Árbol v2: la posición la decide sim/posicion.ts. Las compresiones, solo boca arriba en una superficie firme; las
   // respiraciones de rescate, boca arriba. Nunca RCP de lado.

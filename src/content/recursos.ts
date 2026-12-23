@@ -23,12 +23,15 @@ export const FOLLETO: { id: string; parrafos: number }[] = [
 // Procedimiento de la RCP para personas adultas y adolescentes. Textos propios (rcp.paso.<id> en es-PR.json) a partir de
 // la fuente que compartió la persona a cargo (Cruz Roja Americana) y de la regla de la AHA de
 // 2025 que ya seguía el simulador: la naloxona no demora la RCP. Cuándo hacerla lo indicó el equipo de prevención (23 de diciembre
-// de 2026): si no respira o no tiene pulso; si jadea y tiene pulso, respiraciones de rescate. Pendiente de revisión clínica del equipo.
-export const PASOS_RCP = ['seguridad', 'comprobar', 'llamar', 'posicion', 'manos', 'compresiones', 'respiraciones', 'repetir',
+// de 2026): el pulso se verifica antes; CPR solo si no tiene pulso; si no respira o jadea y tiene pulso, respiraciones de rescate.
+// Los 10 segundos y "si no se siente con claridad, empezar" son de la AHA (2025, soporte vital básico en adultos), que lo dice
+// para personal de salud: a las demás personas no les pide tomar el pulso. Pendiente de revisión clínica del equipo.
+export const PASOS_RCP = ['seguridad', 'comprobar', 'llamar', 'pulso', 'posicion', 'manos', 'compresiones', 'respiraciones', 'repetir',
   'dea', 'naloxona', 'seguir'];
 
 export const FUENTES_RCP = [
   { id: 'cruz_roja', href: 'https://www.redcross.org/take-a-class/cpr/performing-cpr/cpr-steps' },
+  { id: 'aha_bls', href: 'https://cpr.heart.org/en/resuscitation-science/cpr-and-ecc-guidelines/adult-basic-life-support' },
   { id: 'aha', href: 'https://cpr.heart.org/en/resuscitation-science/cpr-and-ecc-guidelines/adult-and-pediatric-special-circumstances-of-resuscitation/' },
 ];
 

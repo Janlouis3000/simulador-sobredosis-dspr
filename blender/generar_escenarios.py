@@ -554,6 +554,41 @@ def cuarto(m_piso, m_pared, zocalo=None, desde=0.0):
         caja("Zocalo_izq", 0.02, 0.09, Z1 - Z0, (X0 + 0.01, 0.045, (Z0 + Z1) / 2), zocalo, bisel=0.003)
 
 
+def bolsita(pos, rot_y, ancho=0.05, largo=0.068):
+    """Bolsita plástica vacía y arrugada, con su cierre azul (caso de fentanilo). Genérica, sin marca ni letras.
+
+    Dos hojas unidas por los bordes, apenas infladas. Es dinámica: conserva su plástico transparente y brilla en vivo,
+    pero está en la escena al hornear y deja su sombra. pos es el punto del piso donde descansa."""
+    plastico = mat_color("Bolsita", "#eef4f7", 0.16)
+    plastico.node_tree.nodes["Principled BSDF"].inputs["Alpha"].default_value = 0.62
+    nx, ny, bm = 12, 16, bmesh.new()
+    def punto(i, j, cara):
+        u, v = i / nx * 2 - 1, j / ny * 2 - 1
+        borde = max(0.0, (1 - u ** 4) * (1 - v ** 4))
+        # Arrugas: ondas cruzadas que se apagan en las orillas. Una esquina queda levantada del piso.
+        arruga = 0.0011 * math.sin(5.1 * u + 3.3 * v + cara) + 0.0009 * math.sin(8.7 * v - 4.1 * u + 2 * cara)
+        alza = 0.007 * max(0.0, (u + v) / 2) ** 2
+        z = 0.0012 + alza + (0.0050 * borde + arruga * borde if cara else 0.0)
+        return (u * ancho / 2 * (1 - 0.05 * v * v), v * largo / 2, z)
+    hojas = [[[bm.verts.new(punto(i, j, cara)) for j in range(ny + 1)] for i in range(nx + 1)] for cara in (0, 1)]
+    for cara, h in enumerate(hojas):
+        for i in range(nx):
+            for j in range(ny):
+                q = (h[i][j], h[i + 1][j], h[i + 1][j + 1], h[i][j + 1])
+                bm.faces.new(q if cara else q[::-1])
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.00005)
+    o = objeto("Bolsita", bm, plastico, pos, (0, rot_y, 0), dinamico=True)
+    for p in o.data.polygons:
+        p.use_smooth = True
+    # Cierre: una franja azul de lado a lado, cerca de la boca de la bolsita, sobre la hoja de arriba.
+    cierre, bz = mat_color("Bolsita_cierre", "#2f6fd7", 0.35), bmesh.new()
+    j0 = ny - 3
+    filas = [[bz.verts.new((x, y + d, z + 0.0006)) for x, y, z in (punto(i, j0, 1) for i in range(nx + 1))] for d in (0.0, 0.0028)]
+    for i in range(nx):
+        bz.faces.new((filas[0][i], filas[0][i + 1], filas[1][i + 1], filas[1][i]))
+    objeto("Bolsita_cierre", bz, cierre, pos, (0, rot_y, 0), dinamico=True)
+
+
 def fentanilo():
     cuarto(mat_losa("Piso_losa", "#d3d9dc", "#8f989e", 0.3), mat_repello("Pared", "#bfd3de"), desde=1.2)
     enchape = mat_losa("Enchape", "#e8eef1", "#aeb8be", 0.2, 0.15)
@@ -590,8 +625,11 @@ def fentanilo():
     caja("Espejo", 0.62, 0.8, 0.02, (0.05, 1.72, -1.735), mat_color("Espejo", "#d9e2e6", 0.04, 1.0), bisel=0.0, dinamico=True)
     caja("Marco", 0.66, 0.84, 0.015, (0.05, 1.72, -1.742), mat_color("Marco", "#8a6a4a", 0.6), bisel=0.004)
     caja("Alfombra_bano", 0.55, 0.012, 0.8, (-0.48, 0.006, -0.55), mat_alfombra("Alfombra_bano", ["#2f6f7f", "#3f8796", "#e9eef0", "#3f8796"], 8), bisel=0.004)
-    # "A su lado hay una jeringuilla" (caso.fentanilo.intro): en el piso, junto a la mano derecha.
+    # "A su lado hay una jeringuilla y una bolsita vacía" (caso.fentanilo.intro): en el piso, junto a la mano derecha. La
+    # bolsita ocupa el lugar del papel doblado que se había quitado; la pidió la persona a cargo (23 de diciembre de
+    # 2026): se entiende que es de donde salió lo que usó.
     objeto_glb("syringe_mp_1", (0.58, 0.0, 0.18), rot=(0, 0.7, 0))
+    bolsita((0.66, 0.0, -0.02), 0.5)
 
 
 def pastillas():

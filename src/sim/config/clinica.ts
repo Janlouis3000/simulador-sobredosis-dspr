@@ -14,6 +14,8 @@ export const CLINICA: ClinicalConfig = {
       'AHA 2025: en un paro, RCP sin demorarla por la naloxona',
       'CDC: la naloxona no revierte la xilazina, pero se administra igual',
       'Persona a cargo del proyecto (30 de noviembre de 2026): efectos visibles de la naloxona (nariz reseca o congestionada, náuseas, vómitos, sudor), abstinencia de golpe, puede no ser efectiva si se usaron otras sustancias y su efecto dura de 20 a 90 minutos; respiración espontánea normal o deficiente: de lado',
+      'Persona a cargo del proyecto (23 de diciembre de 2026): el pulso se verifica antes del CPR; si no respira o jadea pero tiene pulso, no se hace CPR, sino respiraciones de rescate',
+      'AHA 2025, soporte vital básico en adultos: el personal de salud verifica el pulso durante no más de 10 segundos y, si no lo siente con claridad, empieza la RCP. A quien no es personal de salud no le pide tomar el pulso',
     ],
   },
 
@@ -32,6 +34,9 @@ export const CLINICA: ClinicalConfig = {
   // el mismo límite de la v2 entre "muy lenta" y "lenta pero presente". Con 12 la ruta de la posición lateral
   // era casi inalcanzable: la persona despierta antes de llegar a 12. REQUIERE REVISIÓN CLÍNICA.
   respiracionPropiaMinRpm: 8,
+  // Con pulso y hasta esta frecuencia, lo que se observa es que jadea. 2 por minuto es el mínimo que da el motor cuando
+  // falta mucho oxígeno (engine.js, derived). Es solo lo que se describe: la ruta es la misma que si respira muy lento.
+  jadeoMaxRpm: 2,
 
   // Segundos simulados de cada acción: los mismos de la v2, salvo los nuevos marcados.
   tiempos: {
@@ -39,6 +44,7 @@ export const CLINICA: ClinicalConfig = {
     comprobarRespuesta: 10,
     mirarPupilas: 5,
     evaluarRespiracion: 10,
+    verificarPulso: 10, // AHA 2025: no más de 10 segundos. REQUIERE REVISIÓN CLÍNICA
     llamar911: 20,
     administrarNaloxona: 15,
     abrirViaAerea: 10,

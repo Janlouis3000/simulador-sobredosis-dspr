@@ -258,7 +258,7 @@ describe('los cuatro casos con el mismo árbol y el mismo motor', () => {
     expect(p.sim.doses).toHaveLength(0);
     const q = elegir(c, p, 'altavoz_rcp');
     expect(q.nodo).toBe('rcp');
-    expect(q.sim.t).toBeLessThanOrEqual(60);
+    expect(q.sim.t).toBeLessThanOrEqual(70); // con los 10 s de verificar el pulso (23 de diciembre de 2026)
     expect(opcionesDisponibles(c, q).map((o) => o.id)).toEqual(expect.arrayContaining(['rcp_30_2', 'naloxona']));
     const fin = jugar(c, 'cpr_trained', mejor, undefined, q).p;
     const primeraRcp = fin.registro.find((r) => r.opcion === 'rcp_30_2')?.t ?? Infinity;
@@ -480,9 +480,9 @@ describe('vía aérea antes de la naloxona', () => {
   });
 });
 describe('vómito en el árbol: después de la dosis', () => {
-  it(`en 600 partidas al azar el episodio sale al menos ${VOMIT_DELAY} s después de la última dosis que entró, una sola vez`, () => {
+  it(`en 780 partidas al azar el episodio sale al menos ${VOMIT_DELAY} s después de la última dosis que entró, una sola vez`, () => {
     let episodios = 0;
-    for (const caso of Object.values(CASOS_ARBOL)) for (const perfil of PERFILES) for (let i = 0; i < 50; i++) {
+    for (const caso of Object.values(CASOS_ARBOL)) for (const perfil of PERFILES) for (let i = 0; i < 65; i++) {
       const c = ctxDe(caso, { azar: semilla(i + 3) });
       const politica = alAzar(semilla(i * 17 + 11));
       let p = crearPartida(c, perfil);

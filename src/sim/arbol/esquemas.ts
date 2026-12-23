@@ -7,10 +7,10 @@ z.config({ jitless: true });
 const id = z.string().regex(/^[a-z0-9_]+$/, 'solo minúsculas, números y _');
 const clave = z.string().min(3);
 const perfil = z.enum(['cpr_trained', 'basic_responder', 'unsure']);
-const accionCritica = z.enum(['comprobar_respuesta', 'evaluar_respiracion', 'llamar_911', 'naloxona', 'abrir_via_aerea', 'apoyo_respiratorio', 'rcp', 'posicion_lateral', 'vigilar', 'no_dejar_sola', 'segunda_dosis']);
+const accionCritica = z.enum(['comprobar_respuesta', 'evaluar_respiracion', 'verificar_pulso', 'llamar_911', 'naloxona', 'abrir_via_aerea', 'apoyo_respiratorio', 'rcp', 'posicion_lateral', 'vigilar', 'no_dejar_sola', 'segunda_dosis']);
 const clasificacion = z.enum(['responde', 'no_responde', 'respira_normal', 'respira_anormal', 'no_respira', 'acepta_transporte', 'rechaza_transporte']);
 const condicion = z.enum(['intervalo_dosis_cumplido', 'quedan_dispositivos', 'sin_dispositivos', 'falta_intervalo', 'sin_911', 'con_911', 'no_responde', 'sin_naloxona', 'dosis_extra_si_respira', 'dosis_extra_indicada', 'via_aerea_abierta',
-  'signos_criticos', 'de_lado', 'boca_arriba', 'rcp_permitida']);
+  'signos_criticos', 'no_respira_o_jadea', 'pulso_si_hace_falta', 'de_lado', 'boca_arriba', 'rcp_permitida']);
 
 export const EsquemaOpcion = z.object({
   id,
@@ -36,7 +36,7 @@ export const EsquemaOpcion = z.object({
     communication: z.number().optional(),
     requiredActions: z.array(accionCritica).optional(),
     flags: z.array(id).optional(),
-    observa: z.array(z.enum(['respuesta', 'respiracion', 'color', 'pupilas'])).optional(),
+    observa: z.array(z.enum(['respuesta', 'respiracion', 'pulso', 'color', 'pupilas'])).optional(),
     observacionKey: clave.optional(),
   }).strict().optional(),
 }).strict();
@@ -62,7 +62,7 @@ export const EsquemaArbol = z.object({
   inicio: id,
   nodes: z.array(EsquemaNodo).min(1),
   interrupciones: z.partialRecord(z.enum(['arrest', 'rosc', 'vomit', 'awake', 'ems', 'death', 'timeout', 'arcadas']), id),
-  reglas: z.object({ posicion: z.boolean().optional(), senalesVomito: z.boolean().optional(), efectosNaloxona: z.boolean().optional() }).strict().optional(),
+  reglas: z.object({ posicion: z.boolean().optional(), senalesVomito: z.boolean().optional(), efectosNaloxona: z.boolean().optional(), pulso: z.boolean().optional() }).strict().optional(),
 }).strict();
 
 export const EsquemaCaso = z.object({

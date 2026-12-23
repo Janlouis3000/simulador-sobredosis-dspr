@@ -12,6 +12,7 @@ export type Genero = 'm' | 'f';
 export type AccionCritica =
   | 'comprobar_respuesta'
   | 'evaluar_respiracion'
+  | 'verificar_pulso'
   | 'llamar_911'
   | 'naloxona'
   | 'abrir_via_aerea'
@@ -33,7 +34,7 @@ export type Clasificacion =
 export type EventoArbol = EventoMotor | 'arcadas';
 
 /** Lo que se observa al revisar a la persona (evaluación sin orden fijo del árbol v2). */
-export type Observable = 'respuesta' | 'respiracion' | 'color' | 'pupilas';
+export type Observable = 'respuesta' | 'respiracion' | 'pulso' | 'color' | 'pupilas';
 
 export type Condicion =
   | 'intervalo_dosis_cumplido'
@@ -58,6 +59,10 @@ export type Condicion =
   | 'via_aerea_abierta'
   /** Ya se revisaron los signos críticos del caso (CaseDefinition.signosCriticos). */
   | 'signos_criticos'
+  /** Al revisar la respiración se vio que no respira o que jadea: hay que verificar el pulso. */
+  | 'no_respira_o_jadea'
+  /** Si no respira o jadea, ya se verificó el pulso (regla `pulso` del árbol v2). Si respira, siempre se cumple. */
+  | 'pulso_si_hace_falta'
   /** La persona está de lado / boca arriba (posición del motor). */
   | 'de_lado'
   | 'boca_arriba'
@@ -148,9 +153,10 @@ export interface DecisionTree {
   interrupciones: Partial<Record<EventoArbol, string>>;
   /**
    * Reglas que solo usa el árbol v2 (prueba vertical del caso 1). posicion: la posición sale de sim/posicion.ts.
-   * senalesVomito: las señales de vómito interrumpen antes del vómito.
+   * senalesVomito: las señales de vómito interrumpen antes del vómito. pulso: si no respira o jadea, el pulso se verifica
+   * antes del CPR.
    */
-  reglas?: { posicion?: boolean; senalesVomito?: boolean; efectosNaloxona?: boolean };
+  reglas?: { posicion?: boolean; senalesVomito?: boolean; efectosNaloxona?: boolean; pulso?: boolean };
 }
 
 export interface LearningObjective { id: string; textKey: string }
@@ -193,11 +199,13 @@ export interface ClinicalConfig {
   respiracionNormalMinRpm: number;
   respiracionMuyLentaRpm: number;
   respiracionPropiaMinRpm: number;
+  jadeoMaxRpm: number;
   tiempos: {
     seguridadEscena: number;
     comprobarRespuesta: number;
     mirarPupilas: number;
     evaluarRespiracion: number;
+    verificarPulso: number;
     llamar911: number;
     administrarNaloxona: number;
     abrirViaAerea: number;
