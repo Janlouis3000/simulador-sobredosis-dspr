@@ -1,17 +1,19 @@
-// Pantalla de controles: una tarjeta por forma de usar el simulador (ratón, pantalla táctil y teclado), cada una con
+// Controles del simulador (parte del tutorial): una tarjeta por forma de usar el simulador (ratón, pantalla táctil y teclado), cada una con
 // su dibujo y sus gestos. Los dibujos son decorativos (aria-hidden): el texto de la tarjeta dice lo mismo.
 import type { ReactElement } from 'react';
 import { useT } from '../idioma';
 
 const NAVY = '#1C2854', GOLD = '#e5bc44', SKY = '#8ACFF3', LINEA = '#c5cbd9', FONDO = '#eef1f6', PIEL = '#d9a57f';
 
-/** Icono redondo de la escena (como los que salen sobre la persona). */
-function Marca({ x, y }: { x: number; y: number }) {
+/** Dos opciones de la lista; la de arriba, señalada. */
+function Opciones({ x, y, w }: { x: number; y: number; w: number }) {
   return (
     <g>
-      <circle cx={x} cy={y} r={21} fill="none" stroke={GOLD} strokeWidth={3} opacity={0.55} />
-      <circle cx={x} cy={y} r={16} fill={NAVY} stroke="#fff" strokeWidth={3} />
-      <path d={`M${x - 6} ${y + 1} h12 M${x} ${y - 5} v12`} stroke="#fff" strokeWidth={3} strokeLinecap="round" />
+      <rect x={x - 4} y={y - 4} width={w + 8} height={30} rx={8} fill="none" stroke={GOLD} strokeWidth={3} />
+      <rect x={x} y={y} width={w} height={22} rx={5} fill={NAVY} />
+      <path d={`M${x + 9} ${y + 11} h${w - 24}`} stroke="#fff" strokeWidth={4} strokeLinecap="round" />
+      <rect x={x} y={y + 32} width={w} height={22} rx={5} fill="#fff" stroke={NAVY} strokeWidth={2} />
+      <path d={`M${x + 9} ${y + 43} h${w - 34}`} stroke={LINEA} strokeWidth={4} strokeLinecap="round" />
     </g>
   );
 }
@@ -23,9 +25,9 @@ function Doble({ d, m }: { d: string; m: string }) {
 function Raton({ m }: { m: string }) {
   return (
     <g>
-      <Marca x={52} y={50} />
+      <Opciones x={14} y={24} w={78} />
       {/* Puntero */}
-      <path d="M58 54 L58 82 L65 75 L70 87 L75 85 L70 73 L80 73 Z" fill="#fff" stroke={NAVY} strokeWidth={2.5} strokeLinejoin="round" />
+      <path d="M60 38 L60 66 L67 59 L72 71 L77 69 L72 57 L82 57 Z" fill="#fff" stroke={NAVY} strokeWidth={2.5} strokeLinejoin="round" />
       {/* Ratón: el botón izquierdo (clic) va en dorado */}
       <rect x={122} y={14} width={58} height={92} rx={29} fill="#fff" stroke={NAVY} strokeWidth={3} />
       <path d="M151 14 H151 A29 29 0 0 0 122 43 V52 H151 Z" fill={GOLD} stroke={NAVY} strokeWidth={3} strokeLinejoin="round" />
@@ -46,8 +48,8 @@ function Tactil({ m }: { m: string }) {
       <rect x={64} y={4} width={72} height={112} rx={12} fill="#fff" stroke={NAVY} strokeWidth={3} />
       <rect x={71} y={14} width={58} height={86} rx={4} fill={FONDO} />
       <circle cx={100} cy={108} r={2.5} fill={NAVY} />
-      <Marca x={100} y={48} />
-      {/* Dedo que toca el icono */}
+      <Opciones x={77} y={32} w={46} />
+      {/* Dedo que toca la opción */}
       <path d="M104 52 Q98 54 99 62 L104 96 Q106 104 116 102 L128 98 Q134 96 132 88 L122 58 Q118 50 110 51 Z" fill={PIEL} stroke={NAVY} strokeWidth={2.5} strokeLinejoin="round" />
       <path d="M103 58 Q108 54 114 56" fill="none" stroke={NAVY} strokeWidth={2} strokeLinecap="round" />
       {/* Deslizar: girar */}
@@ -107,7 +109,7 @@ export function Controles() {
               </defs>
               <Dibujo m={`ctl-punta-${id}`} />
             </svg>
-            <h2>{t(`controles.${id}`)}</h2>
+            <h3>{t(`controles.${id}`)}</h3>
             <ul className="gestos">{gestos.map((g) => <li key={g}>{t(`controles.gesto.${g}`)}</li>)}</ul>
             <p>{t(`controles.${id}.texto`)}</p>
           </li>

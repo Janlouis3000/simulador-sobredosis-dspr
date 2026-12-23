@@ -3,12 +3,12 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect } from '@playwright/test';
 import type { FrameLocator, Page } from '@playwright/test';
 
-/** Del menú a la simulación: Jugar → Escoger escenario → tarjeta del caso → (modo) → Comenzar. */
-export async function entrar(raiz: Page | FrameLocator, caso: RegExp = /^Fentanilo/, modo?: RegExp): Promise<void> {
+/** Del menú a la simulación: Jugar → Escoger escenario → tarjeta del caso → (perfil) → Comenzar. */
+export async function entrar(raiz: Page | FrameLocator, caso: RegExp = /^Fentanilo/, perfil?: RegExp): Promise<void> {
   await raiz.getByRole('button', { name: 'Jugar' }).click();
   await raiz.getByRole('button', { name: 'Escoger escenario' }).click();
   await raiz.getByRole('button', { name: caso }).click();
-  if (modo) await raiz.getByLabel(modo).check();
+  if (perfil) await raiz.getByLabel(perfil).check();
   await raiz.getByRole('button', { name: 'Comenzar' }).click();
 }
 
@@ -57,17 +57,16 @@ export async function focoEnTitulo(page: Page): Promise<string> {
 export async function jugarHastaInforme(page: Page): Promise<void> {
   const PREF = [/otra dosis/, /^Empezar la RCP/, /RCP de inmediato/, /inclinarle la cabeza/, /respiraciones de rescate/, /Mantenerle la barbilla/,
     /^Ponerla de lado, con/, /limpiarle la boca/, /^Quedarse a su lado/, /hasta que llegue la ambulancia/, /^Llamar al 9-1-1 y poner/, /^Llamar al 9-1-1 en altavoz$/,
-    /frotarle el centro/, /mirar el pecho/, /Mirar rápido/, /Seguir ayudándole/, /naloxona rápido/,
+    /frotarle el centro/, /^Verificar la respiración/, /Mirar rápido/, /Seguir ayudándole/, /naloxona rápido/,
     // Caso 1 (árbol v2): evaluación libre, señales de vómito y transporte.
-    /^Ya se sabe si responde/, /^Ponerla de lado ahora/, /^Ponerla de lado de inmediato/, /^Explicarle con calma/];
+    /^Continuar con los próximos pasos/, /^Ponerla de lado ahora/, /^Ponerla de lado de inmediato/, /^Explicarle con calma/];
   const BUENAS = /^Pulgar en el émbolo|^Nada: viene|^Introducir|Hablarle bajo|Eso que sientes|Te entiendo|Don Ramón, mire|Eso es por el medicamento|No es molestia|Estás a salvo|Es normal sentirse/;
   for (let i = 0; i < 80; i++) {
     if (await page.locator('.informe').count()) return;
     const botones = page.locator('main button');
     const textos = await botones.allInnerTexts();
     const pick = (re: RegExp) => textos.findIndex((t) => re.test(t.trim()));
-    let k = pick(/^Omitir demostración$/);
-    if (k < 0) k = pick(/^(Siguiente|Dar la naloxona|Usar un dispositivo nuevo|Seguir|Continuar)$/);
+    let k = pick(/^(Siguiente|Dar la naloxona|Usar un dispositivo nuevo|Seguir|Continuar)$/);
     if (k < 0) k = pick(BUENAS);
     if (k < 0) for (const re of PREF) { k = pick(re); if (k >= 0) break; }
     if (k < 0) throw new Error(`Sin opción conocida: ${textos.join(' / ')}`);

@@ -3,8 +3,9 @@
 // configuración clínica: si cambian allí, cambian aquí.
 import { EMS_DELAY, T_LIMIT } from '../../engine';
 import { CLINICA } from '../../sim/config/clinica';
-import { formatoCosto, formatoTiempo } from '../../sim/tiempo';
+import { formatoTiempo } from '../../sim/tiempo';
 import { useT } from '../idioma';
+import { VARS_TIEMPO } from '../temporizador';
 
 type Accion = keyof typeof CLINICA.tiempos;
 const AYUDAN: Accion[] = ['comprobarRespuesta', 'evaluarRespiracion', 'mirarPupilas', 'llamar911', 'abrirViaAerea',
@@ -16,7 +17,7 @@ const DESENLACES = ['sobrevive', 'dano', 'riesgo', 'muerte'];
 export function Instrucciones() {
   const { t } = useT();
   const vars = {
-    ejemplo: formatoCosto(CLINICA.tiempos.respiracionesRescate),
+    ...VARS_TIEMPO,
     ambulancia: EMS_DELAY / 60,
     dosis: CLINICA.intervaloSegundaDosisS / 60,
     limite: T_LIMIT / 60,
@@ -37,7 +38,7 @@ export function Instrucciones() {
       <div className="instrucciones">
         <section className="panel" aria-labelledby="ins-tiempo">
           <h2 id="ins-tiempo">{t('instrucciones.tiempo.titulo')}</h2>
-          {lista(['instrucciones.tiempo.1', 'instrucciones.tiempo.2', 'instrucciones.tiempo.3', 'instrucciones.tiempo.4'])}
+          {lista(['instrucciones.tiempo.1', 'instrucciones.tiempo.2', 'instrucciones.tiempo.3', 'instrucciones.tiempo.4', 'instrucciones.tiempo.5'])}
         </section>
         <section className="panel" aria-labelledby="ins-duracion">
           <h2 id="ins-duracion">{t('instrucciones.duracion.titulo')}</h2>

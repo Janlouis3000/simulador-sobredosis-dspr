@@ -19,8 +19,6 @@ export const EsquemaOpcion = z.object({
   feedbackKey: clave.optional(),
   calidad: z.enum(['correcta', 'aceptable', 'incorrecta']),
   perfiles: z.array(perfil).min(1).optional(),
-  ancla: z.enum(['cabeza', 'ojos', 'boca', 'pecho', 'cadera', 'mano', 'piernas', 'telefono', 'kit']).optional(),
-  icono: z.enum(['mano', 'voz', 'ojo', 'respirar', 'telefono', 'naloxona', 'corazon', 'lado', 'reloj', 'gota', 'via']).optional(),
   requiere: z.array(condicion).optional(),
   ocultarSiFlags: z.array(id).optional(),
   effects: z.object({
@@ -57,8 +55,6 @@ export const EsquemaNodo = z.object({
   requiere911: z.boolean().optional(),
   esPrimeraDosis: z.boolean().optional(),
   requiereRevisionClinica: z.boolean().optional(),
-  fase: z.enum(['evaluar', 'ayuda', 'apoyo', 'despertar']).optional(),
-  pistaKey: clave.optional(),
 }).strict();
 
 export const EsquemaArbol = z.object({
@@ -66,7 +62,7 @@ export const EsquemaArbol = z.object({
   inicio: id,
   nodes: z.array(EsquemaNodo).min(1),
   interrupciones: z.partialRecord(z.enum(['arrest', 'rosc', 'vomit', 'awake', 'ems', 'death', 'timeout', 'arcadas']), id),
-  reglas: z.object({ posicion: z.boolean().optional(), senalesVomito: z.boolean().optional(), tiempos: z.boolean().optional(), efectosNaloxona: z.boolean().optional() }).strict().optional(),
+  reglas: z.object({ posicion: z.boolean().optional(), senalesVomito: z.boolean().optional(), efectosNaloxona: z.boolean().optional() }).strict().optional(),
 }).strict();
 
 export const EsquemaCaso = z.object({

@@ -3,28 +3,40 @@ import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { entrar, revisarAccesibilidad, vigilarConsola } from './util';
 
-/** Dónde está en la pantalla el icono de un paso: cambia cuando se mueve la cámara. */
-const lugar = (page: Page) => page.locator('.marca').first().evaluate((e) => (e as HTMLElement).style.transform);
+type Miniatura = number[];
+/** La escena en 32 × 20 puntos, para notar que la cámara se movió. */
+async function mirar(page: Page): Promise<Miniatura> {
+  const png = [...await page.locator('.escena3d canvas').screenshot()];
+  return page.evaluate(async (bytes) => {
+    const c = new OffscreenCanvas(32, 20), k = c.getContext('2d') as OffscreenCanvasRenderingContext2D;
+    k.drawImage(await createImageBitmap(new Blob([new Uint8Array(bytes)], { type: 'image/png' })), 0, 0, 32, 20);
+    return [...k.getImageData(0, 0, 32, 20).data];
+  }, png);
+}
+/** Diferencia media por punto (0 a 255). La respiración mueve muy poco la imagen; girar o acercar, mucho. */
+const cambio = (a: Miniatura, b: Miniatura) => a.reduce((s, v, i) => s + Math.abs(v - (b[i] ?? 0)), 0) / a.length;
 
-async function hastaIconos(page: Page): Promise<void> {
+async function hastaElPaso(page: Page): Promise<void> {
   await page.locator('.cargando-escena').waitFor({ state: 'detached', timeout: 30_000 });
   for (let i = 0; i < 2; i++) await page.getByRole('button', { name: 'Continuar' }).click();
   await page.getByRole('button', { name: /Mirar rápido/ }).click();
-  await expect(page.locator('.marca').first()).toHaveCSS('visibility', 'visible');
 }
 
 test('los botones giran y acercan la cámara, también con el teclado', async ({ page }) => {
   const errores = vigilarConsola(page);
   await page.goto('arbol.html?persona=h1');
   await entrar(page);
-  await hastaIconos(page);
-  let antes = await lugar(page);
+  await hastaElPaso(page);
+  let antes = await mirar(page);
+  await page.waitForTimeout(1200);
+  expect(cambio(antes, await mirar(page)), 'sin tocar nada').toBeLessThan(1);
   for (const n of ['Girar la cámara a la izquierda', 'Girar la cámara a la derecha', 'Acercar la cámara', 'Alejar la cámara']) {
     await page.getByRole('button', { name: n }).focus();
     await page.keyboard.press('Enter');
-    await expect.poll(() => lugar(page), n).not.toBe(antes);
     await page.waitForTimeout(1200);
-    antes = await lugar(page);
+    const despues = await mirar(page);
+    expect(cambio(antes, despues), n).toBeGreaterThan(2);
+    antes = despues;
   }
   await page.getByRole('button', { name: 'Pecho', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Pecho', exact: true })).toHaveAttribute('aria-pressed', 'true');
@@ -36,7 +48,7 @@ test('los botones giran y acercan la cámara, también con el teclado', async ({
 test('pantalla completa muestra la escena y las opciones, y se puede salir', async ({ page }) => {
   await page.goto('arbol.html?persona=h1');
   await entrar(page);
-  await hastaIconos(page);
+  await hastaElPaso(page);
   await page.getByRole('button', { name: 'Pantalla completa', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Salir de pantalla completa' })).toBeVisible();
   expect(await page.evaluate(() => document.fullscreenElement?.className)).toBe('sim-arbol');
@@ -50,7 +62,7 @@ test.describe('teléfono', () => {
   test('la escena sigue a la vista al bajar y no tapa el título del paso', async ({ page }) => {
     await page.goto('arbol.html?persona=a1');
     await entrar(page, /^Pastilla/);
-    await hastaIconos(page);
+    await hastaElPaso(page);
     // Deslizar hacia arriba o abajo sobre la escena mueve la página.
     await expect(page.locator('.escena3d canvas')).toHaveCSS('touch-action', 'pan-y');
     const revisar = async () => {

@@ -1,5 +1,5 @@
 // Procedimiento completo de la RCP (lo pidió el equipo de prevención, diciembre de 2026). Los pasos y las fuentes están
-// en content/recursos.ts; los textos, en es-PR.json. Se ve en el menú, en el informe y, en modo guiado, durante la RCP.
+// en content/recursos.ts; los textos, en es-PR.json. Se ve en el menú, en el informe y durante la RCP.
 import { FUENTES_RCP, PASOS_RCP } from '../../content/recursos';
 import { useT } from '../idioma';
 

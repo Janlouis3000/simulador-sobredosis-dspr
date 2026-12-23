@@ -1,11 +1,11 @@
 // Árbol v2 (prueba vertical de la fase 2, caso 1): evaluación sin orden fijo, posición del cuerpo, señales de
-// vómito, tiempo de cada acción y transporte declinado después de una explicación respetuosa.
+// vómito y transporte declinado después de una explicación respetuosa.
 import { describe, expect, it } from 'vitest';
 import es from '../../content/locales/es-PR.json';
 import { DIALOGOS } from '../../arbol/contexto';
 import { CASOS_ARBOL, FENTANILO, PASTILLAS, TARDIO, XILAZINA } from '../casos/casos';
 import { CLINICA } from '../config/clinica';
-import { cumple, crearPartida, elegir, nodo, opcionesDisponibles, perfilDialogo, responderDialogo, seguirDialogo } from '../interprete';
+import { avanzarInformacion, cumple, crearPartida, elegir, nodo, opcionesDisponibles, perfilDialogo, responderDialogo, seguirDialogo } from '../interprete';
 import { alAzar, ctxDe, jugar, mejor, semilla } from '../prueba-util';
 import { calcularResultado } from '../retro';
 import { faltaParaDosis } from '../observaciones';
@@ -373,6 +373,22 @@ describe('recorrido al azar del árbol v2', () => {
     // lateral: ningún caso empieza respirando normalmente; se prueba aparte.
     const faltan = ARBOL_V2.nodes.filter((n) => n.type !== 'assessment' && !nodos.has(n.id) && !['aviso', 'lateral'].includes(n.id)).map((n) => n.id);
     expect(faltan).toEqual([]);
+  });
+  it('si entra en paro y nadie ha llamado, se ofrece llamar al 9-1-1 antes de la RCP; si ya se llamó, va directo a la RCP', () => {
+    for (const perfil of PERFILES) {
+      let p = hasta('evaluar', perfil);
+      for (let i = 0; i < 60 && p.nodo !== 'paro'; i++) p = elegir(ctx, p, 'dormir');
+      expect(p.nodo, perfil).toBe('paro');
+      const llamar = avanzarInformacion(ctx, p);
+      expect(llamar.nodo).toBe('llamar_paro');
+      const buena = opcionesDisponibles(ctx, llamar).find((o) => o.calidad === 'correcta');
+      const rcp = elegir(ctx, llamar, buena?.id ?? '');
+      expect(rcp.sim.called911).not.toBeNull();
+      expect(rcp.nodo).toBe('rcp');
+      const ya = structuredClone(p);
+      ya.sim.called911 = 0;
+      expect(avanzarInformacion(ctx, ya).nodo).toBe('rcp');
+    }
   });
   it('si al evaluar no respira o solo jadea (paro), se llama en altavoz y se empieza la RCP', () => {
     let p = structuredClone(hasta('evaluar'));

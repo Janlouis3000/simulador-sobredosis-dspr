@@ -13,7 +13,7 @@ Simulador educativo en español para adiestramiento comunitario, de la División
 - **Contactos:** solo los que aparecen en `CLAUDE.md`. No inventes teléfonos, correos ni enlaces.
 - **Idioma:** español formal de Puerto Rico, lenguaje sencillo y sin estigma. Se dice "persona que usa sustancias", no "adicto". A la persona usuaria se le habla de usted.
 - **Marca DSPR:** azul marino `#1C2854`, dorado `#e5bc44`, celeste `#8ACFF3`, gris `#cccccc`; Poppins para el texto y Cinzel para títulos. Los logos no se deforman ni se recolorean.
-- **Accesibilidad (WCAG 2.2 AA):** HTML semántico, botones reales, foco al título de cada paso, objetivos táctiles de 44 px, `prefers-reduced-motion`. Los iconos de la escena 3D repiten la lista de opciones y van con `aria-hidden`.
+- **Accesibilidad (WCAG 2.2 AA):** HTML semántico, botones reales, foco al título de cada paso, objetivos táctiles de 44 px, `prefers-reduced-motion`. El temporizador se puede pausar y extender (2.2.1).
 - **Privacidad y seguridad:** sin datos que identifiquen a la persona, sin servicios externos nuevos y sin `eval` ni `new Function` (el sitio lleva política de seguridad de contenido).
 
 ## Dónde está cada cosa

@@ -1,5 +1,5 @@
-// Texto de cada decisión guardada en el registro de una partida: lo que se escogió y su explicación. Lo usan el
-// resumen de cada fase y el informe final (en el modo sin guía, es ahí donde se ven las explicaciones).
+// Texto de cada decisión guardada en el registro de una partida: lo que se escogió y su explicación. Lo usa el
+// informe final, que es donde se ven las explicaciones.
 import { nodo } from '../sim/interprete';
 import type { Contexto } from '../sim/interprete';
 import type { EntradaRegistro } from '../sim/tipos';

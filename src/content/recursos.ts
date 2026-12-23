@@ -1,6 +1,6 @@
 // Recursos de ayuda de la División (los de CLAUDE.md; no se inventan otros), pasos de la naloxona y pasos de la RCP.
 // Son datos: los muestra un componente con enlaces reales, sin innerHTML.
-import type { ContactResource, NaloxoneStep, NaloxoneVisualAsset } from '../sim/tipos';
+import type { ContactResource, NaloxoneStep } from '../sim/tipos';
 
 export const CONTACTOS: ContactResource[] = [
   { id: 'napro', labelKey: 'contacto.napro', value: '787-765-2929, ext. 2253', href: 'tel:+17877652929,2253', type: 'phone' },
@@ -38,8 +38,3 @@ export const FUENTES_RCP = [
   { id: 'aha', href: 'https://cpr.heart.org/en/resuscitation-science/cpr-and-ecc-guidelines/adult-and-pediatric-special-circumstances-of-resuscitation/' },
 ];
 
-// Modelos 3D de la demostración: todavía no hay GLB del dispositivo, la cabeza ni la mano. Sin URLs, la interfaz
-// usa la secuencia ilustrada (fallbackImages son los id de las ilustraciones SVG de components/IlustracionNaloxona).
-export const ASSET_NALOXONA: NaloxoneVisualAsset = {
-  fallbackImages: PASOS_NALOXONA.map((p) => p.ilustracion),
-};

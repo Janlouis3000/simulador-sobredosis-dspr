@@ -9,6 +9,8 @@ export interface DecisionInforme { opcion: string; explicacion: string; calidad:
 
 interface Props {
   resultado: SimulationResult;
+  /** Tiempo real que se usó, sin las pausas. */
+  segundosReales: number;
   lecciones: string[];
   /** Cada decisión del registro, en orden, con su explicación (también las de la práctica de naloxona). */
   decisiones: DecisionInforme[];
@@ -99,7 +101,7 @@ export function Triada() {
   );
 }
 
-export function Informe({ resultado: r, lecciones, decisiones, onRepetir, onOtro, onRepasar, onRcp }: Props) {
+export function Informe({ resultado: r, segundosReales, lecciones, decisiones, onRepetir, onOtro, onRepasar, onRcp }: Props) {
   const { t } = useT();
   const titulo = useRef<HTMLHeadingElement>(null);
   useEffect(() => { titulo.current?.focus(); }, []);
@@ -143,11 +145,12 @@ export function Informe({ resultado: r, lecciones, decisiones, onRepetir, onOtro
             <dt>{t('resultado.t_apoyo')}</dt><dd>{tiempo(r.tiempos.primerApoyo)}</dd>
             <dt>{t('resultado.t_total')}</dt><dd>{mmss(r.tiempos.total)}</dd>
           </dl>
+          <p><b>{t('resultado.t_real')}:</b> {mmss(segundosReales)}</p>
         </section>
       </div>
 
       {decisiones.length > 0 && (
-        <details className="panel decisiones">
+        <details className="panel decisiones" open>
           <summary>{t('resultado.decisiones')}</summary>
           <ol className="checklist">
             {decisiones.map((d, i) => {

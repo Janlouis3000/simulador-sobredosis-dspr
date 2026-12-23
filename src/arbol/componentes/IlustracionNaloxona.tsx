@@ -11,19 +11,37 @@ const EMBOLO = '#c2185b', CUERPO = '#ffffff', SOMBRA = '#dfe5f0';
 
 type Mano = 'ninguna' | 'pulgar' | 'completa';
 
+/** Un dedo: un trazo grueso con contorno. `pliegues` son las rayas de las articulaciones y `base` ([x, y, radio]) borra el contorno donde nace de la palma. */
+function Dedo({ d, ancho = 16, pliegues, base }: { d: string; ancho?: number; pliegues?: string; base?: [number, number, number] }) {
+  return (
+    <g fill="none" strokeLinecap="round">
+      <path d={d} stroke={NAVY} strokeWidth={ancho + 4} />
+      <path d={d} stroke={MANO} strokeWidth={ancho} />
+      {base && <circle cx={base[0]} cy={base[1]} r={base[2]} fill={MANO} />}
+      {pliegues && <path d={pliegues} stroke={MANO_SOMBRA} strokeWidth={1.6} />}
+    </g>
+  );
+}
+
 /**
  * Dispositivo de pie: (x, y) es la punta de la boquilla; el cuerpo queda hacia abajo. `presion` (0 a 1) sube el
- * émbolo. `mano` dibuja el pulgar en el émbolo y, si es 'completa', el índice y el dedo del corazón a cada lado
- * de la boquilla (protocolo DSPR, paso 5).
+ * émbolo. `mano` dibuja una mano derecha vista por la palma: el pulgar en el émbolo y, si es 'completa', el índice y
+ * el dedo del corazón a cada lado de la boquilla (protocolo DSPR, paso 5); con 'pulgar', esos dos dedos siguen abiertos.
  */
 function Dispositivo({ x, y, rot = 0, escala = 1, presion = 0, mano = 'ninguna' }: { x: number; y: number; rot?: number; escala?: number; presion?: number; mano?: Mano }) {
   const sube = 9 * presion;
   return (
     <g transform={`translate(${x} ${y}) rotate(${rot}) scale(${escala})`} strokeLinejoin="round">
-      {/* Palma, detrás del dispositivo */}
-      {mano === 'completa' && <path d="M-27 46 Q-32 70 -22 92 Q-10 108 12 104 Q30 98 29 74 L27 46 Z" fill={MANO_SOMBRA} stroke={NAVY} strokeWidth={2} />}
-      {/* Puño de la manga (dorada, como en el paso de vigilar) */}
-      {mano === 'completa' && <path d="M-25 100 Q-6 115 24 102 L28 126 Q-2 136 -28 120 Z" fill={MANGA} stroke={NAVY} strokeWidth={2} />}
+      {/* Detrás del dispositivo: manga, palma y los dedos anular y meñique doblados */}
+      {mano !== 'ninguna' && (
+        <g>
+          <path d="M-20 114 Q2 120 24 113 L28 134 Q2 142 -24 135 Z" fill={MANGA} stroke={NAVY} strokeWidth={2} />
+          <path d="M-18 117 Q-20 108 -30 98 Q-42 84 -37 62 Q-30 50 0 50 Q30 50 36 64 Q42 82 32 98 Q24 108 23 116 Q2 122 -18 117 Z" fill={MANO} stroke={NAVY} strokeWidth={2} />
+          <path d="M-20 84 Q-10 100 -8 114" fill="none" stroke={MANO_SOMBRA} strokeWidth={1.6} strokeLinecap="round" />
+          <Dedo d="M-31 104 Q-41 101 -39 92" ancho={12} pliegues="M-36 97 L-31 101" />
+          <Dedo d="M-34 90 Q-46 86 -43 74" ancho={14} pliegues="M-41 81 L-35 86" />
+        </g>
+      )}
       {/* Émbolo */}
       <rect x={-6.5} y={50 - sube} width={13} height={30} rx={4} fill={EMBOLO} stroke={NAVY} strokeWidth={2} />
       {/* Cuerpo: hombros para los dedos y dos patas, con el émbolo en el medio */}
@@ -33,21 +51,21 @@ function Dispositivo({ x, y, rot = 0, escala = 1, presion = 0, mano = 'ninguna' 
       {/* Boquilla */}
       <path d="M-6.5 32 L-6.5 7 Q-6.5 0 0 0 Q6.5 0 6.5 7 L6.5 32 Z" fill={CUERPO} stroke={NAVY} strokeWidth={2.2} />
       <path d="M2.5 6 L2.5 28" stroke={SOMBRA} strokeWidth={2.5} strokeLinecap="round" />
-      {/* Índice y dedo del corazón, sobre los hombros del cuerpo */}
+      {/* Índice (derecha) y dedo del corazón (izquierda) */}
       {mano === 'completa' && (
-        <g fill={MANO} stroke={NAVY} strokeWidth={2}>
-          <path d="M-29 56 L-29 26 Q-29 17 -21 17 Q-13 17 -13 26 L-13 44 Q-20 47 -29 56 Z" />
-          <path d="M29 56 L29 26 Q29 17 21 17 Q13 17 13 26 L13 44 Q20 47 29 56 Z" />
-          <path d="M-25 22 Q-21 19 -17 22 M17 22 Q21 19 25 22" fill="none" strokeWidth={1.5} strokeLinecap="round" />
-        </g>
+        <>
+          <Dedo base={[-26, 80, 9]} d="M-30 74 L-36 50 Q-38 27 -17 22" pliegues="M-41 57 L-31 55 M-37 33 L-28 38" />
+          <Dedo base={[27, 81, 8.5]} d="M30 74 L35 52 Q37 30 17 24" pliegues="M30 56 L40 59 M28 39 L36 35" />
+        </>
       )}
-      {/* Pulgar, debajo del émbolo */}
-      {mano !== 'ninguna' && (
-        <g>
-          <path d={`M-13 ${81 - sube} Q-14 ${74 - sube} -4 ${74 - sube} L12 ${74 - sube} Q22 ${76 - sube} 24 ${86 - sube} L26 104 L-2 104 Q-12 96 -13 ${81 - sube} Z`} fill={MANO} stroke={NAVY} strokeWidth={2} />
-          <path d={`M-7 ${79 - sube} Q0 ${76 - sube} 8 ${79 - sube}`} fill="none" stroke={NAVY} strokeWidth={1.5} strokeLinecap="round" />
-        </g>
+      {mano === 'pulgar' && (
+        <>
+          <Dedo base={[-26, 78, 9]} d="M-30 72 L-44 48 Q-50 32 -42 15" pliegues="M-49 50 L-40 46 M-53 32 L-43 32" />
+          <Dedo base={[27, 79, 8.5]} d="M30 73 L43 52 Q50 37 43 21" pliegues="M39 50 L48 54 M43 36 L53 37" />
+        </>
       )}
+      {/* Pulgar: la yema debajo del émbolo */}
+      {mano !== 'ninguna' && <Dedo d={`M29 101 Q18 ${95 - sube / 2} 0 ${90.5 - sube}`} ancho={18} base={[23, 105, 9]} pliegues={`M17 ${88 - sube / 2} L13 ${98 - sube / 2}`} />}
     </g>
   );
 }
@@ -93,15 +111,15 @@ const ESCENAS: Record<string, (m: string) => ReactElement> = {
   ),
   no_probar: () => (
     <g>
-      <Dispositivo x={62} y={44} mano="completa" presion={1} escala={0.86} />
-      <Rocio x={62} y={34} />
+      <Dispositivo x={60} y={30} mano="completa" presion={1} escala={0.8} />
+      <Rocio x={60} y={20} />
       <circle cx={146} cy={62} r={34} fill="#fff" stroke={ROJO} strokeWidth={7} />
       <path d="M123 39 L169 85" stroke={ROJO} strokeWidth={7} strokeLinecap="round" />
       <Dispositivo x={146} y={38} escala={0.6} />
     </g>
   ),
-  pulgar: (m) => (<g><Dispositivo x={100} y={14} mano="pulgar" /><Flecha m={m} d="M150 116 Q146 100 130 96" /></g>),
-  dedos: (m) => (<g><Dispositivo x={100} y={14} mano="completa" /><Flecha m={m} d="M40 20 Q56 22 66 36" /><Flecha m={m} d="M160 20 Q144 22 134 36" /></g>),
+  pulgar: (m) => (<g><Dispositivo x={100} y={0} mano="pulgar" /><Flecha m={m} d="M36 122 Q58 118 84 100" /></g>),
+  dedos: (m) => (<g><Dispositivo x={100} y={0} mano="completa" /><Flecha m={m} d="M40 0 Q58 0 71 10" /><Flecha m={m} d="M160 0 Q142 0 129 11" /></g>),
   cabeza: (m) => (<g><Piso /><PerfilAcostado pose="inclinada" /><Flecha m={m} d="M52 34 Q30 44 26 70" /></g>),
   introducir: (m) => (<g><Piso /><PerfilAcostado /><Dispositivo {...EN_NARIZ} mano="completa" /><Flecha m={m} d="M192 12 L167 40" /></g>),
   presionar: (m) => (<g><Piso /><PerfilAcostado /><Dispositivo {...EN_NARIZ} mano="completa" presion={1} /><Flecha m={m} d="M190 2 L176 18" /></g>),
@@ -114,7 +132,7 @@ const ESCENAS: Record<string, (m: string) => ReactElement> = {
       <circle cx={50} cy={58} r={32} fill="#fff" stroke={NAVY} strokeWidth={3} />
       <path d="M50 58 L50 36 M50 58 L66 66" stroke={NAVY} strokeWidth={4} strokeLinecap="round" />
       <text x={50} y={116} textAnchor="middle" fontSize={17} fontWeight={700} fill={NAVY} fontFamily="Poppins, sans-serif">3 min</text>
-      <Flecha m={m} d="M90 58 H112" />
+      <Flecha m={m} d="M88 58 H102" />
       <Blister x={156} y={12}><Dispositivo x={0} y={20} escala={0.86} /></Blister>
     </g>
   ),

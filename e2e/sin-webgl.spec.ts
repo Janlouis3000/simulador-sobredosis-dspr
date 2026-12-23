@@ -6,7 +6,7 @@ test('árbol: funciona completo sin WebGL', async ({ page }) => {
   await page.goto('arbol.html');
   expect(await page.evaluate(() => !!document.createElement('canvas').getContext('webgl'))).toBe(false);
   await entrar(page);
-  // Sin WebGL no hay escena 3D ni iconos: queda la lista de opciones, que es la equivalente accesible.
+  // Sin WebGL no hay escena 3D: queda la lista de opciones.
   await expect(page.locator('.escena3d')).toHaveCount(0);
   await expect(page.locator('#paso-titulo')).toHaveText('Antes de empezar');
   await jugarHastaInforme(page);

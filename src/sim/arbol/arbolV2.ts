@@ -4,7 +4,6 @@
 //   un flag; "Actuar" aparece cuando están los signos críticos del caso (CaseDefinition.signosCriticos).
 // - Posición del cuerpo con reglas centrales (sim/posicion.ts): nunca RCP de lado; de lado, primero boca arriba.
 // - Señales de vómito antes del vómito (saliva, arcadas): ponerla de lado a tiempo, o ver el riesgo de aspiración.
-// - Cada opción muestra su costo de tiempo ("−1 min") y la ambulancia, los minutos que faltan.
 // - Al despertar, la persona puede declinar el transporte después de que le expliquen el riesgo con respeto.
 // - Al despertar se ven los efectos de la naloxona (abstinencia de golpe, sudor, náuseas, nariz reseca o congestionada)
 //   y se recuerda que su efecto dura de 20 a 90 minutos (indicación de la persona a cargo, 30 de noviembre de 2026).
@@ -13,7 +12,7 @@
 // - Después de la naloxona: posición de recuperación, esperar 3 minutos a su lado y, si no reacciona, otra dosis.
 // Los casos 2 a 4 siguen con el árbol v1 hasta que se apruebe esta prueba.
 import { CLINICA } from '../config/clinica';
-import type { Ancla, DecisionNode, DecisionOption, DecisionTree, Fase, Icono } from '../tipos';
+import type { DecisionNode, DecisionOption, DecisionTree } from '../tipos';
 import { ARBOL } from './arbol';
 
 const T = CLINICA.tiempos;
@@ -21,7 +20,6 @@ const T = CLINICA.tiempos;
 function op(nodo: string, id: string, next: string, calidad: DecisionOption['calidad'], extra: Partial<DecisionOption> = {}): DecisionOption {
   return { id, labelKey: `op.${nodo}.${id}`, feedbackKey: `fb.${nodo}.${id}`, next, calidad, ...extra };
 }
-const icono = (ancla: Ancla, ic: Icono) => ({ ancla, icono: ic });
 
 const v1 = new Map(ARBOL.nodes.map((n) => [n.id, n]));
 /** Copia de un nodo de v1 (las copias no comparten objetos con v1). */
@@ -36,7 +34,6 @@ function opDe(nodo: string, id: string, cambios: Partial<DecisionOption> = {}): 
   if (!o) throw new Error(`El árbol v1 no tiene la opción ${nodo}.${id}`);
   return { ...structuredClone(o), ...cambios };
 }
-const fase = (f: Fase) => ({ fase: f });
 
 // ---------- Evaluación sin orden fijo ----------
 const REVISADO = {
@@ -44,26 +41,26 @@ const REVISADO = {
 } as const;
 
 const evaluar: DecisionNode = {
-  id: 'evaluar', type: 'choice', promptKey: 'nodo.evaluar.prompt', pistaKey: 'pista.evaluar', ...fase('evaluar'),
+  id: 'evaluar', type: 'choice', promptKey: 'nodo.evaluar.prompt',
   options: [
     op('evaluar', 'respuesta', 'evaluar', 'correcta', {
-      labelKey: 'op.responde.llamar_frotar', feedbackKey: 'fb.responde.llamar_frotar', ocultarSiFlags: [REVISADO.respuesta], ...icono('pecho', 'mano'),
+      labelKey: 'op.responde.llamar_frotar', feedbackKey: 'fb.responde.llamar_frotar', ocultarSiFlags: [REVISADO.respuesta],
       effects: { elapsedSeconds: T.comprobarRespuesta, observa: ['respuesta'], flags: [REVISADO.respuesta], requiredActions: ['comprobar_respuesta'] },
     }),
     op('evaluar', 'respiracion', 'evaluar', 'correcta', {
-      labelKey: 'op.respiracion.mirar_pecho', feedbackKey: 'fb.respiracion.mirar_pecho', ocultarSiFlags: [REVISADO.respiracion], ...icono('boca', 'respirar'),
+      labelKey: 'op.respiracion.mirar_pecho', feedbackKey: 'fb.respiracion.mirar_pecho', ocultarSiFlags: [REVISADO.respiracion],
       effects: { elapsedSeconds: T.evaluarRespiracion, observa: ['respiracion'], flags: [REVISADO.respiracion], requiredActions: ['evaluar_respiracion'] },
     }),
     op('evaluar', 'color', 'evaluar', 'correcta', {
-      ocultarSiFlags: [REVISADO.color], ...icono('mano', 'ojo'),
+      ocultarSiFlags: [REVISADO.color],
       effects: { elapsedSeconds: T.mirarColor, observa: ['color'], flags: [REVISADO.color] },
     }),
     op('evaluar', 'pupilas', 'evaluar', 'correcta', {
-      labelKey: 'op.respiracion.pupilas', ocultarSiFlags: [REVISADO.pupilas], ...icono('ojos', 'ojo'),
+      labelKey: 'op.respiracion.pupilas', ocultarSiFlags: [REVISADO.pupilas],
       effects: { elapsedSeconds: T.mirarPupilas, observa: ['pupilas'], flags: [REVISADO.pupilas, 'vio_pupilas'] },
     }),
-    opDe('responde', 'agua', { next: 'evaluar', ...icono('cabeza', 'gota') }),
-    opDe('responde', 'dormir', { next: 'evaluar', ...icono('piernas', 'reloj') }),
+    opDe('responde', 'agua', { next: 'evaluar' }),
+    opDe('responde', 'dormir', { next: 'evaluar' }),
     // Las pupilas y el color no son requisito: no retrasan la llamada al 9-1-1 ni la naloxona.
     op('evaluar', 'actuar', 'eval_inicial', 'correcta', { requiere: ['signos_criticos'] }),
   ],
@@ -85,19 +82,19 @@ const viaAerea = de('via_aerea', {
   options: [opDe('via_aerea', 'abrir', { next: 'ventilar_antes' }), opDe('via_aerea', 'sin_abrir', { next: 'ventilar_antes' })],
 });
 const ventilarAntes: DecisionNode = {
-  id: 'ventilar_antes', type: 'choice', promptKey: 'nodo.ventilar_antes.prompt', pistaKey: 'pista.ventilar_antes',...fase('ayuda'),
+  id: 'ventilar_antes', type: 'choice', promptKey: 'nodo.ventilar_antes.prompt',
   options: [
     op('ventilar_antes', 'respiraciones', 'naloxona', 'correcta', {
-      perfiles: ['cpr_trained'], ...icono('boca', 'respirar'),
+      perfiles: ['cpr_trained'],
       effects: { elapsedSeconds: T.respiracionesRescate, accionMotor: 'breaths', abrirViaAerea: true, requiredActions: ['apoyo_respiratorio'] },
     }),
     op('ventilar_antes', 'operador', 'naloxona', 'correcta', {
-      perfiles: ['basic_responder', 'unsure'], ...icono('cabeza', 'via'),
+      perfiles: ['basic_responder', 'unsure'],
       effects: { elapsedSeconds: T.vigilar, abrirViaAerea: true, requiredActions: ['apoyo_respiratorio'] },
     }),
     // Darla ya no es un error (la naloxona salva vidas), pero tarda en hacer efecto y el oxígeno sigue bajando.
-    op('ventilar_antes', 'naloxona', 'naloxona', 'aceptable', { ...icono('kit', 'naloxona') }),
-    op('ventilar_antes', 'esperar', 'ventilar_antes', 'incorrecta', { ...icono('piernas', 'reloj'), effects: { elapsedSeconds: T.vigilar, clinicalSafety: -1 } }),
+    op('ventilar_antes', 'naloxona', 'naloxona', 'aceptable', {}),
+    op('ventilar_antes', 'esperar', 'ventilar_antes', 'incorrecta', { effects: { elapsedSeconds: T.vigilar, clinicalSafety: -1 } }),
   ],
 };
 
@@ -107,22 +104,21 @@ const ventilarAntes: DecisionNode = {
 // reacciona, otra dosis. Si deja de respirar, la evaluación va a la RCP (boca arriba). Si todavía no se ha dado la
 // naloxona (por ejemplo, volvió a respirar con la RCP), primero las respiraciones y la naloxona (ventilar_antes).
 const recuperacion: DecisionNode = {
-  id: 'recuperacion', type: 'choice', promptKey: 'nodo.recuperacion.prompt', pistaKey: 'pista.recuperacion', ...fase('apoyo'),
+  id: 'recuperacion', type: 'choice', promptKey: 'nodo.recuperacion.prompt',
   omitirSi: 'sin_naloxona', omitirA: 'ventilar_antes',
   options: [
     op('recuperacion', 'de_lado', 'esperar_dosis', 'correcta', {
-      ...icono('cadera', 'lado'), effects: { elapsedSeconds: T.posicionLateral, posicion: 'lado', requiredActions: ['posicion_lateral'] },
+      effects: { elapsedSeconds: T.posicionLateral, posicion: 'lado', requiredActions: ['posicion_lateral'] },
     }),
-    op('recuperacion', 'boca_arriba', 'esperar_dosis', 'incorrecta', { ...icono('pecho', 'mano'), effects: { clinicalSafety: -1 } }),
+    op('recuperacion', 'boca_arriba', 'esperar_dosis', 'incorrecta', { effects: { clinicalSafety: -1 } }),
   ],
 };
 const esperarDosis: DecisionNode = {
-  id: 'esperar_dosis', type: 'choice', promptKey: 'nodo.esperar_dosis.prompt', pistaKey: 'pista.esperar_dosis', ...fase('apoyo'),
+  id: 'esperar_dosis', type: 'choice', promptKey: 'nodo.esperar_dosis.prompt',
   options: [
     op('esperar_dosis', 'esperar', 'eval_dosis', 'correcta', {
       // Hasta completar los 3 minutos desde la última dosis (si un evento, como vomitar de lado, corta la espera, se
       // vuelve aquí y se espera lo que falta).
-      ...icono('boca', 'respirar'),
       effects: { elapsedSeconds: CLINICA.intervaloSegundaDosisS, hastaIntervaloDosis: true, requiredActions: ['vigilar', 'no_dejar_sola'] },
     }),
     opDe('vigilar', 'irse'),
@@ -140,40 +136,52 @@ const evalDosis: DecisionNode = {
 // buscar más dosis, sino vigilar de lado y esperar la ambulancia. Es la misma regla del árbol v1 (allí "vigilar" no
 // ofrece otra dosis en ese caso). Si no respira por su cuenta, otra dosis también en la xilazina.
 const respiraDormida: DecisionNode = {
-  id: 'respira_dormida', type: 'choice', promptKey: 'nodo.respira_dormida.prompt', pistaKey: 'pista.respira_dormida', ...fase('apoyo'),
+  id: 'respira_dormida', type: 'choice', promptKey: 'nodo.respira_dormida.prompt',
   omitirSi: 'dosis_extra_indicada', omitirA: 'otra_dosis',
   options: [
     op('respira_dormida', 'vigilar', 'vigilar', 'correcta', {
-      ...icono('boca', 'respirar'), effects: { elapsedSeconds: T.vigilar, requiredActions: ['vigilar', 'no_dejar_sola'] },
+      effects: { elapsedSeconds: T.vigilar, requiredActions: ['vigilar', 'no_dejar_sola'] },
     }),
     opDe('vigilar', 'irse'),
   ],
 };
 const otraDosis: DecisionNode = {
-  id: 'otra_dosis', type: 'choice', promptKey: 'nodo.otra_dosis.prompt', pistaKey: 'pista.otra_dosis', ...fase('apoyo'),
+  id: 'otra_dosis', type: 'choice', promptKey: 'nodo.otra_dosis.prompt',
   // Todavía no pasan los 3 minutos (la espera se cortó): seguir esperando lo que falta.
   omitirSi: 'falta_intervalo', omitirA: 'esperar_dosis',
   options: [
     op('otra_dosis', 'segunda_dosis', 'esperar_dosis', 'correcta', {
-      requiere: ['intervalo_dosis_cumplido', 'quedan_dispositivos'], ...icono('kit', 'naloxona'),
+      requiere: ['intervalo_dosis_cumplido', 'quedan_dispositivos'],
       effects: { elapsedSeconds: T.administrarNaloxona, dosisNueva: true, requiredActions: ['segunda_dosis'] },
     }),
     op('otra_dosis', 'esperar_mas', 'eval_dosis', 'incorrecta', {
-      requiere: ['quedan_dispositivos'], ...icono('piernas', 'reloj'), effects: { elapsedSeconds: T.vigilar, clinicalSafety: -1 },
+      requiere: ['quedan_dispositivos'], effects: { elapsedSeconds: T.vigilar, clinicalSafety: -1 },
     }),
     // Ya no quedan dispositivos: quedarse de lado, vigilando, hasta que llegue la ambulancia.
     op('otra_dosis', 'seguir', 'vigilar', 'correcta', {
-      requiere: ['sin_dispositivos'], ...icono('boca', 'respirar'), effects: { requiredActions: ['vigilar', 'no_dejar_sola'] },
+      requiere: ['sin_dispositivos'], effects: { requiredActions: ['vigilar', 'no_dejar_sola'] },
     }),
   ],
 };
+
+// ---------- Paro ----------
+// Si la persona entra en paro y nadie ha llamado al 9-1-1, primero se llama en altavoz y se empieza la RCP (protocolo
+// DSPR, paso 1; AHA 2025). Antes se pasaba directo a la RCP, que habla del personal del 9-1-1 y no ofrecía llamar (lo
+// señaló el equipo de prevención, diciembre de 2026). Si ya se llamó, el paso se salta.
+const llamarParo = de('llamar_paro', {
+  omitirSi: 'con_911', omitirA: 'rcp',
+  options: [
+    opDe('llamar_paro', 'altavoz_rcp'), opDe('llamar_paro', 'altavoz_compresiones'),
+    opDe('llamar_paro', 'naloxona_primero', { requiere: ['sin_naloxona'] }),
+  ],
+});
 
 // ---------- RCP: solo boca arriba ----------
 const rcp = de('rcp', {
   options: [
     // De lado (por ejemplo, dejó de respirar en la posición de rescate): primero boca arriba en el piso.
     op('rcp', 'boca_arriba', 'rcp', 'correcta', {
-      requiere: ['de_lado'], ...icono('pecho', 'mano'), effects: { elapsedSeconds: T.ponerBocaArriba, posicion: 'espalda' },
+      requiere: ['de_lado'], effects: { elapsedSeconds: T.ponerBocaArriba, posicion: 'espalda' },
     }),
     opDe('rcp', 'rcp_30_2', { requiere: ['rcp_permitida'] }),
     opDe('rcp', 'compresiones_guiadas', { requiere: ['rcp_permitida'] }),
@@ -185,21 +193,20 @@ const rcp = de('rcp', {
 
 // ---------- Señales de vómito (antes del vómito) ----------
 const arcadas: DecisionNode = {
-  id: 'arcadas', type: 'choice', promptKey: 'nodo.arcadas.prompt', pistaKey: 'retro.reforzar.vomito', ...fase('apoyo'),
+  id: 'arcadas', type: 'choice', promptKey: 'nodo.arcadas.prompt',
   options: [
     op('arcadas', 'de_lado', 'reevaluar', 'correcta', {
-      ...icono('cadera', 'lado'),
       effects: { elapsedSeconds: T.posicionLateral, posicion: 'lado', flags: ['de_lado_antes_del_vomito'], requiredActions: ['posicion_lateral'] },
     }),
-    op('arcadas', 'barbilla', 'reevaluar', 'incorrecta', { ...icono('cabeza', 'via'), effects: { elapsedSeconds: T.abrirViaAerea, abrirViaAerea: true, clinicalSafety: -1 } }),
-    op('arcadas', 'esperar', 'reevaluar', 'incorrecta', { ...icono('piernas', 'reloj'), effects: { elapsedSeconds: T.esperarSinActuar, clinicalSafety: -1 } }),
+    op('arcadas', 'barbilla', 'reevaluar', 'incorrecta', { effects: { elapsedSeconds: T.abrirViaAerea, abrirViaAerea: true, clinicalSafety: -1 } }),
+    op('arcadas', 'esperar', 'reevaluar', 'incorrecta', { effects: { elapsedSeconds: T.esperarSinActuar, clinicalSafety: -1 } }),
   ],
 };
 // Vomitó boca arriba: se ve el riesgo de aspiración y se puede corregir enseguida. Sin "limpiarle la boca".
 const vomito: DecisionNode = {
-  id: 'vomito', type: 'choice', promptKey: 'nodo.vomito_v2.prompt', pistaKey: 'retro.reforzar.vomito', ...fase('apoyo'),
+  id: 'vomito', type: 'choice', promptKey: 'nodo.vomito_v2.prompt',
   options: [
-    op('vomito_v2', 'de_lado', 'reevaluar', 'correcta', { id: 'de_lado', ...icono('cadera', 'lado'), effects: { elapsedSeconds: 10, posicion: 'lado', flags: ['vomito_de_lado'] } }),
+    op('vomito_v2', 'de_lado', 'reevaluar', 'correcta', { id: 'de_lado', effects: { elapsedSeconds: 10, posicion: 'lado', flags: ['vomito_de_lado'] } }),
     opDe('vomito', 'seguir'),
   ],
 };
@@ -210,10 +217,9 @@ const evalTransporte: DecisionNode = {
   routes: { acepta_transporte: 'esperar', rechaza_transporte: 'transporte' },
 };
 const transporte: DecisionNode = {
-  id: 'transporte', type: 'choice', promptKey: 'nodo.transporte.prompt', pistaKey: 'pista.transporte', ...fase('despertar'),
+  id: 'transporte', type: 'choice', promptKey: 'nodo.transporte.prompt',
   options: [
     op('transporte', 'explicar', 'esperar', 'correcta', {
-      ...icono('pecho', 'ojo'),
       effects: { elapsedSeconds: T.explicarRiesgo, flags: ['declino_transporte_informada'], observacionKey: 'obs.transporte.declina', requiredActions: ['vigilar', 'no_dejar_sola'] },
     }),
     // Ninguna se anima en la escena: solo texto y su explicación.
@@ -228,14 +234,14 @@ const nodos: DecisionNode[] = [
   de('aviso'), de('encontrar'),
   de('seguridad', { options: v1.get('seguridad')?.options?.map((o) => ({ ...structuredClone(o), next: 'evaluar' })) }),
   evaluar, evalInicial,
-  de('llamar'), de('llamar_paro'), operador, viaAerea, ventilarAntes, de('naloxona'),
+  de('llamar'), llamarParo, operador, viaAerea, ventilarAntes, de('naloxona'),
   // Después de la naloxona, de lado (recuperacion) aunque respire lento; sin respiración, RCP. "decidir" y "ventilar"
   // del v1 (respiraciones después de la naloxona) no se usan en el v2.
   de('apoyo', { routes: { no_respira: 'rcp', respira_anormal: 'recuperacion', respira_normal: 'recuperacion' } }),
   recuperacion, esperarDosis, evalDosis, respiraDormida, otraDosis,
   rcp, de('reevaluar', { routes: { no_respira: 'rcp', respira_anormal: 'recuperacion', respira_normal: 'recuperacion' } }),
   de('lateral'), de('vigilar'), de('eval_vigilar', { routes: { no_respira: 'rcp', respira_anormal: 'recuperacion', respira_normal: 'vigilar' } }),
-  arcadas, vomito, de('paro'), de('pulso'),
+  arcadas, vomito, de('paro', { next: 'llamar_paro' }), de('pulso'),
   de('despierta', { next: 'eval_transporte' }), evalTransporte, transporte,
   de('esperar'), de('resultado'),
 ];
@@ -245,5 +251,5 @@ export const ARBOL_V2: DecisionTree = {
   inicio: 'aviso',
   nodes: nodos,
   interrupciones: { ...ARBOL.interrupciones, arcadas: 'arcadas' },
-  reglas: { posicion: true, senalesVomito: true, tiempos: true, efectosNaloxona: true },
+  reglas: { posicion: true, senalesVomito: true, efectosNaloxona: true },
 };

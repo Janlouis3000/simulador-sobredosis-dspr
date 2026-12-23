@@ -1,12 +1,11 @@
-// Aplicación del simulador por pasos. Flujo: menú → (tutorial) → escenarios → modo y perfil → simulación → informe.
+// Aplicación del simulador por pasos. Flujo: menú → (tutorial) → escenarios → perfil → simulación → informe.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { registrar } from '../analitica';
 import { IDIOMA } from '../i18n/i18n';
 import { CASOS_ARBOL, FENTANILO } from '../sim/casos/casos';
 import { crearPartida } from '../sim/interprete';
 import { calcularResultado } from '../sim/retro';
-import { PERFILES } from '../sim/tipos';
-import type { Modo, Partida, TrainingProfile } from '../sim/tipos';
+import type { Partida, TrainingProfile } from '../sim/tipos';
 import { Controles } from './componentes/Controles';
 import { Avisos, Informe, Navegadores, Triada } from './componentes/Informe';
 import { DemoNaloxona } from './componentes/DemoNaloxona';
@@ -17,22 +16,26 @@ import { crearContexto, leccionesDe } from './contexto';
 import { IdiomaContexto, TRADUCTOR } from './idioma';
 import { MINIATURAS, precargarEscena } from './miniaturas';
 import { textoDecision } from './registro';
+import { VARS_TIEMPO } from './temporizador';
 
-type Pantalla = 'menu' | 'pregunta_tutorial' | 'tutorial' | 'instrucciones' | 'controles' | 'rcp' | 'escenarios' | 'modo' | 'sim' | 'repaso';
+type Pantalla = 'menu' | 'pregunta_tutorial' | 'tutorial' | 'instrucciones' | 'rcp' | 'escenarios' | 'perfil' | 'sim' | 'repaso';
 
-const MODOS: Modo[] = ['guiado', 'sin_guia'];
+// Dos opciones (equipo de prevención, diciembre de 2026). 'unsure' sigue en el árbol, pero daba los mismos pasos que
+// 'basic_responder' y no se ofrece.
+const PERFILES_A_ESCOGER: TrainingProfile[] = ['cpr_trained', 'basic_responder'];
 const PASOS_TUTORIAL = [1, 2, 3, 4, 5];
 const params = new URLSearchParams(location.search);
 
 export function App() {
   const { t } = TRADUCTOR;
   const [casoId, setCasoId] = useState('fentanilo');
-  // Perfil predeterminado: con capacitación en RCP. Modo predeterminado: guiado (recomendado la primera vez).
+  // Perfil predeterminado: con capacitación en RCP.
   const [perfil, setPerfil] = useState<TrainingProfile>('cpr_trained');
-  const [modo, setModo] = useState<Modo>('guiado');
   const [pantalla, setPantalla] = useState<Pantalla>('menu');
   const [partida, setPartida] = useState<Partida | null>(null);
   const [intento, setIntento] = useState(0);
+  // Tiempo real que se usó en el caso (para el informe).
+  const [segundos, setSegundos] = useState(0);
   const [tutorialVisto, setTutorialVisto] = useState(false);
   const caso = CASOS_ARBOL[casoId] ?? FENTANILO;
   const ctx = useMemo(() => crearContexto(caso, { emocionFija: params.get('emocion') }), [caso]);
@@ -50,9 +53,10 @@ export function App() {
   }, [pantalla]);
 
   const comenzar = () => {
-    registrar(partida ? 'scenario_repeated' : 'scenario_started', { caso: caso.id, perfil, modo });
+    registrar(partida ? 'scenario_repeated' : 'scenario_started', { caso: caso.id, perfil });
     setPartida(crearPartida(ctx, perfil));
     setIntento((x) => x + 1);
+    setSegundos(0);
     setPantalla('sim');
   };
   const alMenu = () => { setPartida(null); setPantalla('menu'); };
@@ -77,12 +81,11 @@ export function App() {
               <div className="hero-text">
                 <span className="eyebrow">{t('app.titulo')}</span>
                 <h1 id="pantalla-titulo" ref={titulo} tabIndex={-1}>{t('inicio.titulo')}</h1>
-                <p className="lead">{t('inicio.lead')}</p>
+                <p className="lead">{t('inicio.lead', VARS_TIEMPO)}</p>
                 <div className="menu-botones">
                   <button type="button" className="btn primary" onClick={() => setPantalla(tutorialVisto ? 'escenarios' : 'pregunta_tutorial')}>{t('menu.jugar')}</button>
                   <button type="button" className="btn" onClick={() => setPantalla('instrucciones')}>{t('menu.instrucciones')}</button>
                   <button type="button" className="btn" onClick={() => setPantalla('tutorial')}>{t('menu.tutorial')}</button>
-                  <button type="button" className="btn" onClick={() => setPantalla('controles')}>{t('menu.controles')}</button>
                   <button type="button" className="btn" onClick={() => setPantalla('repaso')}>{t('menu.naloxona')}</button>
                   <button type="button" className="btn" onClick={() => setPantalla('rcp')}>{t('menu.rcp')}</button>
                 </div>
@@ -110,11 +113,12 @@ export function App() {
         {pantalla === 'tutorial' && (
           <section className="pantalla" aria-labelledby="pantalla-titulo">
             <h1 id="pantalla-titulo" ref={titulo} tabIndex={-1}>{t('tutorial.titulo')}</h1>
-            <ol className="tutorial">{PASOS_TUTORIAL.map((k) => <li key={k}>{t(`tutorial.paso.${k}`)}</li>)}</ol>
+            <ol className="tutorial">{PASOS_TUTORIAL.map((k) => <li key={k}>{t(`tutorial.paso.${k}`, VARS_TIEMPO)}</li>)}</ol>
+            <h2>{t('controles.titulo')}</h2>
+            <Controles />
             <div className="menu-botones">
               <button type="button" className="btn primary" onClick={() => { setTutorialVisto(true); setPantalla('escenarios'); }}>{t('tutorial.saltar')}</button>
               <button type="button" className="btn" onClick={() => setPantalla('instrucciones')}>{t('menu.instrucciones')}</button>
-              <button type="button" className="btn" onClick={() => setPantalla('controles')}>{t('menu.controles')}</button>
               {botonMenu}
             </div>
           </section>
@@ -141,14 +145,6 @@ export function App() {
           </section>
         )}
 
-        {pantalla === 'controles' && (
-          <section className="pantalla" aria-labelledby="pantalla-titulo">
-            <h1 id="pantalla-titulo" ref={titulo} tabIndex={-1}>{t('controles.titulo')}</h1>
-            <Controles />
-            <div className="menu-botones">{botonMenu}</div>
-          </section>
-        )}
-
         {pantalla === 'escenarios' && (
           <section className="pantalla" aria-labelledby="pantalla-titulo">
             <h1 id="pantalla-titulo" ref={titulo} tabIndex={-1}>{t('escenarios.titulo')}</h1>
@@ -156,7 +152,7 @@ export function App() {
             <ul className="escenarios">
               {Object.values(CASOS_ARBOL).map((c) => (
                 <li key={c.id}>
-                  <button type="button" className="escenario" onClick={() => { setCasoId(c.id); precargarEscena(c.motor); setPantalla('modo'); }}>
+                  <button type="button" className="escenario" onClick={() => { setCasoId(c.id); precargarEscena(c.motor); setPantalla('perfil'); }}>
                     <img src={MINIATURAS[c.motor]} alt="" width={960} height={600} />
                     <span className="escenario-texto">
                       <b>{t(c.tituloKey)}</b>
@@ -171,28 +167,20 @@ export function App() {
           </section>
         )}
 
-        {pantalla === 'modo' && (
+        {pantalla === 'perfil' && (
           <section className="pantalla" aria-labelledby="pantalla-titulo">
             <span className="eyebrow">{t(caso.tituloKey)} · {t(caso.lugarKey)}</span>
-            <h1 id="pantalla-titulo" ref={titulo} tabIndex={-1}>{t('modo.titulo')}</h1>
+            <h1 id="pantalla-titulo" ref={titulo} tabIndex={-1}>{t('perfil.titulo')}</h1>
             <fieldset className="panel">
-              <legend>{t('modo.texto')}</legend>
-              {MODOS.map((m) => (
-                <label key={m} className="opcion-radio">
-                  <input type="radio" name="modo" value={m} checked={modo === m} onChange={() => setModo(m)} aria-describedby={`ayuda-modo-${m}`} />
-                  <span><b>{t(`modo.${m}`)}</b><small id={`ayuda-modo-${m}`}>{t(`modo.${m}.ayuda`)}</small></span>
-                </label>
-              ))}
-            </fieldset>
-            <fieldset className="panel">
-              <legend>{t('inicio.perfil.pregunta')}</legend>
-              {PERFILES.map((p) => (
+              <legend>{t('perfil.pregunta')}</legend>
+              {PERFILES_A_ESCOGER.map((p) => (
                 <label key={p} className="opcion-radio">
                   <input type="radio" name="perfil" value={p} checked={perfil === p} onChange={() => setPerfil(p)} aria-describedby={`ayuda-${p}`} />
-                  <span><b>{t(`inicio.perfil.${p}`)}</b><small id={`ayuda-${p}`}>{t(`inicio.perfil.ayuda.${p}`)}</small></span>
+                  <span><b>{t(`perfil.${p}`)}</b><small id={`ayuda-${p}`}>{t(`perfil.${p}.ayuda`)}</small></span>
                 </label>
               ))}
             </fieldset>
+            <p className="note">{t('perfil.tiempo', VARS_TIEMPO)}</p>
             <div className="menu-botones">
               <button type="button" className="btn primary" onClick={comenzar}>{t('inicio.comenzar')}</button>
               <button type="button" className="btn" onClick={() => setPantalla('escenarios')}>{t('escenarios.volver')}</button>
@@ -202,11 +190,12 @@ export function App() {
         )}
 
         {pantalla === 'sim' && partida && !partida.terminada && (
-          <Simulacion key={intento} ctx={ctx} partida={partida} modo={modo} setPartida={setPartida} onReiniciar={comenzar} onMenu={alMenu} />
+          <Simulacion key={intento} ctx={ctx} partida={partida} setPartida={setPartida} onSegundo={() => setSegundos((x) => x + 1)} onReiniciar={comenzar} onMenu={alMenu} />
         )}
         {pantalla === 'sim' && partida?.terminada && (
           <Informe
             resultado={calcularResultado(caso, partida)}
+            segundosReales={segundos}
             lecciones={leccionesDe(caso.motor)}
             decisiones={partida.registro.map((e) => ({ ...textoDecision(ctx, e, t), calidad: e.calidad }))}
             onRepetir={comenzar}

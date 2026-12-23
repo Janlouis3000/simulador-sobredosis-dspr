@@ -51,10 +51,9 @@ export const Scene3D = (() => {
     // reloj: reloj de pulsera digital en la muñeca izquierda (pedido de la persona a cargo; solo con el personaje GLB).
     // ulceras: heridas por xilazina en las canillas (ulceras.js; solo con el personaje GLB).
     fentanilo: { shirt: '#3e6f91', pants: '#2e3a48', persona: 'h', reloj: true },
-    // telefono y kit: [x, z] en el piso del teléfono y del primer dispositivo del kit (TELEFONO_LUGAR, KIT_LUGAR). En la
-    // sala, en sus lugares de siempre la mesa de centro los tapaba en la vista general: el kit va junto a la cadera,
-    // sobre la alfombra, y el teléfono junto al pecho, delante de la mesa.
-    pastillas: { shirt: '#9c3d5a', pants: '#3b4b6b', persona: 'a', telefono: [0.375, -0.075], kit: [0.45, 0.15] },
+    // telefono: [x, z] en el piso (TELEFONO_LUGAR). En la sala, en su lugar de siempre la mesa de centro lo tapaba en la
+    // vista general: va junto al pecho, delante de la mesa.
+    pastillas: { shirt: '#9c3d5a', pants: '#3b4b6b', persona: 'a', telefono: [0.375, -0.075] },
     xilazina: { shirt: '#5b6b3a', pants: '#3f3a35', persona: 'c', ulceras: true },
     tardio:   { shirt: '#4b4f63', pants: '#2b3140', persona: 'v' },
   };
@@ -763,7 +762,7 @@ vec2 pupila(vec2 uv, vec2 c) {
   // está a la vista se vuelve a apoyar sobre la superficie nueva, en el mismo lugar junto a la boca.
   function reapoyarCharco() {
     if (props.vomit?.visible) props.vomit.position.y = alturaApoyo(props.vomit.position.x, props.vomit.position.z);
-    for (const o of [props.phone, props.n1, props.n2, props.caja]) if (o?.userData.huella) apoyarEnPiso(o);
+    if (props.phone?.userData.huella) apoyarEnPiso(props.phone);
   }
   // Solo lectura, para pruebas y diagnóstico: dónde está el charco y sobre qué escenario.
   function charco() {
@@ -986,7 +985,7 @@ vec2 pupila(vec2 uv, vec2 c) {
   }
 
   // Lo que da sombra de contacto: el cuerpo, el teléfono y el kit que está en el piso.
-  const conSombra = () => [person.root, props.phone, props.n1, props.n2, props.caja].filter(Boolean);
+  const conSombra = () => [person.root, props.phone].filter(Boolean);
   function medirSombra() {
     const m = [];
     person.root.traverse((o) => { if (o.isSkinnedMesh && o.castShadow) m.push(o); });
@@ -1328,14 +1327,16 @@ vec2 pupila(vec2 uv, vec2 c) {
   }
   // Del lado de la cámara, junto al hombro. Un caso puede pedir otro lugar (SET[id].telefono) si un mueble lo tapa.
   const TELEFONO_LUGAR = [0.47, -0.82];
-  // Kit de naloxona: lugar del primer dispositivo; el segundo y la caja van al lado. Un caso puede pedir otro lugar
-  // (SET[id].kit) si un mueble lo tapa en la vista general.
-  // Va junto al codo: más cerca de la cabeza, el brazo de abajo de la posición de rescate le caía encima a la caja.
+  // Kit de naloxona (dos dispositivos en su empaque y la caja). Ya no se ve en el piso: el equipo de prevención pidió
+  // quitarlo de la escena (diciembre de 2026). Solo lo usa la película (utileria).
   const KIT_LUGAR = [0.44, -0.27];
-  function ponerKit([x, z] = KIT_LUGAR) {
-    props.n1 = narcan(x, z); props.n2 = narcan(x + 0.08, z + 0.13); props.caja = cajaNaloxona(x + 0.21, z - 0.01);
+  function kit([x, z] = KIT_LUGAR) {
+    const k = { n1: narcan(x, z), n2: narcan(x + 0.08, z + 0.13), caja: cajaNaloxona(x + 0.21, z - 0.01) };
+    apoyarEnPiso(k.n1, 0.048, 0.071); apoyarEnPiso(k.n2, 0.048, 0.071); apoyarEnPiso(k.caja, 0.051, 0.029);
+    for (const o of Object.values(k)) o.removeFromParent();
+    return k;
   }
-  // Utilería del piso (teléfono y kit): se apoya sobre lo más alto bajo su huella (la alfombra, si la hay), no a la
+  // Utilería del piso (teléfono): se apoya sobre lo más alto bajo su huella (la alfombra, si la hay), no a la
   // altura del piso. Antes, en la sala, el borde de la alfombra (1.2 cm) atravesaba el teléfono y tapaba el kit.
   // ancho y largo son la mitad de la huella en metros; se guardan para volver a apoyarla al cambiar el escenario.
   function apoyarEnPiso(o, ancho, largo) {
@@ -1453,36 +1454,6 @@ vec2 pupila(vec2 uv, vec2 c) {
     m.userData.rocio.scale.setScalar(0.008 + 0.03 * r);
   }
 
-  // ---------- Puntos de anclaje para los iconos de la interfaz ----------
-  // Devuelve dónde caen en la pantalla (px dentro del lienzo) partes del cuerpo y objetos. El simulador por pasos
-  // pone ahí botones redondos con las opciones del paso; la lista de opciones en HTML sigue siendo la equivalente
-  // accesible. frente = hacia dónde mira el pecho; arriba = hacia la cabeza.
-  function anclas() {
-    if (!ready || !person) return null;
-    const w = R.domElement.clientWidth, h = R.domElement.clientHeight;
-    const rq = new THREE.Quaternion(); person.root.getWorldQuaternion(rq);
-    const frente = new THREE.Vector3(0, 0, 1).applyQuaternion(rq), arriba = new THREE.Vector3(0, 1, 0).applyQuaternion(rq);
-    const de = (j) => { const v = new THREE.Vector3(); (person.J[j] || person.root).getWorldPosition(v); return v; };
-    const n = nariz(0);
-    const P = {
-      cabeza: headWorld().addScaledVector(n.up, person.faceUp + 0.1).addScaledVector(n.fwd, 0.03),
-      ojos: headWorld().addScaledVector(n.up, person.faceUp + 0.035).addScaledVector(n.fwd, 0.09),
-      boca: headWorld().addScaledVector(n.up, person.faceUp - 0.055).addScaledVector(n.fwd, 0.09),
-      pecho: de('chest').addScaledVector(frente, 0.11).addScaledVector(arriba, 0.14),
-      cadera: de('spine').addScaledVector(frente, 0.1),
-      mano: de('elR').addScaledVector(frente, 0.05),
-      piernas: de('kneeL').addScaledVector(frente, 0.08),
-      telefono: props.phone.position.clone().setY(0.06),
-      kit: props.n1.position.clone().lerp(props.n2.position, 0.5).setY(0.06),
-    };
-    const out = {};
-    for (const [k, v] of Object.entries(P)) {
-      const p = v.project(cam);
-      out[k] = { x: (p.x * 0.5 + 0.5) * w, y: (-p.y * 0.5 + 0.5) * h, visible: p.z < 1 && Math.abs(p.x) < 0.98 && Math.abs(p.y) < 0.98 };
-    }
-    return out;
-  }
-
   function init(container, id) {
     if (!R) {
       R = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: false });
@@ -1538,10 +1509,8 @@ vec2 pupila(vec2 uv, vec2 c) {
     scene.background = new THREE.Color(E.bg);
     casoActual = id;
     setGroup = null; ponerEscenario(id);
-    ponerKit(SET[id].kit);
     props.phone = phone(SET[id].telefono);
-    apoyarEnPiso(props.n1, 0.048, 0.071); apoyarEnPiso(props.n2, 0.048, 0.071);
-    apoyarEnPiso(props.caja, 0.051, 0.029); apoyarEnPiso(props.phone, 0.037, 0.076);
+    apoyarEnPiso(props.phone, 0.037, 0.076);
     props.mano = dispositivoEnMano();
     props.vomit = vomitPuddle(); scene.add(props.vomit);
     props.shadow = contactShadow(); scene.add(props.shadow);
@@ -1744,7 +1713,6 @@ vec2 pupila(vec2 uv, vec2 c) {
       person.M.lips.color.copy(LIPS).lerp(LIPS_CY, state.cyan);
     }
     // Utilería
-    props.n1.visible = state.dosesUsed < 1; props.n2.visible = state.dosesUsed < 2;
     props.phone.visible = state.phone;
     // Mientras se ve la mano dando la naloxona, el vómito espera: primero la administración, después el vómito.
     // Antes del charco la persona abre la boca y se ven los dientes y la saliva unos segundos (ARCADA).
@@ -1859,7 +1827,7 @@ vec2 pupila(vec2 uv, vec2 c) {
   // Para scripts/grabar.js: los huesos en reposo y la utilería (dispositivos, caja, teléfono, reloj y manos), que se
   // exporta a Blender tal como se ve aquí.
   const reposo = () => Object.fromEntries(Object.entries(person?.reposo ?? {}).map(([k, m]) => [k, [...m.elements]]));
-  const utileria = () => ({ mano: props.mano, n1: props.n1, n2: props.n2, caja: props.caja, telefono: props.phone, manosRCP: person?.hands });
+  const utileria = () => ({ mano: props.mano, ...kit(), telefono: props.phone, manosRCP: person?.hands });
 
-  return { init, update, esqueleto, reposo, utileria, setView, moverCamara, prepare, checkPupils, anclas, darNaloxona, charco, boca, pausar, get view() { return view; } };
+  return { init, update, esqueleto, reposo, utileria, setView, moverCamara, prepare, checkPupils, darNaloxona, charco, boca, pausar, get view() { return view; } };
 })();

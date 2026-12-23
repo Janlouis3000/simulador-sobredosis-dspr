@@ -36,7 +36,7 @@ function destinos(n: DecisionNode): string[] {
 export function clavesDelArbol(tree: DecisionTree, caso?: CaseDefinition): string[] {
   const k: string[] = [];
   for (const n of tree.nodes) {
-    k.push(n.promptKey, ...Object.values(n.promptKeyPorPerfil ?? {}).filter((x): x is string => Boolean(x)), ...(n.pistaKey ? [n.pistaKey] : []));
+    k.push(n.promptKey, ...Object.values(n.promptKeyPorPerfil ?? {}).filter((x): x is string => Boolean(x)));
     for (const o of n.options ?? []) k.push(o.labelKey, ...(o.feedbackKey ? [o.feedbackKey] : []), ...(o.effects?.observacionKey ? [o.effects.observacionKey] : []));
   }
   if (caso) {

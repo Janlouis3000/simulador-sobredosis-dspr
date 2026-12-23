@@ -92,15 +92,6 @@ export interface DecisionEffect {
 
 export type Calidad = 'correcta' | 'aceptable' | 'incorrecta';
 
-/** Parte del cuerpo u objeto de la escena 3D sobre el que se dibuja el icono de una opción (Scene3D.anclas). */
-export type Ancla = 'cabeza' | 'ojos' | 'boca' | 'pecho' | 'cadera' | 'mano' | 'piernas' | 'telefono' | 'kit';
-export type Icono = 'mano' | 'voz' | 'ojo' | 'respirar' | 'telefono' | 'naloxona' | 'corazon' | 'lado' | 'reloj' | 'gota' | 'via';
-/** Fases del caso: al pasar de una a la siguiente se muestra un resumen de lo que se hizo. */
-export type Fase = 'evaluar' | 'ayuda' | 'apoyo' | 'despertar';
-export const FASES: readonly Fase[] = ['evaluar', 'ayuda', 'apoyo', 'despertar'];
-/** Guiado: pistas y explicación después de cada decisión. Sin guía: las explicaciones llegan al final de cada fase. */
-export type Modo = 'guiado' | 'sin_guia';
-
 export interface DecisionOption {
   id: string;
   labelKey: string;
@@ -114,9 +105,6 @@ export interface DecisionOption {
   requiere?: Condicion[];
   /** La opción deja de aparecer cuando la partida tiene alguno de estos flags (por ejemplo, lo que ya se revisó). */
   ocultarSiFlags?: string[];
-  /** Dónde va su icono en la escena 3D. Sin ancla, la opción solo aparece en la lista. */
-  ancla?: Ancla;
-  icono?: Icono;
 }
 
 export type TipoNodo =
@@ -150,9 +138,6 @@ export interface DecisionNode {
   /** Nodo de dosis: el validador revisa que las dosis adicionales cumplan el criterio. */
   esPrimeraDosis?: boolean;
   requiereRevisionClinica?: boolean;
-  fase?: Fase;
-  /** Pista del modo guiado (un texto que ya existe en el contenido; no agrega información clínica). */
-  pistaKey?: string;
 }
 
 export interface DecisionTree {
@@ -163,10 +148,9 @@ export interface DecisionTree {
   interrupciones: Partial<Record<EventoArbol, string>>;
   /**
    * Reglas que solo usa el árbol v2 (prueba vertical del caso 1). posicion: la posición sale de sim/posicion.ts.
-   * senalesVomito: las señales de vómito interrumpen antes del vómito. tiempos: cada opción muestra su costo ("−1 min")
-   * y la ambulancia, los minutos que faltan.
+   * senalesVomito: las señales de vómito interrumpen antes del vómito.
    */
-  reglas?: { posicion?: boolean; senalesVomito?: boolean; tiempos?: boolean; efectosNaloxona?: boolean };
+  reglas?: { posicion?: boolean; senalesVomito?: boolean; efectosNaloxona?: boolean };
 }
 
 export interface LearningObjective { id: string; textKey: string }
@@ -264,14 +248,6 @@ export interface NaloxoneStep {
   altKey: string;
   ilustracion: string;
   requiereRevisionClinica?: boolean;
-}
-
-/** Modelos 3D opcionales de la demostración. Sin URLs se usa la secuencia ilustrada. */
-export interface NaloxoneVisualAsset {
-  deviceModelUrl?: string;
-  headModelUrl?: string;
-  handModelUrl?: string;
-  fallbackImages: string[];
 }
 
 // ---------- Recursos ----------

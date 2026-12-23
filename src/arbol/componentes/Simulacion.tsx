@@ -1,7 +1,8 @@
 // Pantalla de la simulación: muestra el nodo actual del árbol en HTML semántico. Toda la información crítica
-// (signos, opciones, retroalimentación) está en texto, no en un canvas. El tiempo solo avanza al decidir.
+// (signos, opciones, retroalimentación) está en texto, no en un canvas. El cuerpo de la
+// persona solo cambia al decidir; aparte corre un temporizador real (Temporizador.tsx). No hay pistas ni explicaciones en
+// medio de la emergencia: cada decisión se explica en el informe (equipo de prevención, diciembre de 2026).
 import { useEffect, useRef, useState } from 'react';
-import { EMS_DELAY } from '../../engine';
 import { CLINICA } from '../../sim/config/clinica';
 import {
   avanzarInformacion, elegir, llamarEnDialogo, marcarDemoVista, nodo, opcionesDisponibles, perfilDialogo, practicarNaloxona,
@@ -10,55 +11,40 @@ import {
 import type { Contexto } from '../../sim/interprete';
 import type { AccionMotor } from '../../engine';
 import { faltaParaDosis } from '../../sim/observaciones';
-import { costoDeOpcion, formatoCosto, minutosAprox, restanteDespues } from '../../sim/tiempo';
-import { FASES } from '../../sim/tipos';
-import type { DecisionOption, EntradaRegistro, Fase, Modo, Partida } from '../../sim/tipos';
+import type { DecisionOption, Partida } from '../../sim/tipos';
 import { estadoEscena, poseDe } from '../estadoEscena';
-import { mmss, useT } from '../idioma';
-import { textoDecision } from '../registro';
+import { useT } from '../idioma';
+import { MINUTOS, MINUTOS_EXTRA, VARS_TIEMPO } from '../temporizador';
 import { DemoNaloxona } from './DemoNaloxona';
 import { Escena3D } from './Escena3D';
-import type { Marca } from './Escena3D';
 import { PasosRcp } from './Rcp';
+import { Temporizador } from './Temporizador';
 
-interface Props { ctx: Contexto; partida: Partida; modo: Modo; setPartida: (p: Partida) => void; onReiniciar: () => void; onMenu: () => void }
-/** Cambia de partida. conRetro: mostrar la explicación de la decisión que se acaba de tomar. */
-type Ir = (p: Partida, conRetro: boolean) => void;
-interface PropsHijo { ctx: Contexto; partida: Partida; ir: Ir; modo: Modo }
-
-/** Árbol v2: el tiempo va aparte ("−1 min"), así que se quita el "(1 min)" que traen algunos textos del v1. */
-const sinDuracion = (x: string) => x.replace(/\s*\(\d+\s*min\)$/, '');
+interface Props { ctx: Contexto; partida: Partida; setPartida: (p: Partida) => void; onSegundo: () => void; onReiniciar: () => void; onMenu: () => void }
+type Ir = (p: Partida) => void;
+interface PropsHijo { ctx: Contexto; partida: Partida; ir: Ir }
 
 /** Segundos reales que se ve la RCP o las respiraciones en la escena después de escogerlas. */
 const VER_ACCION_MS = 6000;
 
-export function Simulacion({ ctx, partida, modo, setPartida, onReiniciar, onMenu }: Props) {
+export function Simulacion({ ctx, partida, setPartida, onSegundo, onReiniciar, onMenu }: Props) {
   const { t } = useT();
   const n = nodo(ctx, partida.nodo);
   const titulo = useRef<HTMLHeadingElement>(null);
   const s = partida.sim;
-  const guiado = modo === 'guiado';
-  // Qué mostrar como "lo último que pasó": las observaciones nuevas y la explicación de la última decisión.
-  const [desde, setDesde] = useState({ obs: 0, retro: -1 });
-  // Resumen al terminar una fase (evaluación, pedir ayuda y naloxona, apoyo): lo que se hizo y su explicación.
-  const [resumen, setResumen] = useState<{ fase: Fase; entradas: EntradaRegistro[] } | null>(null);
-  const faseMax = useRef(0);
-  const resumidas = useRef(0);
+  // Desde qué observación mostrar: solo las de la última decisión.
+  const [desde, setDesde] = useState(0);
+  const [pausado, setPausado] = useState(false);
+  // Al acabarse el tiempo se puede añadir más: `tiempo.vuelta` monta otra vez el temporizador.
+  const [tiempo, setTiempo] = useState({ vuelta: 0, agotado: false });
   const [anim, setAnim] = useState<AccionMotor>('none');
   const [pupilas, setPupilas] = useState(0);
   const reloj = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(reloj.current), []);
 
-  const ordenFase = (id: string) => Math.max(0, FASES.indexOf(nodo(ctx, id).fase ?? 'evaluar'));
-  const ir: Ir = (p, conRetro) => {
-    const f = ordenFase(p.nodo);
-    if (f > faseMax.current && !p.terminada) {
-      const entradas = p.registro.slice(resumidas.current);
-      if (entradas.length) setResumen({ fase: FASES[faseMax.current] ?? 'evaluar', entradas });
-      resumidas.current = p.registro.length;
-      faseMax.current = f;
-    }
-    setDesde({ obs: partida.observaciones.length, retro: conRetro ? p.registro.length : -1 });
+  const ir: Ir = (p) => {
+    setDesde(partida.observaciones.length);
+    setPausado(false); // decidir también quita la pausa
     setPartida(p);
   };
   const escoger = (o: DecisionOption) => {
@@ -69,69 +55,36 @@ export function Simulacion({ ctx, partida, modo, setPartida, onReiniciar, onMenu
       reloj.current = window.setTimeout(() => setAnim('none'), VER_ACCION_MS);
     } else setAnim('none');
     if (o.effects?.flags?.includes('vio_pupilas')) setPupilas((x) => x + 1);
-    ir(elegir(ctx, partida, o.id), true);
+    ir(elegir(ctx, partida, o.id));
   };
-  // Árbol v2: cada opción dice cuánto tiempo consume y cuánto faltaría para la ambulancia después.
-  const tiempos = ctx.arbol.reglas?.tiempos === true;
-  const [previo, setPrevio] = useState<string | null>(null);
-  const textoRestante = (seg: number) => seg < 60 ? t('sim.llega_menos_1') : t('sim.llega_aprox', { n: minutosAprox(seg) });
-  const textoCosto = (o: DecisionOption, costo: number) => {
-    const quedara = restanteDespues(s, costo, o.effects?.llamar911 === true);
-    const c = formatoCosto(costo);
-    if (quedara === null) return t('sim.costo_sin_llamar', { costo: c });
-    return quedara < 60 ? t('sim.costo_quedan_menos_1', { costo: c }) : t('sim.costo_quedan', { costo: c, n: minutosAprox(quedara) });
-  };
-  const enfoque = `${partida.nodo}|${partida.registro.length}|${partida.dialogo?.turno ?? ''}|${partida.dialogo?.ultima ? 1 : 0}|${resumen ? 1 : 0}`;
+  const enfoque = `${partida.nodo}|${partida.registro.length}|${partida.dialogo?.turno ?? ''}|${partida.dialogo?.ultima ? 1 : 0}|${tiempo.agotado ? 1 : 0}`;
   useEffect(() => { titulo.current?.focus(); }, [enfoque]);
 
-  const ultima = desde.retro === partida.registro.length ? partida.registro[partida.registro.length - 1] : undefined;
-  const nuevas = partida.observaciones.slice(desde.obs);
-  const prompt = n.promptKeyPorPerfil?.[partida.perfil] ?? n.promptKey;
-  const quedan = CLINICA.dispositivosEnKit - s.doses.length;
-  const opciones = resumen || !(n.type === 'choice' || n.type === 'cpr_practice') ? [] : opcionesDisponibles(ctx, partida);
-  // Iconos sobre la escena: las opciones del paso que tienen un lugar en el cuerpo o en un objeto.
-  const marcas: Marca[] = opciones.filter((o) => o.ancla && o.icono).map((o) => ({
-    id: `${n.id}.${o.id}`, ancla: o.ancla as Marca['ancla'], icono: o.icono as Marca['icono'], etiqueta: tiempos ? sinDuracion(t(o.labelKey)) : t(o.labelKey), onClick: () => escoger(o),
-  }));
-  if (!resumen && n.type === 'naloxone_practice') marcas.push({
-    id: 'kit', ancla: 'kit', icono: 'naloxona', etiqueta: t('escena.kit'),
-    onClick: () => document.getElementById('paso-titulo')?.scrollIntoView({ block: 'start' }),
-  });
-  // En un paro la naloxona se da durante la RCP, así que el resumen de "pedir ayuda" todavía no la incluye.
-  const faseDelResumen = resumen?.fase === 'ayuda' && !resumen.entradas.some((e) => e.nodo === 'naloxona') ? 'fase.ayuda_sola' : `fase.${resumen?.fase ?? 'evaluar'}`;
+  const nuevas = partida.observaciones.slice(desde);
+  // La primera línea es el título del paso; las demás, si las hay, una lista de instrucciones (personal del 9-1-1).
+  const [encabezado, ...instrucciones] = t(n.promptKeyPorPerfil?.[partida.perfil] ?? n.promptKey).split('\n');
+  const opciones = !(n.type === 'choice' || n.type === 'cpr_practice') ? [] : opcionesDisponibles(ctx, partida);
   const pose = poseDe(partida, anim);
 
   return (
     <div className="sim-arbol">
-      <div className="estado" role="status">
-        <span><b>{t('sim.tiempo')}:</b> {mmss(s.t)}</span>
-        <span><b>{t('sim.ambulancia')}:</b> {s.called911 === null ? t('sim.sin_llamar')
-          : s.t >= s.called911 + EMS_DELAY ? t('sim.llego')
-          : tiempos ? textoRestante(s.called911 + EMS_DELAY - s.t)
-          : t('sim.llega_en', { tiempo: mmss(s.called911 + EMS_DELAY - s.t) })}</span>
-        <span>{t('sim.dispositivos', { quedan, total: CLINICA.dispositivosEnKit })}</span>
-        <span>{t('sim.perfil', { perfil: t(`inicio.perfil.${partida.perfil}`) })}</span>
-      </div>
+      <Temporizador
+        key={tiempo.vuelta} inicial={(tiempo.vuelta ? MINUTOS_EXTRA : MINUTOS) * 60} pausado={pausado} onPausa={setPausado}
+        onSegundo={onSegundo} onFin={() => setTiempo((x) => ({ ...x, agotado: true }))}
+      />
 
       <div className="sim-grid">
       <Escena3D
         motor={ctx.caso.motor}
         estado={estadoEscena(partida, anim, ctx.dialogos[ctx.caso.dialogo])}
-        marcas={marcas}
         lugar={t(ctx.caso.lugarKey)}
         descripcion={t('escena.alt', { lugar: t(ctx.caso.lugarKey), posicion: t(`escena.pos.${pose}`) })}
         pupilas={pupilas}
         haciendo={anim === 'none' ? undefined : t(`escena.haciendo.${anim}`)}
       />
       <div className="sim-col">
-      {/* Lo último que pasó: retroalimentación de la decisión y lo que se observa. Se anuncia sin mover el foco.
-          En el modo sin guía la explicación no sale aquí: llega en el resumen de la fase y en el informe. */}
+      {/* Lo que se observa después de la última decisión. Se anuncia sin mover el foco. */}
       <div aria-live="polite" className="ultimo">
-        {guiado && !resumen && ultima?.feedbackKey && (
-          <div className={`feedback ${ultima.calidad === 'correcta' ? 'ok' : ultima.calidad === 'aceptable' ? 'mid' : 'no'}`}>
-            <b>{t('sim.tu_decision')}:</b> {t(ultima.feedbackKey)}
-          </div>
-        )}
         {nuevas.length > 0 && (
           <div className="panel observa">
             <h3>{t('obs.titulo')}</h3>
@@ -140,27 +93,16 @@ export function Simulacion({ ctx, partida, modo, setPartida, onReiniciar, onMenu
         )}
       </div>
 
-      {resumen ? (
+      {tiempo.agotado ? (
         <section className="panel paso" aria-labelledby="paso-titulo">
-          <h2 id="paso-titulo" ref={titulo} tabIndex={-1}>{t('resumen.titulo', { fase: t(faseDelResumen) })}</h2>
-          <ul className="checklist">
-            {resumen.entradas.map((e, k) => {
-              const c = e.calidad === 'correcta' ? 'ok' : e.calidad === 'aceptable' ? 'mid' : 'no';
-              const { opcion, explicacion } = textoDecision(ctx, e, t);
-              return (
-                <li key={k}>
-                  <span className={`mark ${c}`} aria-hidden="true">{c === 'ok' ? '✓' : c === 'mid' ? '!' : '✕'}</span>
-                  <span><b><span className="solo-lector">{t(`resumen.${e.calidad}`)}: </span>{opcion}</b>{explicacion && <small>{explicacion}</small>}</span>
-                </li>
-              );
-            })}
-          </ul>
-          <button type="button" className="btn primary" onClick={() => setResumen(null)}>{t('sim.continuar')}</button>
+          <h2 id="paso-titulo" ref={titulo} tabIndex={-1}>{t('tiempo.fin.titulo')}</h2>
+          <p>{t('tiempo.fin.texto', VARS_TIEMPO)}</p>
+          <button type="button" className="btn primary" onClick={() => setTiempo((x) => ({ vuelta: x.vuelta + 1, agotado: false }))}>{t('tiempo.fin.anadir', VARS_TIEMPO)}</button>
         </section>
       ) : (
       <section className="panel paso" aria-labelledby="paso-titulo">
-        <h2 id="paso-titulo" ref={titulo} tabIndex={-1}>{t(prompt)}</h2>
-        {guiado && n.pistaKey && <p className="pista"><b>{t('sim.pista')}:</b> {t(n.pistaKey)}</p>}
+        <h2 id="paso-titulo" ref={titulo} tabIndex={-1}>{encabezado}</h2>
+        {instrucciones.length > 0 && <ol className="instrucciones-911">{instrucciones.map((x) => <li key={x}>{x}</li>)}</ol>}
 
         {n.type === 'information' && (
           <>
@@ -172,7 +114,7 @@ export function Simulacion({ ctx, partida, modo, setPartida, onReiniciar, onMenu
                 <ul className="lessons">{ctx.caso.objetivos.map((o) => <li key={o.id}>{t(o.textKey)}</li>)}</ul>
               </>
             )}
-            <button type="button" className="btn primary" onClick={() => ir(avanzarInformacion(ctx, partida), false)}>{t('sim.continuar')}</button>
+            <button type="button" className="btn primary" onClick={() => ir(avanzarInformacion(ctx, partida))}>{t('sim.continuar')}</button>
           </>
         )}
 
@@ -183,43 +125,16 @@ export function Simulacion({ ctx, partida, modo, setPartida, onReiniciar, onMenu
             )}
             {n.id === 'decidir' && !quedanDispositivos(s) && <p className="note">{t('sim.sin_dispositivos', { total: CLINICA.dispositivosEnKit })}</p>}
             <div className="opts" role="group" aria-label={t('sim.opciones')}>
-              {opciones.map((o) => {
-                const costo = tiempos ? costoDeOpcion(o, s) : null;
-                if (costo === null) return <button key={o.id} type="button" className="btn opcion" onClick={() => escoger(o)}>{tiempos ? sinDuracion(t(o.labelKey)) : t(o.labelKey)}</button>;
-                const idCosto = `costo-${n.id}-${o.id}`;
-                return (
-                  <button key={o.id} type="button" className="btn opcion con-costo" aria-describedby={idCosto} onClick={() => escoger(o)}
-                    onFocus={() => setPrevio(o.id)} onMouseEnter={() => setPrevio(o.id)}>
-                    <span>{sinDuracion(t(o.labelKey))}</span>
-                    <span className="costo" aria-hidden="true">{formatoCosto(costo)}</span>
-                  </button>
-                );
-              })}
+              {opciones.map((o) => <button key={o.id} type="button" className="btn opcion" onClick={() => escoger(o)}>{t(o.labelKey)}</button>)}
             </div>
-            {/* Descripción de cada opción para los lectores de pantalla (aria-describedby): oculta, fuera del botón, para
-                que su nombre sea solo el texto de la opción y la descripción no se lea dos veces. */}
-            {tiempos && (
-              <div hidden>
-                {opciones.map((o) => {
-                  const costo = costoDeOpcion(o, s);
-                  return costo === null ? null : <span key={o.id} id={`costo-${n.id}-${o.id}`}>{textoCosto(o, costo)}</span>;
-                })}
-              </div>
-            )}
-            {/* Vista previa del tiempo de la opción con el foco o el puntero (los lectores de pantalla la reciben como descripción). */}
-            {tiempos && (() => {
-              const o = opciones.find((x) => x.id === previo);
-              const costo = o ? costoDeOpcion(o, s) : null;
-              return o && costo !== null ? <p className="note costo-previo" aria-hidden="true">{textoCosto(o, costo)}</p> : null;
-            })()}
           </>
         )}
 
-        {/* Durante la RCP, en modo guiado: el procedimiento completo a la mano. */}
-        {guiado && n.id === 'rcp' && <details className="ver-rcp"><summary>{t('rcp.ver')}</summary><PasosRcp /></details>}
+        {/* Durante la RCP: el procedimiento completo a la mano. */}
+        {n.id === 'rcp' && <details className="ver-rcp"><summary>{t('rcp.ver')}</summary><PasosRcp /></details>}
 
-        {n.type === 'naloxone_practice' && <PracticaNaloxona ctx={ctx} partida={partida} ir={ir} modo={modo} />}
-        {n.type === 'dialogue' && <Dialogo ctx={ctx} partida={partida} ir={ir} modo={modo} />}
+        {n.type === 'naloxone_practice' && <PracticaNaloxona ctx={ctx} partida={partida} ir={ir} />}
+        {n.type === 'dialogue' && <Dialogo ctx={ctx} partida={partida} ir={ir} />}
       </section>
       )}
       </div>
@@ -234,28 +149,24 @@ export function Simulacion({ ctx, partida, modo, setPartida, onReiniciar, onMenu
 }
 
 // ---------- Práctica de naloxona ----------
-// Práctica de la naloxona. Modo guiado: después de cada decisión se explica si la técnica fue correcta. Modo sin guía:
-// solo se confirma lo que se escogió y se sigue; la explicación queda en el registro y sale en el resumen de la fase
-// y en el informe. En los dos modos se ven las consecuencias que hacen falta para seguir (un dispositivo perdido).
-function PracticaNaloxona({ ctx, partida, ir, modo }: PropsHijo) {
+// Se confirma lo escogido y se sigue; la explicación queda en el registro y sale en el informe. Sí se ve la consecuencia que
+// hace falta para seguir (un dispositivo perdido). La demostración está en el menú y aquí solo se abre si se pide: el equipo
+// de prevención indicó que no se repita dentro del caso.
+function PracticaNaloxona({ ctx, partida, ir }: PropsHijo) {
   const { t } = useT();
-  const guiado = modo === 'guiado';
-  const yaVio = partida.flags.includes('vio_demo') || partida.sim.doses.length > 0;
-  const [demo, setDemo] = useState(!yaVio);
+  const [demo, setDemo] = useState(false);
   const [resp, setResp] = useState<number[]>([]);
   const [vista, setVista] = useState<number | null>(null);
   const foco = useRef<HTMLHeadingElement>(null);
-  const retro = useRef<HTMLDivElement>(null);
   const seguir = useRef<HTMLButtonElement>(null);
   useEffect(() => { if (!demo) foco.current?.focus(); }, [demo, resp.length]);
-  // Al escoger, los botones de las opciones desaparecen: el foco pasa a la explicación (guiado) o al botón para
-  // seguir (sin guía), siempre a algo visible, para no perderse con el teclado.
-  useEffect(() => { if (vista !== null) (guiado ? retro.current : seguir.current)?.focus(); }, [vista, guiado]);
+  // Al escoger, los botones de las opciones desaparecen: el foco pasa al botón para seguir, para no perderse con el teclado.
+  useEffect(() => { if (vista !== null) seguir.current?.focus(); }, [vista]);
 
   if (demo) {
     return <DemoNaloxona textoFin={t('demo.terminar')} onFin={(vio) => {
       setDemo(false);
-      if (vio) ir(marcarDemoVista(partida), false);
+      if (vio) ir(marcarDemoVista(partida));
     }} />;
   }
   // Si se pierde esta dosis, ¿queda otro dispositivo para intentarlo de nuevo?
@@ -270,25 +181,17 @@ function PracticaNaloxona({ ctx, partida, ir, modo }: PropsHijo) {
   return (
     <div className="practica">
       <h3 ref={foco} tabIndex={-1}>{t('practica.titulo')} · {t('practica.paso', { n: i + 1, total: ctx.practica.length })}</h3>
-      {i === 0 && !elegida && ctx.arbol.reglas?.tiempos && (
-        <p className="note">{t('sim.costo', { costo: formatoCosto(CLINICA.tiempos.administrarNaloxona) })}</p>
-      )}
       <p>{paso.q}</p>
       {elegida ? (
         <>
-          {guiado
-            ? <div ref={retro} tabIndex={-1} className={`feedback ${elegida.ok ? 'ok' : perdio ? 'no' : 'mid'}`} aria-live="polite">{elegida.fb}</div>
-            : (
-              <div className="elegiste" aria-live="polite">
-                <p>{t('practica.elegiste', { opcion: elegida.t })}</p>
-                {/* Consecuencia que hace falta para seguir, sin explicar la técnica: el dispositivo se perdió. */}
-                {perdio && <p className="consecuencia">{t('obs.naloxona.perdida')}</p>}
-              </div>
-            )}
+          <div className="elegiste" aria-live="polite">
+            <p>{t('practica.elegiste', { opcion: elegida.t })}</p>
+            {perdio && <p className="consecuencia">{t('obs.naloxona.perdida')}</p>}
+          </div>
           <button ref={seguir} type="button" className="btn primary" onClick={() => {
             const todas = [...resp, vista as number];
             setVista(null);
-            if (termina) { setResp([]); ir(practicarNaloxona(ctx, partida, todas), true); }
+            if (termina) { setResp([]); ir(practicarNaloxona(ctx, partida, todas)); }
             else setResp(todas);
           }}>{termina ? (perdio && quedaOtro ? t('practica.nuevo') : t('practica.dar')) : t('practica.siguiente')}</button>
         </>
@@ -303,7 +206,7 @@ function PracticaNaloxona({ ctx, partida, ir, modo }: PropsHijo) {
 }
 
 // ---------- Conversación al despertar ----------
-function Dialogo({ ctx, partida, ir, modo }: PropsHijo) {
+function Dialogo({ ctx, partida, ir }: PropsHijo) {
   const { t, tg } = useT();
   const d = partida.dialogo;
   const perfil = perfilDialogo(ctx);
@@ -332,12 +235,11 @@ function Dialogo({ ctx, partida, ir, modo }: PropsHijo) {
       </div>
       {elegida ? (
         <>
-          {/* Sin guía: se ve cómo reacciona la persona (agitación), pero la explicación queda para el informe. */}
-          {modo === 'guiado' && <div className={`feedback ${elegida.ok}`} aria-live="polite">{elegida.fb}</div>}
+          {/* Se ve cómo reacciona la persona (agitación); la explicación queda para el informe. */}
           {d.ultima?.seVa && <p className="dice">{perfil.fin.seVa}</p>}
           {d.fin === 'calma' && <p className="dice">{d.cancelo && perfil.fin.calmaSinAmbulancia ? perfil.fin.calmaSinAmbulancia : perfil.fin.calma}</p>}
           {d.fin === 'malaGana' && <p className="dice">{perfil.fin.malaGana}</p>}
-          <button type="button" className="btn primary" onClick={() => ir(seguirDialogo(ctx, partida), false)}>{t('dialogo.seguir')}</button>
+          <button type="button" className="btn primary" onClick={() => ir(seguirDialogo(ctx, partida))}>{t('dialogo.seguir')}</button>
         </>
       ) : (
         <>
@@ -345,11 +247,11 @@ function Dialogo({ ctx, partida, ir, modo }: PropsHijo) {
           <div className="opts" role="group" aria-label={t('sim.opciones')}>
             {d.orden.map((k) => {
               const o = turno.o[k];
-              return o ? <button key={k} type="button" className="btn opcion" onClick={() => ir(responderDialogo(ctx, partida, k), false)}>{texto(o)}</button> : null;
+              return o ? <button key={k} type="button" className="btn opcion" onClick={() => ir(responderDialogo(ctx, partida, k))}>{texto(o)}</button> : null;
             })}
           </div>
           {partida.sim.called911 === null && (
-            <button type="button" className="btn ghost" onClick={() => ir(llamarEnDialogo(ctx, partida), false)}>{t('dialogo.llamar')}</button>
+            <button type="button" className="btn ghost" onClick={() => ir(llamarEnDialogo(ctx, partida))}>{t('dialogo.llamar')}</button>
           )}
         </>
       )}

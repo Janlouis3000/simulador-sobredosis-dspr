@@ -8,12 +8,12 @@ Mapa de los estados explícitos e implícitos del simulador: qué los cambia, qu
 
 | Estado | Entra desde | Sale a | Notas |
 |---|---|---|---|
-| `menu` | inicio, `alMenu()` | `pregunta_tutorial` (Jugar, la primera vez), `escenarios` (Jugar, si ya vio o saltó el tutorial), `tutorial`, `controles`, `repaso` | Al abrir la página el foco no se mueve (ver CLAUDE.md, Edge en iframe). |
+| `menu` | inicio, `alMenu()` | `pregunta_tutorial` (Jugar, la primera vez), `escenarios` (Jugar, si ya vio o saltó el tutorial), `tutorial`, `instrucciones`, `rcp`, `repaso` | Al abrir la página el foco no se mueve (ver CLAUDE.md, Edge en iframe). |
 | `pregunta_tutorial` | `menu` | `tutorial`, `escenarios` | Solo mientras `tutorialVisto` es falso. |
-| `tutorial` / `controles` | `menu`, `pregunta_tutorial` | `escenarios`, `controles`, `menu` | |
-| `escenarios` | `menu`, `tutorial`, informe ("Escoger otro") | `modo` | Al tocar la tarjeta: `precargarEscena(motor)` empieza a bajar three y los modelos. |
-| `modo` | `escenarios` | `sim` (`comenzar()`), `escenarios` | `comenzar()` crea la partida y sube `intento` (la `key` de `Simulacion`, así un reinicio monta todo de cero). |
-| `sim` sin terminar | `modo`, informe ("Repetir") | `sim` terminada, `menu` | Renderiza `Simulacion`. |
+| `tutorial` | `menu`, `pregunta_tutorial` | `escenarios`, `instrucciones`, `menu` | Incluye los controles. |
+| `escenarios` | `menu`, `tutorial`, informe ("Escoger otro") | `perfil` | Al tocar la tarjeta: `precargarEscena(motor)` empieza a bajar three y los modelos. |
+| `perfil` | `escenarios` | `sim` (`comenzar()`), `escenarios` | `comenzar()` crea la partida y sube `intento` (la `key` de `Simulacion`, así un reinicio monta todo de cero). |
+| `sim` sin terminar | `perfil`, informe ("Repetir") | `sim` terminada, `menu` | Renderiza `Simulacion`. |
 | `sim` terminada | `partida.terminada` | `sim` (Repetir), `escenarios`, `repaso` | Renderiza `Informe`. Al entrar registra el desenlace en la analítica (desactivada por omisión). |
 | `repaso` | `menu`, informe | `sim` si hay partida (vuelve al informe), si no `menu` | `DemoNaloxona`. |
 
@@ -32,17 +32,17 @@ El foco va al título de cada pantalla menos en `sim` y `repaso`, que ponen el f
 
 ### 1.3 Pantalla de la simulación (`src/arbol/componentes/Simulacion.tsx`)
 
-- `resumen`: al pasar a una fase posterior (`faseMax`), muestra lo decidido en las fases que faltaba resumir (`resumidas`). Se cierra con "Continuar". Mientras está abierto, las opciones del paso no se ven.
-- `anim`: la acción que se está viendo (RCP, respiraciones). Dura `VER_ACCION_MS` (6 s) y el temporizador se cancela al desmontar o con otra acción. No bloquea opciones: solo atenúa los iconos de la escena.
+- `Temporizador`: 15 minutos reales desde "Comenzar". `pausado` lo detiene y cualquier decisión lo reanuda. Al llegar a cero, `tiempo.agotado` cambia el paso por "Se terminó el tiempo"; "Añadir 5 minutos" sube `tiempo.vuelta` (la `key` del temporizador) y el paso vuelve donde estaba. La partida no cambia.
+- `anim`: la acción que se está viendo (RCP, respiraciones). Dura `VER_ACCION_MS` (6 s) y el temporizador se cancela al desmontar o con otra acción. No bloquea opciones.
 - `pupilas`: contador que sube con cada revisión de pupilas y acerca la cámara a la cara.
-- `PracticaNaloxona`: `demo` (ver la demostración la primera vez), `resp` (respuestas escogidas) y `vista` (explicación a la vista en modo guiado).
+- `PracticaNaloxona`: `demo` (solo si se pide), `resp` (respuestas escogidas) y `vista` (la que se acaba de escoger, antes de seguir).
 
 ### 1.4 Escena 3D del simulador por pasos (`src/arbol/componentes/Escena3D.tsx`)
 
 ```
             import('scene.js')             modelos listos / 12 s           0.4 s (0 con movimiento reducido)
  cargando ───────────────────▶ cargando ─────────────────────▶ saliendo ──────────────────────────────▶ lista
-  (cortina)                  (lista = true:                  (fundido)                                 (iconos)
+  (cortina)                  (lista = true:                  (fundido)
                              la escena dibuja tapada)
      │ sin WebGL o falla el import
      ▼
@@ -52,7 +52,7 @@ El foco va al título de cada pantalla menos en `sim` y `repaso`, que ponen el f
 - `destapar()` corre **una sola vez** (`destapada`): lo que llegue primero, la espera máxima (`ESPERA_MAXIMA_MS`) o la promesa de `Scene3D.init`. Antes podía correr dos veces y dejar un segundo temporizador de fundido sin cancelar.
 - Si falla el import o `init` lanza un error (sin WebGL), se cancela la espera y se pasa a `fallo`.
 - Al desmontar (salir del caso o reiniciar): `vivo = false`, se cancelan los dos temporizadores y se llama `Scene3D.pausar()` (deja de dibujar).
-- **Dosis vista** (`dosisVistas`): cuando `dosisAplicadas` (dosis que entraron, `f > 0`) sube y no hay movimiento reducido, se llama `darNaloxona()`. Una dosis perdida en el aire sube `dosesUsed` (el dispositivo deja de verse en el piso) pero no se anima. Si la dosis se dio mientras la escena aún cargaba, la animación se ve al quedar lista la escena, posiblemente todavía bajo la cortina. Es solo visual.
+- **Dosis vista** (`dosisVistas`): cuando `dosisAplicadas` (dosis que entraron, `f > 0`) sube y no hay movimiento reducido, se llama `darNaloxona()`. Una dosis perdida en el aire sube `dosesUsed` pero no se anima. Si la dosis se dio mientras la escena aún cargaba, la animación se ve al quedar lista la escena, posiblemente todavía bajo la cortina. Es solo visual.
 
 ### 1.5 Demostración de la naloxona (`src/arbol/componentes/DemoNaloxona.tsx`)
 

@@ -10,7 +10,7 @@ Hay dos formas de distribuirlo. Las dos salen del mismo código.
 ## Sitio web (`dist-web/`)
 
 - **Páginas:**
-  - `index.html` (la dirección principal): el simulador por pasos. Menú, instrucciones, tutorial, cómo usar la naloxona, cómo hacer RCP, cuatro escenarios, modo guiado o sin guía y escena 3D.
+  - `index.html` (la dirección principal): el simulador por pasos. Menú, instrucciones, tutorial, cómo usar la naloxona, cómo hacer RCP, cuatro escenarios, temporizador de 15 minutos y escena 3D.
   - `arbol.html`: una copia de `index.html`, para los enlaces e iframes que ya usan esa dirección. La escribe `vite.web.config.js`.
   - `clasico.html` ya no existe: el simulador clásico se retiró en diciembre de 2026, a pedido del equipo de prevención.
   - `privacidad.html` y `terminos.html`, más `sitemap.xml` y `robots.txt`: ver "Sitio público" abajo.
@@ -20,7 +20,8 @@ Hay dos formas de distribuirlo. Las dos salen del mismo código.
 - **Rutas relativas:** funciona en cualquier carpeta del servidor, por ejemplo `https://www.salud.pr.gov/simulador/arbol.html`.
 - **Requisitos del servidor:** es un sitio estático (HTML, JS, CSS, GLB) y no necesita base de datos ni servidor de aplicaciones. Sirve cualquier servidor web, Azure Static Web Apps, GitHub Pages o un bucket de S3.
 - **Tipo de los modelos:** el servidor debe enviar los `.glb` como `model/gltf-binary`. Si no lo hace, la mayoría de los navegadores igual los aceptan.
-- **Equipos lentos (talleres):** agregar `?calidad=baja` a la dirección (por ejemplo, `arbol.html?calidad=baja`). La escena dibuja menos píxeles y sombras más suaves; las decisiones, los textos y los iconos no cambian.
+- **Equipos lentos (talleres):** agregar `?calidad=baja` a la dirección (por ejemplo, `arbol.html?calidad=baja`). La escena dibuja menos píxeles y sombras más suaves; las decisiones y los textos no cambian.
+- **Duración:** `?minutos=10` cambia los 15 minutos del temporizador (hasta 60).
 
 ### Encabezados recomendados del servidor
 
@@ -135,10 +136,10 @@ configurarAnalitica({ enviar: (evento, datos) => navigator.sendBeacon('/metricas
 | `npm run test:e2e` | Construye `dist-web/` y prueba con Playwright en Microsoft Edge |
 
 **Qué cubre `test:e2e`:**
-- axe-core (WCAG 2.2 AA) en menú, controles, tutorial, escenarios, modo, pasos con iconos, resumen de fase, demostración, práctica, conversación e informe.
-- Menús: tutorial, controles, repaso de la naloxona y las cuatro tarjetas de escenario.
-- Escena 3D: los iconos sobre la persona escogen la opción, no se enciman y quedan fuera del orden de Tab.
-- Modo guiado (pista y explicación) y modo sin guía (la explicación llega en el resumen de la fase).
+- axe-core (WCAG 2.2 AA) en menú, tutorial con controles, instrucciones, escenarios, perfil, pasos, tiempo agotado, demostración, práctica, conversación e informe.
+- Menús: tutorial, repaso de la naloxona y las cuatro tarjetas de escenario.
+- Temporizador: baja, se pausa, se reinicia y se puede añadir tiempo.
+- Dentro del caso no hay costos, íconos, pistas ni explicaciones; las explicaciones salen en el informe.
 - El caso completo solo con teclado, sin perder el foco.
 - El anillo de foco tiene 3:1 de contraste contra lo que lo rodea (axe no lo revisa).
 - Teléfono de 400 px, con botones de 44 px o más.
@@ -154,7 +155,7 @@ Las herramientas automáticas no reemplazan estas pruebas. Hay que hacerlas ante
 
 | Lector | Plataforma | Qué revisar |
 |---|---|---|
-| NVDA | Windows + Edge o Firefox | Al cambiar de pantalla o de paso se lee el título. "Tu decisión" y "Lo que observas" se anuncian. Los grupos de opciones y el medidor de agitación se leen con su valor. La escena 3D se lee como una frase ("Escena 3D: lugar. Posición de la persona") y sus iconos no se anuncian: las opciones están en la lista. |
+| NVDA | Windows + Edge o Firefox | Al cambiar de pantalla o de paso se lee el título. "Lo que se observa" se anuncia, y el temporizador avisa solo a los 5 minutos y al minuto. Los grupos de opciones y el medidor de agitación se leen con su valor. La escena 3D se lee como una frase ("Escena 3D: lugar. Posición de la persona"); las opciones están en la lista. |
 | VoiceOver | macOS + Safari; iOS + Safari | Lo mismo. Además, en iPhone: los gestos para pasar de opción en opción y activar botones, y que la narración de la demostración no choque con VoiceOver. |
 | TalkBack | Android + Chrome | Lo mismo. Además: el tamaño de los botones y que el teclado en pantalla no tape las opciones. |
 

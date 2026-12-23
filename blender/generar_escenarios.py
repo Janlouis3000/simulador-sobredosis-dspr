@@ -539,14 +539,6 @@ def mueble(fbx, pos, rot_y=0.0, medida=("largo", 1.0), max_tris=15000, dinamico=
     return o
 
 
-def papelito(pos, rot_y):
-    """Papel doblado en dos (el del caso de fentanilo): dos láminas en V."""
-    papel = mat_color("Papel", "#f2efe6", 0.85)
-    for i, a in enumerate((0.22, -0.22)):
-        caja(f"Papelito_{i}", 0.028, 0.0015, 0.035, (pos[0] + (0.0125 if i else -0.0125), pos[1] + 0.004, pos[2]), papel,
-             rot=(0, rot_y, a), bisel=0.0, dinamico=True)
-
-
 # ---------- Cuarto ----------
 def cuarto(m_piso, m_pared, zocalo=None, desde=0.0):
     # Los planos se crean en el plano XY de Blender (el piso) y las paredes se giran hacia el cuarto.
@@ -598,9 +590,8 @@ def fentanilo():
     caja("Espejo", 0.62, 0.8, 0.02, (0.05, 1.72, -1.735), mat_color("Espejo", "#d9e2e6", 0.04, 1.0), bisel=0.0, dinamico=True)
     caja("Marco", 0.66, 0.84, 0.015, (0.05, 1.72, -1.742), mat_color("Marco", "#8a6a4a", 0.6), bisel=0.004)
     caja("Alfombra_bano", 0.55, 0.012, 0.8, (-0.48, 0.006, -0.55), mat_alfombra("Alfombra_bano", ["#2f6f7f", "#3f8796", "#e9eef0", "#3f8796"], 8), bisel=0.004)
-    # "Cerca hay una jeringuilla y un papelito doblado" (content.js): en el piso, junto a la mano derecha.
+    # "A su lado hay una jeringuilla" (caso.fentanilo.intro): en el piso, junto a la mano derecha.
     objeto_glb("syringe_mp_1", (0.58, 0.0, 0.18), rot=(0, 0.7, 0))
-    papelito((0.66, 0.0, -0.06), 0.4)
 
 
 def pastillas():

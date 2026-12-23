@@ -4,7 +4,7 @@
 //
 // Claves de texto: nodo.<id>.prompt, op.<nodo>.<opcion> (botón) y fb.<nodo>.<opcion> (explicación).
 import { CLINICA } from '../config/clinica';
-import type { Ancla, DecisionNode, DecisionOption, DecisionTree, Fase, Icono } from '../tipos';
+import type { DecisionNode, DecisionOption, DecisionTree } from '../tipos';
 
 const T = CLINICA.tiempos;
 
@@ -167,46 +167,6 @@ const nodos: DecisionNode[] = [
 
   { id: 'resultado', type: 'outcome', promptKey: 'nodo.resultado.prompt' },
 ];
-
-// ---------- Presentación: fases, pistas e iconos sobre la escena 3D ----------
-// Fase de cada paso (para el resumen al terminar una fase).
-const FASE_DE: Record<Fase, string[]> = {
-  evaluar: ['aviso', 'encontrar', 'seguridad', 'responde', 'respiracion'],
-  ayuda: ['llamar', 'llamar_paro', 'operador', 'via_aerea', 'naloxona'],
-  apoyo: ['ventilar', 'rcp', 'decidir', 'lateral', 'vigilar', 'vomito', 'paro', 'pulso'],
-  despertar: ['despierta', 'esperar', 'resultado'],
-};
-// Pista del modo guiado: textos de "retro.falta.*" que ya usa el informe.
-const PISTA_DE: Record<string, string> = {
-  responde: 'retro.falta.comprobar_respuesta', respiracion: 'retro.falta.evaluar_respiracion', llamar: 'retro.falta.llamar_911',
-  llamar_paro: 'retro.falta.rcp', naloxona: 'retro.falta.naloxona', via_aerea: 'retro.falta.abrir_via_aerea',
-  ventilar: 'retro.falta.apoyo_respiratorio', rcp: 'retro.falta.rcp', decidir: 'retro.falta.segunda_dosis',
-  lateral: 'retro.falta.posicion_lateral', vigilar: 'retro.falta.vigilar', vomito: 'retro.reforzar.vomito', esperar: 'retro.falta.no_dejar_sola',
-};
-// Icono de cada opción y sobre qué va en la escena. Las correctas y las incorrectas llevan icono por igual, para
-// que el icono no delate la respuesta. Las que no tienen un lugar natural quedan solo en la lista.
-const VISUAL: Record<string, [Ancla, Icono]> = {
-  'responde.llamar_frotar': ['pecho', 'mano'], 'responde.agua': ['cabeza', 'gota'], 'responde.dormir': ['piernas', 'reloj'],
-  'respiracion.mirar_pecho': ['boca', 'respirar'], 'respiracion.pupilas': ['ojos', 'ojo'],
-  'llamar.altavoz': ['telefono', 'telefono'], 'llamar.esperar': ['piernas', 'reloj'],
-  'llamar_paro.altavoz_rcp': ['telefono', 'telefono'], 'llamar_paro.altavoz_compresiones': ['telefono', 'telefono'], 'llamar_paro.naloxona_primero': ['kit', 'naloxona'],
-  'via_aerea.abrir': ['cabeza', 'via'], 'via_aerea.sin_abrir': ['kit', 'naloxona'],
-  'ventilar.respiraciones': ['boca', 'respirar'], 'ventilar.operador': ['telefono', 'telefono'], 'ventilar.esperar': ['piernas', 'reloj'],
-  'rcp.rcp_30_2': ['pecho', 'corazon'], 'rcp.compresiones_guiadas': ['pecho', 'corazon'], 'rcp.naloxona': ['kit', 'naloxona'], 'rcp.de_lado': ['cadera', 'lado'],
-  'decidir.segunda_dosis': ['kit', 'naloxona'], 'decidir.seguir_apoyo': ['boca', 'respirar'],
-  'lateral.de_lado': ['cadera', 'lado'], 'lateral.boca_arriba': ['piernas', 'reloj'],
-  'vigilar.quedarse': ['pecho', 'ojo'], 'vigilar.segunda_dosis': ['kit', 'naloxona'], 'vigilar.llamar': ['telefono', 'telefono'],
-  'vomito.de_lado': ['cadera', 'lado'], 'vomito.seguir': ['piernas', 'reloj'],
-  'esperar.quedarse': ['pecho', 'ojo'], 'esperar.llamar': ['telefono', 'telefono'],
-};
-for (const n of nodos) {
-  n.fase = (Object.keys(FASE_DE) as Fase[]).find((f) => FASE_DE[f].includes(n.id));
-  if (PISTA_DE[n.id]) n.pistaKey = PISTA_DE[n.id];
-  for (const o of n.options ?? []) {
-    const v = VISUAL[`${n.id}.${o.id}`];
-    if (v) { o.ancla = v[0]; o.icono = v[1]; }
-  }
-}
 
 export const ARBOL: DecisionTree = {
   id: 'respuesta_sobredosis_v1',

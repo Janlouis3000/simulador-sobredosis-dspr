@@ -1,18 +1,13 @@
-// Escena 3D del simulador por pasos. Carga three.js y los modelos solo cuando hace falta (import diferido) y
-// dibuja encima los iconos de las opciones del paso, anclados a partes del cuerpo y objetos.
+// Escena 3D del simulador por pasos. Carga three.js y los modelos solo cuando hace falta (import diferido).
 //
-// Accesibilidad: la escena es un apoyo visual. Los iconos repiten las opciones de la lista en HTML, que es la que
-// usan el teclado y los lectores de pantalla; por eso los iconos van con aria-hidden y fuera del orden de Tab.
+// Accesibilidad: la escena es un apoyo visual y solo se mira; las opciones van en la lista en HTML.
 // Si no hay WebGL o la escena no carga, el componente no muestra nada y el simulador sigue igual con la lista.
 import { useEffect, useRef, useState } from 'react';
 import type { CaseId } from '../../engine';
-import type { Ancla, Icono as TipoIcono } from '../../sim/tipos';
 import type { EstadoEscena } from '../estadoEscena';
 import { useT } from '../idioma';
 import { MINIATURAS } from '../miniaturas';
-import { Icono } from './Iconos';
 
-interface Punto { x: number; y: number; visible: boolean }
 type Vista = 'wide' | 'chest' | 'face';
 const VISTAS: { v: Vista; clave: string }[] = [
   { v: 'wide', clave: 'escena.vista_general' }, { v: 'chest', clave: 'escena.pecho' }, { v: 'face', clave: 'escena.cara' },
@@ -33,7 +28,6 @@ interface Escena {
   /** Gira (grados) y acerca (factor de distancia) la cámara. */
   moverCamara(m: { girar?: number; acercar?: number }): void;
   checkPupils(): void;
-  anclas(): Record<string, Punto> | null;
   darNaloxona(fijo?: number): void;
   /** Deja de dibujar (al salir del caso); init() vuelve a empezar. */
   pausar(): void;
@@ -41,12 +35,9 @@ interface Escena {
 // `?nalox=0.62` en la dirección deja la animación de la naloxona quieta en ese punto (capturas y talleres).
 const naloxFija = Number(new URLSearchParams(location.search).get('nalox')) || undefined;
 
-export interface Marca { id: string; ancla: Ancla; icono: TipoIcono; etiqueta: string; onClick: () => void }
-
 interface Props {
   motor: CaseId;
   estado: EstadoEscena;
-  marcas: Marca[];
   lugar: string;
   /** Descripción en texto de lo que se ve (para lectores de pantalla). */
   descripcion: string;
@@ -55,8 +46,6 @@ interface Props {
   haciendo?: string;
 }
 
-/** Separación mínima entre dos iconos, en píxeles (44 px del icono + margen). */
-const SEPARA = 52;
 /**
  * Si los modelos no terminan de cargar en este tiempo, se quita "Preparando la escena…" y se ve lo que haya
  * (el maniquí y el cuarto de respaldo). Con una conexión muy lenta es mejor eso que esperar sin fin.
@@ -66,12 +55,10 @@ const ESPERA_MAXIMA_MS = 12_000;
 const FUNDIDO_MS = 400;
 const movimientoReducido =() => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 
-export function Escena3D({ motor, estado, marcas, lugar, descripcion, pupilas, haciendo }: Props) {
+export function Escena3D({ motor, estado, lugar, descripcion, pupilas, haciendo }: Props) {
   const { t } = useT();
   const lienzo = useRef<HTMLDivElement>(null);
   const api = useRef<Escena | null>(null);
-  const botones = useRef(new Map<string, HTMLButtonElement>());
-  const marcasRef = useRef(marcas);
   const estadoRef = useRef(estado);
   const [lista, setLista] = useState(false);
   const [fallo, setFallo] = useState(false);
@@ -80,7 +67,7 @@ export function Escena3D({ motor, estado, marcas, lugar, descripcion, pupilas, h
   // Cámara escogida con los botones; revisar las pupilas después de eso acerca la cámara a la cara.
   const [camara, setCamara] = useState<{ v: Vista; pupilas: number }>({ v: 'wide', pupilas: 0 });
   const vista = pupilas > camara.pupilas ? 'face' : camara.v;
-  useEffect(() => { marcasRef.current = marcas; estadoRef.current = estado; });
+  useEffect(() => { estadoRef.current = estado; });
 
   // Carga diferida de la escena (three.js + modelos del caso).
   useEffect(() => {
@@ -131,35 +118,6 @@ export function Escena3D({ motor, estado, marcas, lugar, descripcion, pupilas, h
     api.current?.checkPupils();
   }, [pupilas, lista]);
 
-  // Los iconos siguen a su parte del cuerpo en cada cuadro (sin volver a dibujar React).
-  useEffect(() => {
-    if (!lista) return;
-    let id = 0;
-    const paso = () => {
-      const a = api.current?.anclas();
-      if (a) {
-        const ancho = lienzo.current?.clientWidth ?? 0, alto = lienzo.current?.clientHeight ?? 0;
-        const puestas: { x: number; y: number }[] = [];
-        for (const m of marcasRef.current) {
-          const el = botones.current.get(m.id), p = a[m.ancla];
-          if (!el || !p) continue;
-          // Dos opciones en el mismo sitio (o en sitios que la cámara junta, como ojos y boca): una al lado de la otra.
-          let x = p.x, y = p.y;
-          for (let n = 0; n < 6 && puestas.some((q) => Math.abs(q.x - x) < SEPARA && Math.abs(q.y - y) < SEPARA); n++) x += SEPARA;
-          if (ancho && x > ancho - 26) { x = p.x; y += SEPARA; }
-          x = Math.min(Math.max(x, 26), Math.max(26, ancho - 26));
-          y = Math.min(Math.max(y, 26), Math.max(26, alto - 26));
-          puestas.push({ x, y });
-          el.style.transform = `translate(${Math.round(x - 22)}px, ${Math.round(y - 22)}px)`;
-          el.style.visibility = p.visible ? 'visible' : 'hidden';
-        }
-      }
-      id = requestAnimationFrame(paso);
-    };
-    id = requestAnimationFrame(paso);
-    return () => cancelAnimationFrame(id);
-  }, [lista]);
-
   // Pantalla completa de toda la simulación (la escena y las opciones). El iPhone no la ofrece: ahí no sale el botón.
   const marco = useRef<HTMLDivElement>(null);
   const [completa, setCompleta] = useState(false);
@@ -188,17 +146,8 @@ export function Escena3D({ motor, estado, marcas, lugar, descripcion, pupilas, h
       <p className="solo-lector">{descripcion}</p>
       <span className="chip lugar">{lugar}</span>
       {haciendo && <span className="chip haciendo">{haciendo}</span>}
-      {lista && carga === 'lista' && marcas.map((m) => (
-        <button
-          key={m.id} type="button" className="marca" aria-hidden="true" tabIndex={-1} data-etiqueta={m.etiqueta}
-          ref={(el) => { if (el) botones.current.set(m.id, el); else botones.current.delete(m.id); }}
-          onClick={m.onClick}
-        >
-          <Icono tipo={m.icono} />
-        </button>
-      ))}
     </div>
-    {/* Debajo de la escena, no encima: en el teléfono tapaban el kit de naloxona. */}
+    {/* Debajo de la escena, no encima: en el teléfono tapaba a la persona. */}
     <div className="camaras" role="group" aria-label={t('escena.camara')}>
       {VISTAS.map(({ v, clave }) => (
         <button key={v} type="button" aria-pressed={vista === v} onClick={() => ver(v)}>{t(clave)}</button>

@@ -1,10 +1,8 @@
 // Demostración paso a paso de la naloxona nasal: ilustración, texto visible, narración opcional y controles
-// Anterior, Siguiente, Repetir y Omitir. Funciona sin 3D; si algún día hay modelos (ASSET_NALOXONA), el
-// adaptador de visual/naloxona3d.ts los mostrará encima de esta misma secuencia.
+// Anterior, Siguiente, Repetir y Omitir. 
 import { useEffect, useRef, useState } from 'react';
 import { registrar } from '../../analitica';
-import { ASSET_NALOXONA, PASOS_NALOXONA } from '../../content/recursos';
-import { hayModelos3D } from '../../visual/naloxona3d';
+import { PASOS_NALOXONA } from '../../content/recursos';
 import { useT } from '../idioma';
 import { IlustracionNaloxona } from './IlustracionNaloxona';
 
@@ -48,7 +46,6 @@ export function DemoNaloxona({ onFin, textoFin }: Props) {
   return (
     <section className="demo" aria-labelledby="demo-titulo">
       <h3 id="demo-titulo">{t('demo.titulo')}</h3>
-      {!hayModelos3D(ASSET_NALOXONA) && <p className="note">{t('demo.sin3d')}</p>}
       <div className="demo-paso">
         <IlustracionNaloxona id={paso.ilustracion} alt={t(paso.altKey)} />
         <div>
