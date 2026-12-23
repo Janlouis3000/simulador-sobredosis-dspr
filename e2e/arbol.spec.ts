@@ -113,6 +113,12 @@ test('menú: tutorial (con los controles) y repaso de la naloxona vuelven al men
   // Los 7 pasos del folleto de la División: cada uno con su imagen, y las demás secciones.
   await expect(page.locator('#pantalla-titulo')).toBeFocused();
   await expect(page.getByText('Paso 1 de 7')).toBeVisible();
+  // Paso 1: tres fotos, una por signo de la tríada, con su nombre y su texto alternativo.
+  await expect(page.locator('.fotos-triada figcaption')).toHaveText(['Pupilas contraídas o puntiformes', 'Depresión respiratoria', 'Pérdida de conciencia']);
+  for (const foto of await page.locator('.fotos-triada img').all()) {
+    await expect(foto).toHaveAttribute('alt', /.{30,}/);
+    await expect.poll(() => foto.evaluate((x) => (x as HTMLImageElement).naturalWidth)).toBe(960);
+  }
   for (let i = 2; i <= 7; i++) {
     await page.getByRole('button', { name: 'Siguiente' }).click();
     await expect(page.getByText(`Paso ${i} de 7`)).toBeFocused();

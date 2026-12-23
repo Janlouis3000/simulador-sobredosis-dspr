@@ -153,7 +153,7 @@ export function App() {
               {Object.values(CASOS_ARBOL).map((c) => (
                 <li key={c.id}>
                   <button type="button" className="escenario" onClick={() => { setCasoId(c.id); precargarEscena(c.motor); setPantalla('perfil'); }}>
-                    <img src={MINIATURAS[c.motor]} alt="" width={960} height={600} />
+                    <img src={MINIATURAS[c.motor]} alt="" width={960} height={600} loading="lazy" decoding="async" />
                     <span className="escenario-texto">
                       <b>{t(c.tituloKey)}</b>
                       <span>{t(`caso.${c.id}.corto`)}</span>

@@ -5,10 +5,8 @@ import { useEffect, useRef, useState } from 'react';
 import { registrar } from '../../analitica';
 import { FOLLETO, PASOS_NALOXONA } from '../../content/recursos';
 import { useT } from '../idioma';
-import { ICONOS_TRIADA } from './IconosTriada';
-import { IlustracionNaloxona } from './IlustracionNaloxona';
+import { IlustracionNaloxona, MiniaturaTriada, TRIADA, precargarIlustracion } from './IlustracionNaloxona';
 
-const TRIADA = ['pupilas', 'respiracion', 'conciencia'] as const;
 const CUIDADOS = [1, 2, 3];
 
 function narrar(texto: string, idioma: string): void {
@@ -37,6 +35,10 @@ export function DemoNaloxona() {
     titulo.current?.focus();
     if (i === total - 1) registrar('naloxone_demo_completed');
   }, [i, total]);
+  useEffect(() => {
+    const siguiente = PASOS_NALOXONA[i + 1];
+    if (siguiente) precargarIlustracion(siguiente.ilustracion);
+  }, [i]);
   // Narración: con la casilla marcada lee el paso; al desmarcarla calla lo que se estaba leyendo.
   useEffect(() => {
     if (voz && paso) narrar(t(paso.textKey), idioma);
@@ -53,7 +55,7 @@ export function DemoNaloxona() {
     <p className="lead">{t('folleto.intro')}</p>
     <section className="panel demo" aria-labelledby="demo-titulo">
       <h2 id="demo-titulo">{t('demo.titulo')}</h2>
-      <div className="demo-paso">
+      <div className={paso.ilustracion === 'triada' ? 'demo-paso ancho' : 'demo-paso'}>
         <IlustracionNaloxona id={paso.ilustracion} alt={t(paso.altKey)} />
         <div>
           <h3 ref={titulo} tabIndex={-1} className="demo-num">{t('demo.paso', { n: i + 1, total })}</h3>
@@ -81,7 +83,7 @@ export function DemoNaloxona() {
       <section className="panel" aria-labelledby="folleto-triada">
         <h2 id="folleto-triada">{t('folleto.triada.titulo')}</h2>
         <ul className="folleto-triada">
-          {TRIADA.map((k) => <li key={k}>{ICONOS_TRIADA[k]}<span><b>{t(`folleto.triada.${k}`)}</b>{t(`folleto.triada.${k}.texto`)}</span></li>)}
+          {TRIADA.map((k) => <li key={k}><MiniaturaTriada signo={k} /><span><b>{t(`folleto.triada.${k}`)}</b>{t(`folleto.triada.${k}.texto`)}</span></li>)}
         </ul>
         <p>{t('folleto.triada.otros')}</p>
       </section>

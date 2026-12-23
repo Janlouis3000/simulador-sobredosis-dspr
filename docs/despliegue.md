@@ -35,6 +35,15 @@ Referrer-Policy: strict-origin-when-cross-origin
 Permissions-Policy: camera=(), microphone=(), geolocation=()
 ```
 
+**Caché.** Todo lo que está en `assets/` lleva un código en el nombre que cambia con el contenido, así que se puede guardar para siempre. Las páginas no: si se guardan, la gente sigue viendo la versión anterior después de publicar.
+
+```
+/assets/*                                  Cache-Control: public, max-age=31536000, immutable
+*.html, sitemap.xml, robots.txt            Cache-Control: no-cache
+```
+
+GitHub Pages no deja escogerlo: guarda todo 10 minutos. En el servidor del Departamento sí conviene ponerlo, para que los modelos 3D no se bajen de nuevo en cada visita.
+
 **Qué permite la política de la página:**
 - Scripts solo del mismo sitio. `'wasm-unsafe-eval'` existe solo para el descompresor de modelos (WebAssembly); no permite `eval` de JavaScript.
 - Estilos en línea, por los atributos `style`.

@@ -270,7 +270,9 @@ bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
 muneca, codo = a_final(cabeza('hand_r')), a_final(cabeza('elR'))
 brazo = (codo - muneca).normalized()
 corte = muneca + brazo * 0.045
-bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], dist=1e-5, plane_co=corte, plane_no=brazo)
+if args.piel:  # sin manga: la pone ilustrar_naloxona.py, y tapa el corte
+    corte = muneca + brazo * 0.055
+bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], dist=1e-5, plane_co=corte, plane_no=brazo, clear_outer=args.piel)
 es_manga = [(f.calc_center_median() - corte).dot(brazo) > 0 for f in bm.faces]
 bm.to_mesh(me); bm.free()
 # Las normales que venían del GLB ya no sirven con la pose nueva: se recalculan.

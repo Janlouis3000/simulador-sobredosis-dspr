@@ -87,7 +87,7 @@ Una dosis no puede empezar durante la arcada: el vómito lleva a su propio nodo.
 | `generar_personajes_mpfb.py` | extensión MPFB 2; `--solo` válido | Mensaje con dónde instalar MPFB, o con las variantes que existen. |
 | `preparar_objetos.py` | `--solo` válido; carpeta `--fuente` | Mensaje; un `.zip` que falta se salta con aviso (como antes). |
 | `generar_mano.py` | `--glb` existe y no está comprimido con meshopt | Mensaje: hace falta la persona sin comprimir. |
-| `ilustrar_naloxona.py` | `--persona`, `--mano` y `--mano-presiona` existen; `--solo` válido | Mensaje con el archivo que falta o con los pasos que existen. |
+| `ilustrar_naloxona.py` | `persona.blend` en `--trabajo` (sale de `--armar`); `--ayuda`, `--mano` y `--mano-presiona`, si las imágenes pedidas las usan; `--solo` válido | Mensaje con el archivo que falta o con los pasos que existen. |
 | `generar_mano_rcp.py` | `--glb` existe, no está comprimido y tiene los huesos de las manos; la persona lleva camisa de manga larga | Mensaje: hace falta la persona sin comprimir, el rig 'Game engine' o la camisa para la manga. |
 | `miniaturas_escenarios.py` | cada GLB de escenario | Aviso y sigue con los demás (como antes). |
 
