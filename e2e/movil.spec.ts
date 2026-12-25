@@ -1,6 +1,6 @@
 // Teléfono (400 px): el caso completo sin desplazamiento horizontal y con objetivos táctiles grandes.
-import { expect, test } from '@playwright/test';
-import { jugarHastaInforme, vigilarConsola } from './util';
+import { expect } from '@playwright/test';
+import { jugarHastaInforme, test, vigilarConsola } from './util';
 
 const sinScrollLateral = async (page: import('@playwright/test').Page, donde: string) =>
   expect(await page.evaluate(() => document.documentElement.scrollWidth), donde).toBeLessThanOrEqual(400);

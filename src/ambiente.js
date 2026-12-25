@@ -179,11 +179,12 @@ function rincon(scene, largo, pos, rotY, enPared) {
 
 // ---------- Escenarios ----------
 // Cuarto de 7 × 7 m con pared de fondo en z = -1.75 y pared izquierda en x = -1.45; la persona queda en el centro.
+// env: fuerza de la luz de entorno mientras carga el cuarto horneado. Las demás luces están en iluminacion.js.
 export const ESCENARIOS = {
-  fentanilo: { bg: '#b9c6cf', env: 0.25, hemi: [0xf4f7ff, 0x6b6257, 0.34], key: [0xfff4e6, 1.05] },
-  pastillas: { bg: '#d2c6b4', env: 0.22, hemi: [0xfff2df, 0x6b5a47, 0.34], key: [0xffe9cc, 1.0] },
-  xilazina: { bg: '#8e979e', env: 0.2, hemi: [0xdfe8f2, 0x55504a, 0.32], key: [0xeef3ff, 0.95] },
-  tardio: { bg: '#c3cad6', env: 0.22, hemi: [0xf2f4ff, 0x655a50, 0.34], key: [0xfff0dd, 1.0] },
+  fentanilo: { bg: '#b9c6cf', env: 0.25 },
+  pastillas: { bg: '#d2c6b4', env: 0.22 },
+  xilazina: { bg: '#8e979e', env: 0.2 },
+  tardio: { bg: '#c3cad6', env: 0.22 },
 };
 
 export function buildSet(scene, id) {
@@ -282,7 +283,7 @@ export function buildSet(scene, id) {
     floor(surf(concrete(), [3, 3]));
     wall(surf(bricks(), [5, 2.2]));
     // Contenedor de basura con tapa y ruedas
-    const verde = mat('#2f5a44', 0.55, { metalness: 0.3 }), cont = new THREE.Group(); cont.position.set(0.75, 0, -1.3); cont.rotation.y = -0.08; scene.add(cont);
+    const verde = mat('#2f5a44', 0.55, { metalness: 0.3 }), cont = new THREE.Group(); cont.position.set(1.17, 0, -1.3); cont.rotation.y = -0.08; scene.add(cont);
     mesh(box(1.4, 0.85, 0.75), verde, cont, [0, 0.5, 0]);
     mesh(box(1.44, 0.05, 0.8), mat('#244636', 0.6, { metalness: 0.3 }), cont, [0, 0.96, 0.02], null, [0.12, 0, 0]);
     for (const x of [-0.6, 0.6]) for (const z of [-0.28, 0.28]) mesh(cyl(0.05, 0.05, 0.04, 14), mat('#1a1a1a', 0.7), cont, [x, 0.05, z], null, [0, 0, Math.PI / 2]);
@@ -292,10 +293,8 @@ export function buildSet(scene, id) {
     mesh(box(0.35, 0.28, 0.32), mat('#9a7f57', 0.95), scene, [-1.12, 0.49, -1.36], null, [0, -0.2, 0]);
     mesh(box(0.55, 0.012, 0.42), carton, scene, [-0.9, 0.006, 0.9], null, [0, 0.3, 0]);
     mesh(new THREE.SphereGeometry(0.22, 16, 12), mat('#15171a', 0.25), scene, [-0.1, 0.16, -1.48], [1, 0.75, 0.9]);
-    // Tubo en la pared y charco de agua
+    // Tubo en la pared
     mesh(cyl(0.035, 0.035, 2.6, 14), mat('#7d858c', 0.4, { metalness: 0.7 }), scene, [-0.55, 1.3, -1.7]);
-    const agua = puddle(0.32, 7, new THREE.MeshPhysicalMaterial({ color: '#3d4449', roughness: 0.04, metalness: 0, clearcoat: 1, transparent: true, opacity: 0.55 }));
-    agua.position.set(0.7, 0.001, 0.9); scene.add(agua);
     rincones();
   } else if (id === 'tardio') {
     floor(surf(wood(22, 0.44, 7), [4, 4]));
@@ -329,18 +328,21 @@ export function contactShadow() {
   return m;
 }
 
-// ---------- Charco (vómito y agua) ----------
-// Disco con borde irregular y domo bajo. R es el radio medio y s la semilla.
-function puddle(R, s, material, alto = 0.0015) {
-  const seg = 56, rings = 6, pos = [], col = [], idx = [];
-  const fase = [hash(s, 1, 1), hash(s, 2, 1), hash(s, 3, 1)].map((x) => x * Math.PI * 2);
-  const borde = (a) => 1 + 0.22 * Math.sin(3 * a + fase[0]) + 0.13 * Math.sin(5 * a + fase[1]) + 0.07 * Math.sin(9 * a + fase[2]);
-  pos.push(0, alto, 0); col.push(1, 1, 1);
+// ---------- Charco (vómito) ----------
+// Líquido derramado: lóbulos redondos, casi plano y con la orilla baja y redondeada, donde se transparenta. Antes era una
+// estrella de un solo color: de lejos parecía un recorte de papel. R: radio medio; s: semilla; lob: cuánto se aparta del
+// círculo (las gotas pequeñas son casi redondas).
+function puddle(R, s, material, alto, lob = 1) {
+  const seg = 96, rings = 11, pos = [], col = [], idx = [];
+  const fase = [1, 2, 3, 4, 5].map((n) => hash(s, n, 1) * Math.PI * 2);
+  const borde = (a) => 1 + lob * (0.15 * Math.sin(2 * a + fase[0]) + 0.13 * Math.sin(3 * a + fase[1]) + 0.06 * Math.sin(5 * a + fase[2]) + 0.03 * Math.sin(8 * a + fase[3]) + 0.012 * Math.sin(14 * a + fase[4]));
+  pos.push(0, alto, 0); col.push(0.94, 0.93, 0.9, 0.95);
   for (let r = 1; r <= rings; r++) for (let i = 0; i < seg; i++) {
-    const a = i / seg * Math.PI * 2, t = r / rings, rr = R * t * borde(a);
-    const y = alto * Math.sqrt(Math.max(0, 1 - t * t)) * (0.85 + 0.3 * hash(r, i, s));
-    pos.push(Math.cos(a) * rr * 1.25, y, Math.sin(a) * rr * 0.85);
-    const k = 0.92 + 0.16 * hash(i, r, s + 9) - t * 0.06; col.push(k, k, k);
+    const a = i / seg * Math.PI * 2, t = 1 - (1 - r / rings) ** 1.7, rr = R * t * borde(a);
+    const x = Math.cos(a) * rr * 1.2, z = Math.sin(a) * rr * 0.88, onda = Math.sin(x * 61 + fase[0]) * Math.sin(z * 53 + fase[1]) + 0.5 * Math.sin(x * 127 - z * 90 + fase[2]);
+    pos.push(x, alto * Math.sqrt(Math.max(0, 1 - t ** 4)) * (0.9 + 0.09 * onda), z);
+    const orilla = Math.max(0, (t - 0.55) / 0.45), k = 0.94 + 0.07 * onda + 0.1 * orilla;
+    col.push(k, k * (1 - 0.01 * onda), k * (0.96 - 0.04 * onda), 0.95 - 0.4 * orilla * orilla);
   }
   for (let i = 0; i < seg; i++) idx.push(0, 1 + ((i + 1) % seg), 1 + i);
   for (let r = 1; r < rings; r++) for (let i = 0; i < seg; i++) {
@@ -349,23 +351,32 @@ function puddle(R, s, material, alto = 0.0015) {
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4)); // el cuarto número es la opacidad
   g.setIndex(idx); g.computeVertexNormals();
   material.vertexColors = true;
   const m = new THREE.Mesh(g, material); m.receiveShadow = true;
   return m;
 }
 
-// Vómito: charco amarillento brillante con grumos y salpicaduras. Se coloca junto a la boca en scene.js.
+// Vómito: charco de color ocre apagado, brillante, con grumos y gotas alrededor. Se coloca junto a la boca en scene.js.
 export function vomitPuddle() {
   const g = new THREE.Group();
-  const liquido = () => new THREE.MeshPhysicalMaterial({ color: '#b7a443', roughness: 0.14, clearcoat: 1, clearcoatRoughness: 0.06, transparent: true, opacity: 0.94 });
-  g.add(puddle(0.11, 3, liquido(), 0.006));
-  for (const [x, z, r, s] of [[0.16, 0.05, 0.028, 5], [-0.14, 0.07, 0.022, 6], [0.07, -0.12, 0.018, 8]]) { const p = puddle(r, s, liquido(), 0.002); p.position.set(x, 0, z); g.add(p); }
-  const grumo = [mat('#d5bf73', 0.45), mat('#8f7b38', 0.5), mat('#c9a95a', 0.45)];
-  for (let i = 0; i < 11; i++) {
-    const a = hash(i, 4, 2) * Math.PI * 2, r = 0.075 * Math.sqrt(hash(i, 5, 2)), s = 0.005 + 0.007 * hash(i, 6, 2);
-    mesh(new THREE.DodecahedronGeometry(1, 0), grumo[i % 3], g, [Math.cos(a) * r * 1.2, 0.005, Math.sin(a) * r * 0.85], [s, s * 0.55, s * 0.9], [hash(i, 7, 2) * 3, hash(i, 8, 2) * 3, 0], false);
+  const liquido = new THREE.MeshPhysicalMaterial({ color: '#a08d5a', roughness: 0.16, clearcoat: 1, clearcoatRoughness: 0.08, transparent: true });
+  g.add(puddle(0.115, 3, liquido, 0.0045));
+  for (let i = 0; i < 9; i++) {
+    const a = hash(i, 1, 7) * Math.PI * 2, d = 0.15 + 0.06 * hash(i, 2, 7), p = puddle(0.004 + 0.011 * hash(i, 3, 7) ** 2, 20 + i, liquido, 0.0016, 0.4);
+    p.position.set(Math.cos(a) * d * 1.1, 0, Math.sin(a) * d * 0.9); p.rotation.y = a; g.add(p);
+  }
+  const grumo = [mat('#b39d6d', 0.3), mat('#8a764a', 0.35), mat('#a5803f', 0.3), mat('#c2b082', 0.3)];
+  const pedazo = new THREE.IcosahedronGeometry(1, 2), q = pedazo.attributes.position;
+  for (let i = 0; i < q.count; i++) { // redondeado y disparejo
+    const x = q.getX(i), y = q.getY(i), z = q.getZ(i), k = 1 + 0.16 * Math.sin(3.1 * x + 1.3) * Math.sin(2.7 * z + 0.4) + 0.1 * Math.sin(5.3 * y + 2 * x);
+    q.setXYZ(i, x * k, y * k, z * k);
+  }
+  pedazo.computeVertexNormals();
+  for (let i = 0; i < 20; i++) {
+    const a = hash(i, 4, 2) * Math.PI * 2, r = 0.085 * Math.sqrt(hash(i, 5, 2)), s = 0.0025 + 0.0055 * hash(i, 6, 2) ** 2;
+    mesh(pedazo, grumo[i % 4], g, [Math.cos(a) * r * 1.15, 0.0036, Math.sin(a) * r * 0.85], [s * 1.3, s * 0.6, s], [0.4 * hash(i, 7, 2), hash(i, 8, 2) * 6, 0], false);
   }
   g.visible = false;
   return g;

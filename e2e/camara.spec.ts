@@ -1,17 +1,18 @@
 // Cámara de la escena 3D: botones (alternativa a arrastrar, WCAG 2.5.7), pantalla completa y escena a la vista en el teléfono.
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { entrar, revisarAccesibilidad, vigilarConsola } from './util';
+import { entrar, revisarAccesibilidad, test, vigilarConsola } from './util';
 
 type Miniatura = number[];
 /** La escena en 32 × 20 puntos, para notar que la cámara se movió. */
 async function mirar(page: Page): Promise<Miniatura> {
-  const png = [...await page.locator('.escena3d canvas').screenshot()];
-  return page.evaluate(async (bytes) => {
+  const jpg = (await page.locator('.escena3d canvas').screenshot({ type: 'jpeg', quality: 80 })).toString('base64');
+  return page.evaluate(async (b64) => {
+    const bytes = Uint8Array.from(atob(b64), (x) => x.charCodeAt(0));
     const c = new OffscreenCanvas(32, 20), k = c.getContext('2d') as OffscreenCanvasRenderingContext2D;
-    k.drawImage(await createImageBitmap(new Blob([new Uint8Array(bytes)], { type: 'image/png' })), 0, 0, 32, 20);
+    k.drawImage(await createImageBitmap(new Blob([bytes], { type: 'image/jpeg' })), 0, 0, 32, 20);
     return [...k.getImageData(0, 0, 32, 20).data];
-  }, png);
+  }, jpg);
 }
 /** Diferencia media por punto (0 a 255). La respiración mueve muy poco la imagen; girar o acercar, mucho. */
 const cambio = (a: Miniatura, b: Miniatura) => a.reduce((s, v, i) => s + Math.abs(v - (b[i] ?? 0)), 0) / a.length;
@@ -20,6 +21,10 @@ async function hastaElPaso(page: Page): Promise<void> {
   await page.locator('.cargando-escena').waitFor({ state: 'detached', timeout: 30_000 });
   for (let i = 0; i < 2; i++) await page.getByRole('button', { name: 'Continuar' }).click();
   await page.getByRole('button', { name: /Mirar rápido/ }).click();
+  // La cámara entra desde lejos hasta la vista general (unos 4 s): se espera a que se quede quieta. Las capturas empiezan
+  // después, porque cada una detiene la página medio segundo y alargaría la entrada.
+  await page.waitForTimeout(4500);
+  await expect.poll(async () => { const a = await mirar(page); await page.waitForTimeout(300); return cambio(a, await mirar(page)); }, { timeout: 30_000 }).toBeLessThan(0.3);
 }
 
 test('los botones giran y acercan la cámara, también con el teclado', async ({ page }) => {
@@ -69,7 +74,7 @@ test('al verificar la respiración la cámara se acerca al abdomen y después vu
 });
 
 test('pantalla completa muestra la escena y las opciones, y se puede salir', async ({ page }) => {
-  await page.goto('arbol.html?persona=h1');
+  await page.goto('arbol.html?persona=h1&calidad=baja');
   await entrar(page);
   await hastaElPaso(page);
   await page.getByRole('button', { name: 'Pantalla completa', exact: true }).click();
@@ -83,7 +88,7 @@ test('pantalla completa muestra la escena y las opciones, y se puede salir', asy
 test.describe('teléfono', () => {
   test.use({ viewport: { width: 400, height: 800 }, hasTouch: true });
   test('la escena sigue a la vista al bajar y no tapa el título del paso', async ({ page }) => {
-    await page.goto('arbol.html?persona=a1');
+    await page.goto('arbol.html?persona=a1&calidad=baja');
     await entrar(page, /^Pastilla/);
     await hastaElPaso(page);
     // Deslizar hacia arriba o abajo sobre la escena mueve la página.
@@ -106,5 +111,28 @@ test.describe('teléfono', () => {
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
     await expect.poll(async () => (await page.locator('.escena3d').boundingBox())!.y).toBeLessThan(1);
     await expect(page.locator('.escena3d')).toBeInViewport({ ratio: 0.5 });
+  });
+});
+
+test.describe('teléfono acostado', () => {
+  test.use({ viewport: { width: 844, height: 390 }, hasTouch: true });
+  test('la escena queda al lado de las opciones y no se pierde al decidir', async ({ page }) => {
+    await page.goto('arbol.html?persona=c1&calidad=baja');
+    await entrar(page, /ilazina/);
+    const revisar = async () => {
+      await expect(page.locator('.escena3d')).toBeInViewport({ ratio: 0.95 });
+      const escena = (await page.locator('.escena-marco').boundingBox())!, titulo = (await page.locator('#paso-titulo').boundingBox())!;
+      expect(titulo.x).toBeGreaterThanOrEqual(escena.x + escena.width);
+      expect(titulo.y).toBeGreaterThanOrEqual(0);
+      expect(titulo.y).toBeLessThan(390);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(844);
+    };
+    await hastaElPaso(page);
+    await revisar();
+    for (const boton of [/^Mirarle los labios/, /^Verificar la respiración/, /frotarle el centro/, /^Continuar con los próximos/, /^Llamar al 9-1-1 y poner/, 'Continuar']) {
+      await page.getByRole('button', { name: boton }).click();
+      await expect(page.locator('#paso-titulo')).toBeFocused();
+      await revisar();
+    }
   });
 });

@@ -26,6 +26,9 @@ interface PropsHijo { ctx: Contexto; partida: Partida; ir: Ir }
 /** Segundos reales que se ve la RCP o las respiraciones en la escena después de escogerlas. */
 const VER_ACCION_MS = 6000;
 
+/** Teléfono acostado, como en arbol.css. */
+const ACOSTADO = '(min-width: 560px) and (max-width: 1000px) and (max-height: 500px)';
+
 export function Simulacion({ ctx, partida, setPartida, onSegundo, onReiniciar, onMenu }: Props) {
   const { t } = useT();
   const n = nodo(ctx, partida.nodo);
@@ -56,13 +59,24 @@ export function Simulacion({ ctx, partida, setPartida, onSegundo, onReiniciar, o
       reloj.current = window.setTimeout(() => setAnim('none'), VER_ACCION_MS);
     } else setAnim('none');
     ir(elegir(ctx, partida, o.id));
-    // Al revisar la respiración se ve de cerca si el abdomen y el pecho suben y bajan; las pupilas, en la cara.
-    const v = o.effects?.flags?.includes('vio_pupilas') ? 'face' : o.effects?.observa?.includes('respiracion') ? 'chest' : null;
-    if (v) setRevisa({ v, n: ++revisiones.current });
+    // La cámara se acerca a lo que se revisa: el abdomen y el pecho (respiración) o la cara (labios, pupilas y pulso del cuello).
+    const mira = o.effects?.observa ?? [], pupilas = o.effects?.flags?.includes('vio_pupilas') ?? false;
+    const v = pupilas || mira.includes('color') || mira.includes('pulso') ? 'face' : mira.includes('respiracion') ? 'chest' : null;
+    if (v) setRevisa({ v, n: ++revisiones.current, pupilas });
   };
   const enfoque = `${partida.nodo}|${partida.registro.length}|${partida.dialogo?.turno ?? ''}|${partida.dialogo?.ultima ? 1 : 0}|${tiempo.agotado ? 1 : 0}`;
   const observado = useRef<HTMLDivElement>(null);
+  const rejilla = useRef<HTMLDivElement>(null);
+  const primera = useRef(true);
   useEffect(() => {
+    // Teléfono acostado: la escena y las opciones van lado a lado y ocupan justo la pantalla; se sube hasta ahí. La primera vez
+    // no, para que se vea el tiempo. Con el foco solo, el navegador centraba el título y cortaba la escena.
+    if (!primera.current && window.matchMedia(ACOSTADO).matches) {
+      titulo.current?.focus({ preventScroll: true });
+      rejilla.current?.scrollIntoView({ block: 'start' });
+      return;
+    }
+    primera.current = false;
     titulo.current?.focus();
     // En el teléfono, el foco en el título dejaba lo que se acaba de observar escondido detrás de la escena.
     if (observado.current?.childElementCount) observado.current.scrollIntoView({ block: 'nearest' });
@@ -81,7 +95,7 @@ export function Simulacion({ ctx, partida, setPartida, onSegundo, onReiniciar, o
         onSegundo={onSegundo} onFin={() => setTiempo((x) => ({ ...x, agotado: true }))}
       />
 
-      <div className="sim-grid">
+      <div className="sim-grid" ref={rejilla}>
       <Escena3D
         motor={ctx.caso.motor}
         estado={estadoEscena(partida, anim, ctx.dialogos[ctx.caso.dialogo])}

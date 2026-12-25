@@ -4,8 +4,8 @@ Hay dos formas de distribuirlo. Las dos salen del mismo código.
 
 | Build | Comando | Resultado | Para qué |
 |---|---|---|---|
-| Sitio web | `npm run build:web` | `dist-web/` (unos 10.9 MB en 29 archivos) | Publicarlo con un enlace o dentro de otra página (iframe) |
-| Un solo archivo | `npm run build` | `dist/index.html` (unos 17 MB, con la escena 3D y los modelos) | Compartir por correo o abrir con doble clic |
+| Sitio web | `npm run build:web` | `dist-web/` (unos 14.6 MB en 46 archivos) | Publicarlo con un enlace o dentro de otra página (iframe) |
+| Un solo archivo | `npm run build` | `dist/index.html` (unos 19 MB, con la escena 3D y los modelos) | Compartir por correo o abrir con doble clic |
 
 ## Sitio web (`dist-web/`)
 
@@ -15,12 +15,12 @@ Hay dos formas de distribuirlo. Las dos salen del mismo código.
   - `clasico.html` ya no existe: el simulador clásico se retiró en diciembre de 2026, a pedido del equipo de prevención.
   - `privacidad.html` y `terminos.html`, más `sitemap.xml` y `robots.txt`: ver "Sitio público" abajo.
 - **Tamaños.** Cada página baja solo lo suyo:
-  - El simulador: unos 122 KB comprimidos (React, el árbol y los textos) y las cuatro miniaturas de los escenarios (unos 25 KB cada una). La escena 3D (three.js, unos 184 KB comprimidos) y los modelos del caso se bajan al comenzar un escenario. Sin WebGL sigue funcionando con la lista de opciones.
-  - Modelos 3D: de 0.5 a 1.2 MB cada uno. Un caso baja una persona (0.58 a 0.74 MB) y su escenario (0.49 a 1.2 MB).
+  - El simulador: unos 137 KB comprimidos (React, el árbol y los textos) y las cuatro miniaturas de los escenarios (unos 25 KB cada una). La escena 3D (three.js, unos 266 KB comprimidos) y los modelos del caso se bajan al comenzar un escenario. Sin WebGL sigue funcionando con la lista de opciones.
+  - Modelos 3D: un caso baja una persona (0.8 a 1.1 MB) y su escenario (0.6 a 1.3 MB).
 - **Rutas relativas:** funciona en cualquier carpeta del servidor, por ejemplo `https://www.salud.pr.gov/simulador/arbol.html`.
 - **Requisitos del servidor:** es un sitio estático (HTML, JS, CSS, GLB) y no necesita base de datos ni servidor de aplicaciones. Sirve cualquier servidor web, Azure Static Web Apps, GitHub Pages o un bucket de S3.
 - **Tipo de los modelos:** el servidor debe enviar los `.glb` como `model/gltf-binary`. Si no lo hace, la mayoría de los navegadores igual los aceptan.
-- **Equipos lentos (talleres):** agregar `?calidad=baja` a la dirección (por ejemplo, `arbol.html?calidad=baja`). La escena dibuja menos píxeles y sombras más suaves; las decisiones y los textos no cambian.
+- **Equipos lentos (talleres):** la calidad de la imagen baja sola si el equipo no llega. Para fijarla desde el principio, agregar `?calidad=baja` a la dirección (por ejemplo, `arbol.html?calidad=baja`). La escena dibuja menos píxeles y sombras más suaves; las decisiones y los textos no cambian.
 - **Duración:** `?minutos=10` cambia los 15 minutos del temporizador (hasta 60).
 
 ### Encabezados recomendados del servidor
@@ -47,7 +47,7 @@ GitHub Pages no deja escogerlo: guarda todo 10 minutos. En el servidor del Depar
 **Qué permite la política de la página:**
 - Scripts solo del mismo sitio. `'wasm-unsafe-eval'` existe solo para el descompresor de modelos (WebAssembly); no permite `eval` de JavaScript.
 - Estilos en línea, por los atributos `style`.
-- Fuentes de Google Fonts.
+- Fuentes de Google Fonts. Si el servidor de letras no contesta (red lenta o bloqueada), la página se ve igual, con las letras del equipo.
 - Imágenes del mismo sitio y `data:`.
 - Sin workers, sin `object` y sin formularios.
 

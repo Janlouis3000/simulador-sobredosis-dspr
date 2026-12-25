@@ -34,7 +34,8 @@ El foco va al título de cada pantalla menos en `sim` y `repaso`, que ponen el f
 
 - `Temporizador`: 15 minutos reales desde "Comenzar". `pausado` lo detiene y cualquier decisión lo reanuda. Al llegar a cero, `tiempo.agotado` cambia el paso por "Se terminó el tiempo"; "Añadir 5 minutos" sube `tiempo.vuelta` (la `key` del temporizador) y el paso vuelve donde estaba. La partida no cambia.
 - `anim`: la acción que se está viendo (RCP, respiraciones). Dura `VER_ACCION_MS` (6 s) y el temporizador se cancela al desmontar o con otra acción. No bloquea opciones.
-- `pupilas`: contador que sube con cada revisión de pupilas y acerca la cámara a la cara.
+- `pupilas`: contador que sube con cada revisión de pupilas y acerca la cámara a la cara (`checkPupils`: al ojo que se abre, y a los 5 segundos vuelve a la cara).
+- `revisa` (`null` / `{ v, n, pupilas? }`): lo que se acaba de revisar. La cámara va al abdomen con la respiración y a la cara con los labios, las pupilas y el pulso; en la próxima decisión vuelve a donde estaba, salvo que la persona haya escogido otra vista.
 - `PracticaNaloxona`: `resp` (respuestas escogidas) y `vista` (la que se acaba de escoger, antes de seguir).
 
 ### 1.4 Escena 3D del simulador por pasos (`src/arbol/componentes/Escena3D.tsx`)
@@ -64,17 +65,24 @@ El foco va al título de cada pantalla menos en `sim` y `repaso`, que ponen el f
 
 | Variable | Valores | Cambia con | Notas |
 |---|---|---|---|
-| `R` (renderer) | `null` → creado | primer `init()` | Las luces y la luz de entorno se crean una vez y pasan de un caso al siguiente. |
+| `R` (renderer) | `null` → creado | primer `init()` | Las luces (`crearLuces`, `src/iluminacion.js`) se crean una vez y pasan de un caso al siguiente; `iluminar` les pone los valores del caso. |
+| `nivel` (calidad, `src/calidad.js`) | `alta` → `media` → `baja` → `minima` | empieza en `alta`; el vigía (`crearVigia`) baja un nivel si el promedio de 90 cuadros (o de 4 s) pasa de 38 ms; a `minima`, solo si pasa de 100 ms | Solo baja, nunca sube en la misma visita. `?calidad=` lo fija y apaga el vigía. Uno o dos cuadros seguidos de más de 250 ms (pestaña escondida, página ocupada) no cuentan, tres sí (equipo muy lento); tampoco cuentan los primeros 2.5 s de cada caso o nivel. No cambia el caso ni el tiempo. |
+| `post` (efectos, `src/posproceso.js`) | `null` / creado | primer `init()`, si el nivel los lleva y el equipo tiene texturas de 16 bits | Sin esas texturas queda en `null` y la escena se dibuja directa, sin efectos. En los niveles `baja` y `minima` no se usa aunque exista. |
+| `envMap` / `entornos` | genérica → la del cuarto | `ponerEntorno()` al poner el escenario | La luz que rebota sale del propio cuarto horneado, una vez por caso. Mientras carga, o si no carga, queda la genérica. |
+| `cambio` (posición) | `null` / `{ tipo, t0, dur, desde, paso }` | `update()` con otra `pose` → `empezarCambio`; `moverCuerpo` lo borra al terminar | `tipo`: `rodar` (2.8 s), `volver` (2.4 s), `sentarse` (3.2 s) o `acomodar` (1.4 s), en `src/movimiento.js`. Si llega otra posición a mitad, empieza desde donde está el cuerpo. `pies`: altura de los tobillos al empezar (`piesEnPiso` los lleva por el piso). |
 | bucle de dibujo | activo / pausado | `init()` lo activa; `pausar()` lo detiene | `Escena3D` la pausa al desmontarse. |
 | persona | maniquí (`buildPerson`) → GLB | `prepare()` empieza la carga; `init()` pone el GLB si ya está, si no el maniquí y lo cambia al llegar | Si el GLB no carga: `console.warn` y queda el maniquí (respaldo visible, no oculto). |
 | manos de la RCP | simples (esferas y cápsulas) → `mano_rcp.glb` | `rescuerHands()` al armar cada persona: si el GLB ya cargó lo pone de una vez; si no, lo carga y lo pone al llegar (`compilarDespues`) | Si no carga: `console.warn` y quedan las simples. Solo se ven con `anim: 'cpr'`. |
 | úlceras (caso 3) | sin / con (`SET.xilazina.ulceras`) | `buildPersonGLB` mide una vez por modelo (`medirUlceras`) | Si no se puede ubicar ninguna (modelo sin huesos de las piernas), la piel queda sin úlceras; el maniquí no las lleva. |
 | `escenarioGLB` | `false` (procedural) → `true` (horneado) | carga de `escenario_<caso>.glb` | Al cambiar, el charco a la vista se vuelve a apoyar (`reapoyarCharco`). Si no carga: `console.warn` y queda el procedural. |
-| `nalox` | `null` / `{ t0, dur 4.5 s, lado, vista, fijo }` | `darNaloxona()`; termina sola a `dur` | Al terminar, la cámara vuelve a la vista que había. `init()` la reinicia a `null`. |
+| `nalox` | `null` / `{ t0, dur 4.5 s, lado, agarre, vista, fijo }` | `darNaloxona()`; termina sola a `dur` | Al terminar, la cámara vuelve a la vista que había. `init()` la reinicia a `null`. |
+| `naloxEspera` | `null` / `{ fijo }` | `darNaloxona()` durante un cambio de posición; al terminar el cambio se llama otra vez | La mano no va a donde estaba la nariz. `init()` la reinicia a `null`. |
 | `arcada` | `null` / `{ t0, mira, vista, volvio }` | empieza cuando `state.vomit` y no hay `nalox`; se borra si `vomit` vuelve a falso | Secuencia de `ARCADA`: boca y saliva, charco a los 2.2 s, cámara de vuelta a los 3.8 s, boca cerrada a los 4.5 s. Espera a que termine la mano de la naloxona. |
-| `camGoal` | `null` / `{ pos, target }` | `setView`, `darNaloxona`, `vistaBoca`; se borra al llegar o cuando la persona mueve la cámara | |
-| `view` | `wide` / `face` | `setView()` | Solo cambia con `setView`; las vistas de la naloxona y de la boca usan `camGoal` y después vuelven a `view`. |
-| `porCompilar` / `compilacion` | sin pendientes → por compilar → compilando → sin pendientes | `compilarDespues()` al poner escenario, persona, reloj, saliva o mano; `compilando()` en `loop` empieza `compileAsync` | Mientras compila no se dibuja (la cortina tapa el lienzo) y la página responde. Sin `KHR_parallel_shader_compile` se dibuja como antes. Si no termina en 15 s, se vuelve a dibujar igual. La promesa de `init()` espera a que termine (`compilado()`). |
+| `camGoal` | `null` / `{ pos, target, tiempo }` | `setView`, `entrada`, `checkPupils`, `darNaloxona`, `vistaBoca`; se borra al llegar o cuando la persona mueve la cámara | La cámara va con un resorte (`resorte`, `src/movimiento.js`): arranca y frena suave, igual con cualquier cantidad de cuadros por segundo. |
+| toma de entrada | sí / no | `Escena3D` llama a `entrada()` al quitar la cortina | Unos 4 segundos, del cuarto a la vista general. No sale con movimiento reducido, si la persona ya movió la cámara o si ya hay otra vista. |
+| `enElOjo` | `false` / `true` | `checkPupils` lo enciende; se apaga a los 5 segundos o con cualquier otro cambio de vista | Mientras está encendido, la cámara puede acercarse a 16 cm; en lo demás, a 30 cm. |
+| `view` | `wide` / `chest` / `face` | `setView()` | Solo cambia con `setView`; las vistas de la naloxona y de la boca usan `camGoal` y después vuelven a `view`. |
+| `porCompilar` / `compilacion` | sin pendientes → por compilar → compilando → sin pendientes | `compilarDespues()` al poner escenario, persona, reloj, saliva o mano; `compilando()` en `loop` empieza `compileAsync` (también los del posproceso) | Mientras compila no se dibuja (la cortina tapa el lienzo) y la página responde. Sin `KHR_parallel_shader_compile` se dibuja como antes. Si no termina en 15 s, se vuelve a dibujar igual. La promesa de `init()` espera a que termine (`compilado()`). |
 
 Una dosis no puede empezar durante la arcada: el vómito lleva a su propio nodo.
 

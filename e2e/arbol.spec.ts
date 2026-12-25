@@ -1,8 +1,8 @@
 // Simulador (build web; arbol.html es la misma página que index.html): accesibilidad con axe, teclado, foco, reinicio, idioma,
 // movimiento reducido, política de seguridad (sin errores en la consola), iframe, menús, temporizador y explicaciones
 // solo en el informe.
-import { expect, test } from '@playwright/test';
-import { entrar, focoEnTitulo, jugarHastaInforme, revisarAccesibilidad, teclado, vigilarConsola } from './util';
+import { expect } from '@playwright/test';
+import { entrar, focoEnTitulo, jugarHastaInforme, revisarAccesibilidad, teclado, test, vigilarConsola } from './util';
 
 test('axe sin violaciones en menús, paso, práctica, demostración, conversación e informe', async ({ page }) => {
   const errores = vigilarConsola(page);
@@ -142,7 +142,7 @@ test('menú: tutorial (con los controles) y repaso de la naloxona vuelven al men
 
 test('dentro del caso: solo el tiempo, sin íconos, costos, pistas, explicaciones ni resúmenes; todo sale en el informe', async ({ page }) => {
   const errores = vigilarConsola(page);
-  await page.goto('arbol.html');
+  await page.goto('arbol.html?calidad=baja');
   await entrar(page);
   await page.locator('.cargando-escena').waitFor({ state: 'detached', timeout: 30_000 });
   for (const n of ['Continuar', 'Continuar']) await page.getByRole('button', { name: n }).click();
@@ -169,7 +169,7 @@ test('dentro del caso: solo el tiempo, sin íconos, costos, pistas, explicacione
 });
 
 test('temporizador: baja solo, se pausa, una decisión lo sigue y reiniciar lo devuelve a 15 minutos', async ({ page }) => {
-  await page.goto('arbol.html');
+  await page.goto('arbol.html?calidad=baja');
   await entrar(page);
   const reloj = page.locator('.estado .reloj');
   await expect(reloj).toHaveText(/^14:5\d$/, { timeout: 4000 });
@@ -189,7 +189,7 @@ test('temporizador: baja solo, se pausa, una decisión lo sigue y reiniciar lo d
 });
 
 test('temporizador: al acabarse se puede añadir tiempo y el caso sigue donde estaba (WCAG 2.2.1)', async ({ page }) => {
-  await page.goto('arbol.html?minutos=0.1');
+  await page.goto('arbol.html?minutos=0.1&calidad=baja');
   await entrar(page);
   await page.getByRole('button', { name: 'Continuar' }).click();
   await expect(page.locator('#paso-titulo')).toHaveText('Se terminó el tiempo', { timeout: 15_000 });
@@ -202,7 +202,7 @@ test('temporizador: al acabarse se puede añadir tiempo y el caso sigue donde es
 });
 
 test('idioma: siempre español de Puerto Rico, sin selector de idioma', async ({ page }) => {
-  await page.goto('arbol.html');
+  await page.goto('arbol.html?calidad=baja');
   await expect(page.locator('html')).toHaveAttribute('lang', 'es-PR');
   await expect(page.getByLabel('Idioma')).toHaveCount(0);
   await expect(page.locator('select')).toHaveCount(0);
@@ -214,7 +214,7 @@ test('idioma: siempre español de Puerto Rico, sin selector de idioma', async ({
 
 test('movimiento reducido: sin transiciones', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.goto('arbol.html');
+  await page.goto('arbol.html?calidad=baja');
   await entrar(page);
   const dur = await page.evaluate(() => getComputedStyle(document.querySelector('.btn') as Element).transitionDuration);
   expect(dur).toBe('0s');
@@ -245,7 +245,7 @@ test('se puede usar dentro de un iframe y avisa su altura a la página que lo co
 // Práctica de la naloxona: solo se confirma lo escogido, el foco pasa al botón para seguir y la explicación sale en el informe.
 const EXPLICACION = 'Así se sostiene: los dedos a cada lado de la boquilla y el pulgar listo para presionar.';
 async function hastaPractica(page: import('@playwright/test').Page) {
-  await page.goto('arbol.html');
+  await page.goto('arbol.html?calidad=baja');
   await entrar(page);
   for (const n of ['Continuar', 'Continuar', /Mirar rápido/, /frotarle el centro/, /^Verificar la respiración/, /^Continuar con los próximos pasos/, /^Llamar al 9-1-1 y poner/, 'Continuar', /inclinarle la cabeza/, /^Dar respiraciones de rescate/])
     await page.getByRole('button', { name: n }).click();
@@ -298,7 +298,7 @@ async function anillosDeFoco(page: import('@playwright/test').Page, veces: numbe
 }
 
 test('el anillo de foco se ve con 3:1 de contraste en el menú, en un paso y sobre la escena', async ({ page }) => {
-  await page.goto('arbol.html');
+  await page.goto('arbol.html?calidad=baja');
   expect(await anillosDeFoco(page, 12), 'menú').toEqual([]);
   await entrar(page);
   await page.getByRole('button', { name: 'Continuar' }).click();
@@ -343,7 +343,7 @@ test('CPR: procedimiento completo en el menú, con sus fuentes', async ({ page }
 });
 
 test('caso 4: los pasos del CPR no salen dentro de la simulación; se abren desde el informe', async ({ page }) => {
-  await page.goto('./');
+  await page.goto('./?calidad=baja');
   await entrar(page, /^Adulto mayor/);
   for (const n of ['Continuar', 'Continuar', /Mirar rápido/, /frotarle el centro/, /^Verificar la respiración/]) await page.getByRole('button', { name: n }).click();
   // No respira: antes de seguir hay que verificar el pulso. Sin pulso, CPR.

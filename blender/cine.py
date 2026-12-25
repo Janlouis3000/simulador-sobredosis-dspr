@@ -138,46 +138,23 @@ def rango(nt, val, a, b, c, d):
 
 # ---------- Cuarto ----------
 def cuarto():
-    E = fuente("generar_escenarios.py", "\nescenas = [n for n in ESCENAS", ["--solo", "fentanilo"])
+    # Los colores base de la película: aquí las manchas y el brillo irregular los pone con_uso(), más abajo.
+    E = fuente("generar_escenarios.py", "\nescenas = [n for n in ESCENAS", ["--solo", "fentanilo"], [
+        ('usado(mat_repello("Pared", "#a9c3d2"), 0.1, 1.3)', 'mat_repello("Pared", "#bfd3de")'),
+        ('usado(mat_losa("Piso_losa", "#a7acac", "#62696c", 0.3), 0.3)', 'mat_losa("Piso_losa", "#d3d9dc", "#8f989e", 0.3)'),
+        ('usado(mat_losa("Enchape", "#ccd3d5", "#8a949a", 0.2, 0.15), 0.12, 2.0)', 'mat_losa("Enchape", "#e8eef1", "#aeb8be", 0.2, 0.15)'),
+    ])
     E["armar"]("fentanilo")
-    col = bpy.context.scene.collection
-    # Fuera la luz del simulador y la persona: aquí el cuarto es cerrado y el sol entra por una ventana.
-    for o in list(col.objects):
-        if o.type == 'LIGHT':
+    # La ventana, las rejas, el techo y las paredes que no se ven son las del simulador. Cambian la luz (la pone luces_cine), el
+    # cielo de afuera (aquí es el del mundo) y las rejas, que en la película sí cortan el sol en rayos.
+    for o in list(bpy.context.scene.collection.objects):
+        if o.type == 'LIGHT' or o.name == "Cielo_ventana":
             bpy.data.objects.remove(o)
-    X0, X1, Z0, Z1, ALTO = E["X0"], E["X1"], E["Z0"], E["Z1"], E["ALTO"]
+        elif o.name.startswith(("Reja", "Ventana_")):
+            o.visible_shadow = True
     pared = bpy.data.objects["Pared_fondo"].data.materials[0]
     enchape = bpy.data.objects["Enchape_fondo"].data.materials[0]
     blanco = bpy.data.materials["Porcelana"]
-    # Pared izquierda con el hueco de la ventana, sobre la bañera.
-    wy0, wy1, wz0, wz1 = 1.42, 2.22, -1.42, -0.42
-    bpy.data.objects.remove(bpy.data.objects["Pared_izq"])
-
-    def pared_x(nombre, x, y0, y1, z0, z1, mat, hacia=1):
-        o = E["plano"](nombre, z1 - z0, y1 - y0, (x, (y0 + y1) / 2, (z0 + z1) / 2), mat, (0, 0, 0))
-        o.rotation_euler = (math.pi / 2, 0, hacia * math.pi / 2)
-        return o
-    pared_x("Pared_izq_abajo", X0, 1.2, wy0, Z0, Z1, pared)
-    pared_x("Pared_izq_arriba", X0, wy1, ALTO, Z0, Z1, pared)
-    pared_x("Pared_izq_fondo", X0, wy0, wy1, Z0, wz0, pared)
-    pared_x("Pared_izq_frente", X0, wy0, wy1, wz1, Z1, pared)
-    vinil = E["mat_color"]("Ventana_vinil", "#eef0ef", 0.35)
-    g = 0.14  # grueso de la pared
-    for n, w, h, d, p in (("abajo", g, 0.03, wz1 - wz0 + 0.06, (X0 - g / 2 + 0.02, wy0 - 0.005, (wz0 + wz1) / 2)),
-                          ("arriba", g, 0.03, wz1 - wz0 + 0.06, (X0 - g / 2, wy1 + 0.015, (wz0 + wz1) / 2)),
-                          ("izq", g, wy1 - wy0, 0.03, (X0 - g / 2, (wy0 + wy1) / 2, wz0 - 0.015)),
-                          ("der", g, wy1 - wy0, 0.03, (X0 - g / 2, (wy0 + wy1) / 2, wz1 + 0.015))):
-        E["caja"]("Ventana_" + n, w, h, d, p, vinil, bisel=0.003)
-    # Rejas, como en tantas casas de Puerto Rico: cortan el sol en rayos.
-    reja = E["mat_color"]("Reja", "#2b2d2e", 0.5)
-    for i in range(8):
-        E["caja"](f"Reja_{i}", 0.014, wy1 - wy0, 0.014, (X0 - 0.12, (wy0 + wy1) / 2, wz0 + (i + 0.5) * (wz1 - wz0) / 8), reja, bisel=0.001)
-    for y in (wy0 + 0.2, wy1 - 0.2):
-        E["caja"](f"Reja_h{y:.1f}", 0.008, 0.03, wz1 - wz0, (X0 - 0.108, y, (wz0 + wz1) / 2), reja, bisel=0.001)
-    # Las otras dos paredes, el techo y el piso de enfrente, para que la luz rebote como en un cuarto de verdad.
-    pared_x("Pared_der", X1, 0, ALTO, Z0, Z1, pared, -1)
-    f = E["plano"]("Pared_frente", X1 - X0, ALTO, ((X0 + X1) / 2, ALTO / 2, Z1), pared, (0, 0, 0)); f.rotation_euler = (math.pi / 2, 0, math.pi)
-    t = E["plano"]("Techo", X1 - X0, Z1 - Z0, ((X0 + X1) / 2, ALTO, (Z0 + Z1) / 2), E["mat_repello"]("Techo", "#eceeed"), (0, 0, 0)); t.rotation_euler = (math.pi, 0, 0)
 
     # --- Superficies con uso: manchas, desgaste y brillo irregular ---
     def con_uso(m, rug=(0.0, 0.0), sucio=0.0, escala=3.0, fino=0.0):
@@ -218,13 +195,15 @@ def cuarto():
 def persona(E):
     H = fuente("generar_personajes_mpfb.py", "\n_ids = [v[", ["--solo", args.persona], [
         # Texturas a tamaño completo y con su mapa de relieve.
-        ('"Ropa": 1024, "Pelo": 512, "Zapatos": 512, "Ojos": 512', '"Ropa": 4096, "Pelo": 2048, "Zapatos": 2048, "Ojos": 2048'),
-        ("if nd.type == 'NORMAL_MAP' or (nd.type == 'TEX_IMAGE' and nd.image and re.search(r\"normal|_ao\", nd.image.name, re.I)):", "if False:"),
-        ("""                    if tipo == "Piel":
-                        nd.image = mezclar_piel""", """                    if re.search(r"normal|_ao|bump|spec", nd.image.name, re.I):
-                        continue
-                    if tipo == "Piel":
-                        nd.image = mezclar_piel"""),
+        ('"Ropa": 1024, "Pelo": 1024, "Zapatos": 512, "Ojos": 512', '"Ropa": 4096, "Pelo": 2048, "Zapatos": 2048, "Ojos": 2048'),
+        ('if es(nd, "_ao") and nombre in OCLUSION:', "if False:"),
+        ("""if es(nd, "_ao") or (nombre not in RELIEVE and (nd.type == 'NORMAL_MAP' or es(nd, "normal"))):""", "if False:"),
+        ("RELIEVE[nombre][0]", "RELIEVE.get(nombre, (1.0,))[0]"),
+        ("""                if es(nd, "normal"):
+                    lado = RELIEVE[nombre][1]""", """                if es(nd, "normal|_ao|bump|spec"):
+                    continue
+                if False:
+                    lado = 0"""),
     ])
     v = next(x for x in H["VARIANTES"] if x["id"] == args.persona)
     rig = H["crear"](v)

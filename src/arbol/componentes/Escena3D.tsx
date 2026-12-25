@@ -29,6 +29,8 @@ interface Escena {
   moverCamara(m: { girar?: number; acercar?: number }): void;
   /** Acerca la cámara a lo que se está revisando, sin perder la vista que tenía la persona usuaria. */
   mirar(vista: Vista): void;
+  /** La cámara entra desde lejos hasta la vista general (con movimiento reducido no hace nada). */
+  entrada(): void;
   /** Vuelve a esa vista, si la persona usuaria no movió la cámara mientras tanto. */
   dejarDeMirar(): void;
   checkPupils(): void;
@@ -39,7 +41,7 @@ interface Escena {
 // `?nalox=0.62` en la dirección deja la animación de la naloxona quieta en ese punto (capturas y talleres).
 const naloxFija = Number(new URLSearchParams(location.search).get('nalox')) || undefined;
 
-export interface Revisa { v: 'chest' | 'face'; n: number }
+export interface Revisa { v: 'chest' | 'face'; n: number; pupilas?: boolean }
 
 interface Props {
   motor: CaseId;
@@ -48,8 +50,9 @@ interface Props {
   /** Descripción en texto de lo que se ve (para lectores de pantalla). */
   descripcion: string;
   /**
-   * Lo que se está revisando en la última decisión: el pecho y el abdomen (respiración) o la cara (pupilas, con el
-   * párpado abierto). La cámara se acerca y, con la próxima decisión, vuelve a donde estaba. `n` cambia cada vez.
+   * Lo que se está revisando en la última decisión: el pecho y el abdomen (respiración) o la cara (los labios, el pulso del
+   * cuello o las `pupilas`, con el párpado abierto). La cámara se acerca y, con la próxima decisión, vuelve a donde estaba. `n` cambia
+   * cada vez.
    */
   revisa: Revisa | null;
   haciendo?: string;
@@ -73,7 +76,7 @@ export function Escena3D({ motor, estado, lugar, descripcion, revisa, haciendo }
   const [fallo, setFallo] = useState(false);
   // Mientras bajan los modelos se tapa la escena (en vez de mostrar el maniquí de cápsulas un momento).
   const [carga, setCarga] = useState<'cargando' | 'saliendo' | 'lista'>('cargando');
-  // Cámara escogida con los botones; revisar la respiración o las pupilas después de eso acerca la cámara.
+  // Cámara escogida con los botones; revisar la respiración, los labios, el pulso o las pupilas después de eso la acerca.
   const [camara, setCamara] = useState<{ v: Vista; n: number }>({ v: 'wide', n: 0 });
   const vista = revisa && revisa.n > camara.n ? revisa.v : camara.v;
   useEffect(() => { estadoRef.current = estado; });
@@ -89,6 +92,7 @@ export function Escena3D({ motor, estado, lugar, descripcion, revisa, haciendo }
       destapada = true;
       clearTimeout(espera);
       setCarga((c) => (c === 'cargando' ? 'saliendo' : c));
+      api.current?.entrada();
       fundido = window.setTimeout(() => { if (vivo) setCarga('lista'); }, movimientoReducido() ? 0 : FUNDIDO_MS);
     };
     const espera = window.setTimeout(destapar, ESPERA_MAXIMA_MS);
@@ -125,7 +129,7 @@ export function Escena3D({ motor, estado, lugar, descripcion, revisa, haciendo }
     if (!lista) return;
     if (!revisa) { api.current?.dejarDeMirar(); return; }
     api.current?.mirar(revisa.v);
-    if (revisa.v === 'face') api.current?.checkPupils();
+    if (revisa.pupilas) api.current?.checkPupils();
   }, [revisa, lista]);
 
   // Pantalla completa de toda la simulación (la escena y las opciones). El iPhone no la ofrece: ahí no sale el botón.

@@ -19,13 +19,16 @@ Qué hace con cada variante de VARIANTES:
   4. Fija las formas del cuerpo, aplica las máscaras de la ropa y borra la geometría auxiliar.
   5. Mezcla dos pieles de MakeHuman (mismo mapa UV) para lograr tonos intermedios de piel.
   6. Guarda en el color de vértice las zonas de cianosis (labios, uñas y dedos) para el shader de scene.js.
-  7. Reduce las texturas, quita los mapas normales y de oclusión, y exporta GLB con texturas WebP.
+  7. Reduce las texturas, conserva el relieve (mapa normal) de la ropa, oscurece los pliegues con su mapa de oclusión
+     y exporta GLB con texturas WebP.
+  8. Mete la caña de los zapatos y la media dentro del mahón, para que no lo atraviesen.
 
 Todo lo que usa (MPFB, pieles, ropa, pelo) produce personajes CC0.
 """
 import bpy, bmesh, sys, os, argparse, re
 import numpy as np
 from mathutils import Vector
+from mathutils.bvhtree import BVHTree
 try:
     from bl_ext.user_default.mpfb.services.humanservice import HumanService
     from bl_ext.user_default.mpfb.services.targetservice import TargetService
@@ -111,7 +114,7 @@ for lado, s in (("l", "L"), ("r", "R")):
 # distingue en la vista general (+170 KB), así que queda en 1024.
 # Los ojos usan la textura café por defecto de MPFB (brown_eye.png): scene.js agranda o achica su pupila con un
 # shader que depende de la posición de los ojos en esa textura, así que no se cambia por otra.
-TEX = {"Piel": 2048, "Ropa": 1024, "Pelo": 512, "Zapatos": 512, "Ojos": 512, "Cejas": 256, "Pestanas": 256,
+TEX = {"Piel": 2048, "Ropa": 1024, "Pelo": 1024, "Zapatos": 512, "Ojos": 512, "Cejas": 256, "Pestanas": 256,
        "Dientes": 256, "Lengua": 256}
 # Dientes y lengua de MakeHuman (CC0): se ven cuando la boca se abre antes de vomitar (scene.js, clave jawOpen).
 DIENTES, LENGUA = "teeth_base", "tongue01"
@@ -123,6 +126,12 @@ if args.tex_piel:
 if args.tex_ropa:
     TEX["Ropa"] = args.tex_ropa
 DATA = LocationService.get_user_data()
+# Relieve de la ropa (diciembre de 2026): los pliegues y las costuras que trae MakeHuman. Sin él la tela se veía lisa, como
+# plástico. Cuánto se marca y tamaño de su textura por prenda. Solo la oclusión de male_casualsuit01 sirve: las demás
+# traen los puños y el cuello en negro.
+RELIEVE = {"male_casualsuit01": (1.5, 1024), "male_casualsuit03": (1.3, 1024), "male_casualsuit05": (1.5, 1024),
+           "female_casualsuit01": (1.3, 1024), "shoes01": (1.0, 512)}
+OCLUSION = {"male_casualsuit01": 0.85}
 
 
 def textura_de_piel(nombre):
@@ -175,6 +184,71 @@ def canas(img, c):
     a[:, :3] = a[:, :3] * (1 - c) + gris * c
     img.pixels.foreach_set(a.ravel())
     img.pack()
+
+
+def oscurecer(img, oclusion, k):
+    """Multiplica el color por la oclusión, solo en los pliegues finos. Las dos usan las mismas UV.
+
+    La oclusión de MakeHuman también oscurece zonas grandes (el lado de la manga que mira al cuerpo con los brazos
+    abiertos): al levantar el brazo se veía una franja gris. Se divide entre su promedio alrededor, así solo quedan los
+    pliegues; las sombras grandes las calcula el navegador."""
+    oclusion.scale(*img.size)
+    w, h = img.size
+    a, o = pixeles(img).reshape(h, w, 4), pixeles(oclusion).reshape(h, w, 4)[..., :3].mean(axis=2)
+    fondo = np.median(np.concatenate([o[0], o[-1], o[:, -1]]))  # fuera de la ropa la imagen es de un solo valor
+    m = (np.abs(o - fondo) > 0.01).astype(np.float32)
+
+    def promedio(x, r):
+        for eje in (0, 1):
+            c = np.cumsum(np.pad(x, [(r + 1, r) if e == eje else (0, 0) for e in (0, 1)]), axis=eje, dtype=np.float64)
+            n = c.shape[eje]
+            x = (np.take(c, range(2 * r + 1, n), axis=eje) - np.take(c, range(n - 2 * r - 1), axis=eje)) / (2 * r + 1)
+        return x
+    r = w // 48
+    alrededor = promedio(promedio(o * m, r), r) / np.maximum(promedio(promedio(m, r), r), 1e-3)
+    pliegue = np.where(m > 0, np.minimum(1.0, o / np.maximum(alrededor, 1e-3)), 1.0)
+    a[..., :3] *= (1 - k * (1 - pliegue))[..., None]
+    img.pixels.foreach_set(a.astype(np.float32).ravel())
+    img.pack()
+
+
+def meter_zapatos(rig, v):
+    """La caña de los zapatos (y la media) que queda debajo del mahón se recoge hacia el centro de la pierna.
+
+    Los botines de shoes03 y las medias de shoes02 son más anchos que el ruedo: salían a través de la tela como manchas
+    negras o blancas. Desde el centro de cada pierna se busca la tela en la dirección de cada vértice y se deja a no más
+    de 0.82 de esa distancia."""
+    zap = [o for o in rig.children if o.type == 'MESH' and o.name.split(".", 1)[-1].startswith("shoes")]
+    ropa = next(o for o in rig.children if o.type == 'MESH' and o.name.split(".", 1)[-1] == v["ropa"][0])
+    if not zap:
+        return
+    mw = ropa.matrix_world
+    bm = bmesh.new(); bm.from_mesh(ropa.data); bm.transform(mw)
+    arbol = BVHTree.FromBMesh(bm); bm.free()
+    puntos = [mw @ p.co for p in ropa.data.vertices]
+    movidos = 0
+    for o in zap:
+        m, inv = o.matrix_world, o.matrix_world.inverted()
+        for lado in (1, -1):
+            pierna = [p for p in puntos if p.x * lado > 0 and p.z < 0.3]
+            ruedo = min(p.z for p in pierna)
+            for p in o.data.vertices:
+                w = m @ p.co
+                if w.x * lado <= 0 or w.z < ruedo - 0.004:
+                    continue
+                cerca = [q for q in pierna if abs(q.z - max(w.z, ruedo + 0.01)) < 0.025]
+                c = sum(cerca, Vector()) / len(cerca); c.z = w.z
+                d = w - c
+                if d.length < 1e-4:
+                    continue
+                golpe = arbol.ray_cast(Vector((c.x, c.y, max(w.z, ruedo + 0.003))), d.normalized(), 0.2)
+                if golpe[3] is None:
+                    continue
+                tope = golpe[3] * (0.82 if w.z > ruedo + 0.012 else 0.92)
+                if d.length > tope:
+                    p.co = inv @ (c + d.normalized() * tope); movidos += 1
+        o.data.update()
+    print(f"ZAPATOS {v['id']}: {movidos} vértices recogidos dentro del mahón")
 
 
 def altura_corte(rig, v):
@@ -307,6 +381,8 @@ def crear(v):
             body.modifiers.remove(m)
     if v.get("corto"):
         cortar_pantalon(rig, v)
+    else:
+        meter_zapatos(rig, v)
 
     # Zonas de cianosis en el color de vértice: rojo = labios, verde = uñas, azul = dedos (falanges 2 y 3).
     # Labios y uñas llevan una orilla suave de dos anillos; los dedos usan el peso de sus huesos, que ya es gradual.
@@ -366,11 +442,28 @@ def crear(v):
         for mat in o.data.materials:
             mat.name = o.name
             nodes = mat.node_tree.nodes
+            es = lambda nd, que: nd.type == 'TEX_IMAGE' and nd.image and re.search(que, nd.image.name, re.I)
             for nd in list(nodes):
-                if nd.type == 'NORMAL_MAP' or (nd.type == 'TEX_IMAGE' and nd.image and re.search(r"normal|_ao", nd.image.name, re.I)):
+                if es(nd, "_ao") and nombre in OCLUSION:
+                    color = next(x for x in nodes if es(x, "diffuse"))
+                    oscurecer(color.image, nd.image, OCLUSION[nombre])
+                if es(nd, "_ao") or (nombre not in RELIEVE and (nd.type == 'NORMAL_MAP' or es(nd, "normal"))):
                     nodes.remove(nd)
+                elif nd.type == 'NORMAL_MAP':
+                    nd.inputs["Strength"].default_value = RELIEVE[nombre][0]
+            if nombre in RELIEVE and not any(nd.type == 'NORMAL_MAP' and nd.outputs[0].links for nd in nodes):
+                raise SystemExit(f"{v['id']}: {nombre} no trajo su mapa de relieve.")
             for nd in nodes:
-                if nd.type == 'TEX_IMAGE' and nd.image:
+                if es(nd, "normal"):
+                    lado = RELIEVE[nombre][1]
+                    if max(nd.image.size) > lado:
+                        nd.image.scale(lado, lado)
+                    if nombre == "male_casualsuit01":  # el nombre de MakeHuman en la esquina (fuera de la ropa)
+                        a = pixeles(nd.image).reshape(lado, lado, 4)
+                        a[int(lado * 0.94):, :int(lado * 0.2), :3] = (0.5, 0.5, 1.0)
+                        nd.image.pixels.foreach_set(a.ravel())
+                    nd.image.pack()
+                elif nd.type == 'TEX_IMAGE' and nd.image:
                     if tipo == "Piel":
                         nd.image = mezclar_piel(*v["piel"], TEX["Piel"])
                     else:

@@ -9,6 +9,16 @@ const acotar = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
 // Empieza y termina con velocidad y aceleración cero.
 export function minimoTiron(u) { const x = acotar(u); return acotar(x * x * x * (10 + x * (6 * x - 15))); }
 
+/**
+ * Acerca x a la meta sin tirones: arranca y frena suave, aunque la meta cambie a mitad de camino (resorte con
+ * amortiguación crítica). v es la velocidad que traía. Llega casi del todo en unas 2.5 veces `tiempo` y da lo mismo con
+ * cualquier cantidad de cuadros por segundo. Devuelve [x, v].
+ */
+export function resorte(x, v, meta, tiempo, dt) {
+  const w = 2 / tiempo, e = Math.exp(-w * dt), d = x - meta, j = (v + w * d) * dt;
+  return [meta + (d + j) * e, (v - w * j) * e];
+}
+
 // Compresiones de la RCP: 110 por minuto (AHA: de 100 a 120). Devuelve cuánto baja el esternón, de 0 (el pecho volvió
 // del todo) a 1 (lo más hondo). Bajar y subir duran casi lo mismo, con una pausa corta abajo y otra arriba.
 export const RITMO_RCP = 110;
@@ -49,22 +59,39 @@ export function respiracionDeRescate(t, cada = 5) {
   return x < 2.6 ? 1 - minimoTiron((x - 1) / 1.6) : 0;
 }
 
-// Cambios de posición. Un cuerpo no gira en bloque: cada parte empieza en su momento. `inicio` y `fin` van de 0 a 1.
-// - side: quien ayuda dobla la rodilla y cruza el brazo; la cadera hace de palanca, el tronco la sigue y la cabeza,
-//   que acompaña el giro, llega al final.
-// - sitting: primero se recogen las piernas y después sube el tronco; con las piernas rectas el cuerpo se levantaría
-//   del piso como una tabla. La cabeza sube al final.
-// - Lo demás (abrir la vía aérea, volver boca arriba): todo casi a la vez.
-const PARTES = {
-  side: { dur: 2.1, _: [0.25, 0.9], hipR: [0, 0.6], kneeR: [0, 0.6], ankleR: [0, 0.6], shR: [0.1, 0.8], elR: [0, 0.5], shL: [0.05, 0.75], elL: [0, 0.6], raiz: [0.28, 0.92], neck: [0.42, 1], head: [0.46, 1] },
-  sitting: { dur: 2.6, _: [0.1, 0.9], neck: [0.35, 0.95], head: [0.45, 1], raiz: [0.2, 0.9], shR: [0.1, 0.85], shL: [0.1, 0.85], elR: [0.15, 0.95], elL: [0.15, 0.95], hipR: [0, 0.65], hipL: [0.04, 0.7], kneeR: [0, 0.65], kneeL: [0.04, 0.7] },
-  supine: { dur: 1.9, _: [0.05, 0.9], neck: [0.2, 1], head: [0.25, 1] },
-  open: { dur: 1.1, _: [0, 0.9] },
+// Cambios de posición. Un cuerpo no gira en bloque: cada parte empieza en su momento. Hay cuatro maneras de moverse:
+// - rodar (boca arriba -> de lado): la persona rescatista estira el brazo de este lado en el piso, cruza el otro hasta la
+//   mejilla y dobla la rodilla de allá; con la rodilla de palanca gira la cadera, el tronco y la cabeza a la vez.
+// - volver (de lado -> boca arriba): lo mismo al revés; primero gira el cuerpo y después se acomodan brazos y piernas.
+// - sentarse: primero recoge las piernas, después sube el tronco apoyándose en las manos y al final las lleva a las rodillas.
+// - acomodar (abrir la vía aérea): todo casi a la vez.
+// Una parte puede pasar por una posición de paso (PASOS en scene.js): [inicio, fin] del tramo hacia el paso y [inicio, fin]
+// del tramo final. Los dos tramos se solapan, así que no se detiene en el medio. Sin paso, un solo tramo.
+const CAMBIOS = {
+  rodar: { dur: 2.8, _: [0.42, 0.95], raiz: [0.42, 0.95], neck: [0.42, 0.96], head: [0.42, 0.97],
+    shL: [0, 0.4, 0.42, 0.95], elL: [0, 0.4, 0.42, 0.95], hand_l: [0, 0.5], elR: [0.03, 0.4], shR: [0.08, 0.5], hand_r: [0.1, 0.5],
+    hipR: [0.08, 0.46, 0.42, 0.95], kneeR: [0.08, 0.46, 0.42, 0.95], ankleR: [0.08, 0.46, 0.42, 0.95] },
+  volver: { dur: 2.4, _: [0.04, 0.62], raiz: [0.04, 0.62], neck: [0.04, 0.64], head: [0.04, 0.66],
+    shL: [0.04, 0.62, 0.5, 1], elL: [0.04, 0.62, 0.5, 1], hand_l: [0.5, 1], shR: [0.34, 0.95], elR: [0.45, 1], hand_r: [0.4, 0.95],
+    hipR: [0.04, 0.62, 0.5, 1], kneeR: [0.04, 0.62, 0.5, 1], ankleR: [0.04, 0.62, 0.5, 1] },
+  sentarse: { dur: 3.2, _: [0.3, 0.88], raiz: [0.28, 0.86], neck: [0.24, 0.8], head: [0.3, 0.95],
+    hipL: [0.02, 0.42, 0.34, 0.86], kneeL: [0.02, 0.42, 0.34, 0.86], ankleL: [0.02, 0.42, 0.34, 0.86],
+    hipR: [0, 0.4, 0.34, 0.86], kneeR: [0, 0.4, 0.34, 0.86], ankleR: [0, 0.4, 0.34, 0.86],
+    shL: [0.14, 0.58, 0.62, 0.98], elL: [0.14, 0.58, 0.62, 0.98], hand_l: [0.14, 0.58, 0.62, 0.98],
+    shR: [0.12, 0.56, 0.6, 1], elR: [0.12, 0.56, 0.6, 1], hand_r: [0.12, 0.56, 0.6, 1] },
+  acomodar: { dur: 1.4, _: [0, 0.95] },
 };
-export const duracionCambio = (pose) => (PARTES[pose] ?? PARTES.open).dur;
-export function avanceParte(pose, parte, u) {
-  const P = PARTES[pose] ?? PARTES.open, [a, b] = P[parte] ?? P._;
-  return minimoTiron((u - a) / (b - a));
+/** Manera de pasar de una posición a otra (nombres de POSES en scene.js). */
+export function tipoDeCambio(de, a) {
+  if (a === 'sitting') return 'sentarse';
+  if (a === 'side') return de === 'side' ? 'acomodar' : 'rodar';
+  return de === 'side' || de === 'sitting' ? 'volver' : 'acomodar';
+}
+export const duracionCambio = (tipo) => CAMBIOS[tipo].dur;
+/** Avance de una parte en u (0 a 1): [hacia el paso, hacia el final]. Sin paso, el primero es 0. */
+export function avanceParte(tipo, parte, u) {
+  const t = CAMBIOS[tipo][parte] ?? CAMBIOS[tipo]._, f = (i) => minimoTiron((u - t[i]) / (t[i + 1] - t[i]));
+  return t.length > 2 ? [f(0), f(2)] : [0, f(0)];
 }
 
 // Parpadeo de quien está despierto: cierra en 0.1 s y abre en 0.2 s, cada 3 a 6 s (irregular, pero igual cada vez).

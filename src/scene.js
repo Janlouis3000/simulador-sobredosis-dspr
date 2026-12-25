@@ -5,40 +5,41 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 // Geometría comprimida con scripts/comprimir.js. Sin useWorkers(): decodifica en el hilo principal, sin Worker ni blob:.
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { ESCENARIOS, buildSet, contactShadow, vomitPuddle } from './ambiente.js';
+import { apoyarMaterial, marcarApoyo } from './apoyo.js';
+import { crearVigia, NIVELES, nivelPedido, siguiente } from './calidad.js';
+import { LUZ, acercarLuz, cambiarSombra, crearLuces, entornoDe, entornoGenerico, iluminar, ponerSol } from './iluminacion.js';
+import { aLoLargo, colorPromedio, emparejarPesos, escogerPiezas, fosasNasales, marcarBoca, marcarParpados, marcarRaizPelo, normalesDePelo, pegarPelo, peinarOrejas, redondear, separarCapas, suavizar as suavizarMalla, verticesBase } from './malla.js';
+import { crearPosproceso } from './posproceso.js';
 import { crearSombraContacto, oscurecerHorneado } from './sombraContacto.js';
-import { avanceParte, compresion, duracionCambio, jadeo, parpadeo, respiracion, respiracionDeRescate } from './movimiento.js';
-import { detalleFino, ponerRevelado } from './detalle.js';
+import { avanceParte, compresion, duracionCambio, jadeo, minimoTiron, parpadeo, resorte, respiracion, respiracionDeRescate, tipoDeCambio } from './movimiento.js';
+import { cabello, cabelloSimple, cejas, desvanecer, detalleFino, granoFino, hilosDeSaliva, oscuroDePelo, pielViva, ponerRevelado, porEncima, tipoDeGrano } from './detalle.js';
 import { medirUlceras, ULCERAS_DECL, ULCERAS_COLOR } from './ulceras.js';
 
-// Desde r155 las luces son físicas: se multiplica por PI para conservar la iluminación de la v2 (r147).
-const LI = Math.PI;
-
-// Calidad de la imagen. `alta` (por omisión) es la de siempre. `?calidad=baja` en la dirección es para computadoras
-// o teléfonos lentos en talleres: dibuja 1 píxel por píxel de pantalla en vez de hasta 2 (en una pantalla de alta
-// densidad, la cuarta parte de los píxeles), un mapa de sombras de 1024 px (la cuarta parte de memoria; el borde
-// de la sombra se ve más suave), menos filtrado de texturas (el piso se ve algo más borroso en ángulo rasante) y la
-// piel y la tela sin su detalle fino (detalle.js).
-const CALIDADES = {
-  alta: { pixeles: 2, sombra: 2048, anisotropia: 8, contacto: 512, detalle: true },
-  baja: { pixeles: 1, sombra: 1024, anisotropia: 2, contacto: 256 },
-};
-const CALIDAD = CALIDADES[typeof location === 'undefined' ? '' : new URLSearchParams(location.search).get('calidad')] ?? CALIDADES.alta;
+// Calidad de la imagen: alta, media o baja (calidad.js). Se empieza en alta y baja sola si el equipo no llega;
+// `?calidad=` en la dirección la fija. Los efectos que se deciden al armar un material (grano fino, malla suavizada)
+// quedan como estaban cuando se cargó el modelo.
+const PEDIDO = typeof location === 'undefined' ? null : nivelPedido(location.search);
+let nivel = PEDIDO ?? 'alta', CALIDAD = NIVELES[nivel];
 
 export const Scene3D = (() => {
   let R, scene, cam, libre, controls, clock, person, props = {}, ready = false, setGroup = null;
   let contenedor = null, observador = null; // dónde está el lienzo ahora
   let nalox = null; // animación de la naloxona en curso
+  let naloxEspera = null; // { fijo }: se dio la dosis mientras la persona todavía cambiaba de posición
   let arcada = null; // boca abierta y saliva antes del charco (animarArcada)
   let escenarioGLB = false; // el escenario a la vista es el horneado (true) o el procedural de respaldo (false)
-  let camGoal = null; // { pos, target }
+  let camGoal = null; // { pos, target, tiempo } a donde va la cámara; tiempo: segundos del resorte (movimiento.js)
+  const velCam = [new THREE.Vector3(), new THREE.Vector3()]; // con qué velocidad van la posición y el punto al que mira
   let tocada = false; // la persona usuaria movió la cámara desde la última vista
   let view = 'wide';
   const state = { pose: 'supine', anim: 'none', rr: 0, arrest: false, cyan: 0, cons: 0, vomit: false, phone: false, dosesUsed: 0, dosisAplicadas: 0, t: 0, pupil: 3.8, agit: 0, emocion: null };
   const D = Math.PI / 180, _uno = new THREE.Quaternion();
-  let envMap = null; // luz de entorno (RoomEnvironment), se crea una vez por renderer
-  const luces = {}; // hemi, key, fill, rim: se crean con el renderer y se reusan en cada caso
+  let envMap = null; // luz de entorno a la vista: la del cuarto (entornoDe) o, mientras carga, la genérica
+  const entornos = {}; // caso -> luz de entorno sacada de su cuarto
+  let luces = null; // hemi, key, fill, rim (iluminacion.js): se crean con el renderer y se reusan en cada caso
+  let post = null; // posproceso (posproceso.js), si el nivel de calidad lo usa
+  const vigia = crearVigia();
 
   const SKIN = new THREE.Color('#9a6647'), SKIN_CY = new THREE.Color('#8b8798');
   const LIPS = new THREE.Color('#9b4d47'), LIPS_CY = new THREE.Color('#4a5689');
@@ -151,7 +152,7 @@ export const Scene3D = (() => {
       if (listos[MANOS_RCP_GLB]) poner(listos[MANOS_RCP_GLB]);
       else {
         const sceneNow = scene;
-        cargar(MANOS_RCP_GLB, prepararMano).then((m) => {
+        cargar(MANOS_RCP_GLB, prepararMano(new THREE.Vector3(0, 0, 1))).then((m) => {
           if (scene !== sceneNow || !hands.parent) return;
           poner(m); compilarDespues();
         }, (e) => console.warn('No se pudieron cargar las manos de la RCP; se usan las manos simples.', e));
@@ -172,7 +173,7 @@ export const Scene3D = (() => {
     root.traverse((o) => {
       if (!o.isMesh || SIN_VOLUMEN.has(o.material.name) || !o.geometry.attributes.position) return;
       if (o.isSkinnedMesh) o.skeleton.update();
-      for (let i = 0, n = o.geometry.attributes.position.count; i < n; i++) {
+      for (let i = 0, n = verticesBase(o); i < n; i++) {
         o.getVertexPosition(i, v).applyMatrix4(o.matrixWorld);
         if (Math.abs(v.x) < 0.03 && Math.abs(v.y - y) < 0.025 && v.z > sup) sup = v.z;
       }
@@ -256,11 +257,15 @@ export const Scene3D = (() => {
       if (m.emissiveMap) {
         m.color.set(0x000000); m.emissive.set(0xffffff); o.castShadow = false;
         o.receiveShadow = true; // la sombra de la persona (oscurecerHorneado); la del cuarto ya viene horneada
-        if (!m.userData.contacto) { m.userData.contacto = true; oscurecerHorneado(m); }
+        if (!m.userData.contacto) {
+          m.userData.contacto = true; oscurecerHorneado(m);
+          const grano = CALIDAD.detalle && tipoDeGrano(m.name);
+          if (grano) granoFino(m, grano);
+        }
       } else {
         // Su sombra ya está en el horneado: si la dieran otra vez en vivo, el piso y la mesa se oscurecerían dos veces.
         o.castShadow = false; o.receiveShadow = true;
-        if (m.metalness > 0.5) m.envMapIntensity = 4; // espejo y grifos: reflejan la luz de entorno
+        if (m.metalness > 0.5) m.envMapIntensity = 1.4; // espejo y grifos: reflejan el cuarto
       }
     });
     return model;
@@ -272,17 +277,11 @@ export const Scene3D = (() => {
     const url = escenaURL(id), listo = url && listos[url];
     escenarioGLB = Boolean(listo);
     if (listo) {
-      // Espejo, grifos y ducha (metálicos, sin horneado): three solo usa su envMapIntensity si el material tiene
-      // envMap propio; con la luz de entorno de la escena se veían negros. Los materiales se comparten entre clones.
-      // El espejo (casi sin rugosidad) refleja el entorno nítido: con la intensidad de los grifos se veía blanco.
+      ponerEntorno(id, listo);
+      // Espejo, grifos y ducha (sin horneado): three solo usa su envMapIntensity si el material tiene envMap
+      // propio; con la luz de entorno de la escena se veían negros. Los materiales se comparten entre clones.
       listo.traverse((o) => {
         const m = o.isMesh && o.material;
-        // Charco del callejón: el piso debajo quedó oscuro en el horneado, así que transparente no sirve. Refleja el
-        // entorno como agua; antes parecía un hueco azul.
-        if (m?.name === 'Agua' && m.envMap !== envMap) {
-          Object.assign(m, { envMap, envMapIntensity: 0.9, metalness: 0.75, roughness: 0.14, needsUpdate: true });
-          m.color.set('#7f898f');
-        }
         if (m && !m.emissiveMap && m.metalness > 0.5 && m.envMap !== envMap) {
           m.envMap = envMap; if (m.roughness < 0.1) m.envMapIntensity = 1; m.needsUpdate = true;
         }
@@ -291,6 +290,7 @@ export const Scene3D = (() => {
       reapoyarCharco();
       return true;
     }
+    ponerEntorno(id, null);
     buildSet(setGroup, id);
     reapoyarCharco();
     if (url) {
@@ -301,11 +301,35 @@ export const Scene3D = (() => {
     return false;
   }
 
+  // Luz que rebota del cuarto (iluminacion.js). Se saca una vez por caso, con materiales simples: el color horneado tal cual.
+  let pmrem = null, generico = null;
+  function ponerEntorno(id, cuarto) {
+    pmrem ??= new THREE.PMREMGenerator(R);
+    if (cuarto && !entornos[id]) {
+      const copia = cuarto.clone(), sueltos = [];
+      copia.traverse((o) => {
+        if (!o.isMesh) return;
+        const m = o.material, b = new THREE.MeshBasicMaterial({ map: m.emissiveMap ?? m.map, side: THREE.DoubleSide, toneMapped: false });
+        // El rebote del piso de madera teñía la piel de anaranjado: del cuarto llega sobre todo la claridad y poco el color.
+        b.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n  diffuseColor.rgb = mix( vec3( dot( diffuseColor.rgb, vec3( 0.2126, 0.7152, 0.0722 ) ) ), diffuseColor.rgb, 0.45 );'); };
+        if (m.emissiveMap) b.color.setScalar(m.emissiveIntensity);
+        else if (m.emissive && m.emissive.r + m.emissive.g + m.emissive.b > 0) b.color.copy(m.emissive).multiplyScalar(m.emissiveIntensity);
+        else b.color.copy(m.color).multiplyScalar(m.metalness > 0.5 ? 0.5 : 0.7);
+        o.material = b; sueltos.push(b);
+      });
+      entornos[id] = entornoDe(pmrem, id, copia);
+      sueltos.forEach((b) => b.dispose());
+    }
+    envMap = entornos[id] ?? (generico ??= entornoGenerico(pmrem));
+    scene.environment = envMap;
+    scene.environmentIntensity = entornos[id] ? iluminar(luces, id).ent : ESCENARIOS[id].env;
+  }
+
   // Ajustes que se hacen una vez por modelo (la geometría se comparte entre clones).
   function prepararModelo(model) {
     model.traverse((o) => {
       if (!o.isSkinnedMesh) return;
-      for (const m of [].concat(o.material)) nitida(m.map); // piel, pelo y ropa
+      for (const m of [].concat(o.material)) { nitida(m.map); nitida(m.normalMap); } // piel, pelo y ropa
       // Zonas de cianosis en COLOR_0 (ver generar_personajes_mpfb.py): r = labios, g = uñas, b = dedos.
       const c = o.geometry.attributes.color;
       if (c) {
@@ -315,6 +339,13 @@ export const Scene3D = (() => {
         o.geometry.deleteAttribute('color');
       }
     });
+    // Mangas, ruedos, zapatos, cejas y cabello sin orillas a planos (malla.js). La piel ya viene densa.
+    model.traverse((o) => { if (o.isSkinnedMesh && /^Ropa/.test(o.material.name)) emparejarPesos(o); });
+    if (CALIDAD.malla) model.traverse((o) => {
+      if (!o.isSkinnedMesh || !/^(Ropa|Zapatos|Pelo|Ojos)/.test(o.material.name)) return;
+      if (/^Ropa/.test(o.material.name)) separarCapas(o, metrosPorUnidad(o));
+      suavizarMalla(o);
+    });
     return model;
   }
 
@@ -323,18 +354,24 @@ export const Scene3D = (() => {
   // ulc (opcional, de medirUlceras): úlceras por xilazina en las piernas (ulceras.js). Van después de la cianosis,
   // que no las tiñe, y cambian también la aspereza (fondo húmedo, escara seca) y la normal (hundidas o en relieve).
   function cyanosisShader(m, ulc = null) {
-    const u = { uCyan: { value: 0 }, uCy: { value: new THREE.Color('#5a6390') } };
+    const u = { uCyan: { value: 0 }, uCy: { value: new THREE.Vector3(0.5, 0.36, 0.5) } }; // proporción de rojo, verde y azul
     if (ulc) Object.assign(u, { uUlcC: { value: ulc.centro }, uUlcA: { value: ulc.eje }, uUlcN: { value: ulc.normal } });
     m.vertexColors = false;
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, u);
-      sh.vertexShader = 'attribute vec3 cyMask;\nvarying vec3 vCy;\n' + (ulc ? 'varying vec3 vReposo;\n' : '') +
-        sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vCy = cyMask;' + (ulc ? '\n  vReposo = position;' : ''));
-      let fs = 'uniform float uCyan;\nuniform vec3 uCy;\nvarying vec3 vCy;\n' + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
-  vec3 morado = uCy * (0.6 + dot(diffuseColor.rgb, vec3(0.7)));
-  diffuseColor.rgb = mix(diffuseColor.rgb, morado, clamp(uCyan * vCy.r, 0.0, 1.0) * 0.65);
-  diffuseColor.rgb = mix(diffuseColor.rgb, mix(morado, vec3(dot(diffuseColor.rgb, vec3(0.33))), 0.3), clamp(uCyan * vCy.g, 0.0, 1.0) * 0.55);
-  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.76, 0.83, 1.1), clamp(uCyan * vCy.b, 0.0, 1.0) * 0.6);` + (ulc ? ULCERAS_COLOR : ''));
+      sh.vertexShader = 'attribute vec3 cyMask;\nattribute float dentroBoca;\nvarying vec3 vCy;\nvarying float vDentro;\n' + (ulc ? 'varying vec3 vReposo;\n' : '') +
+        sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vCy = cyMask; vDentro = dentroBoca;' + (ulc ? '\n  vReposo = position;' : ''));
+      let fs = 'uniform float uCyan;\nuniform vec3 uCy;\nvarying vec3 vCy;\nvarying float vDentro;\n' + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+  float cyL = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
+  diffuseColor.rgb = mix(vec3(cyL), diffuseColor.rgb, 0.78); // las pieles de MakeHuman son anaranjadas
+  // Morado con la misma claridad que tenía la piel en ese punto: se siguen viendo los pliegues del labio y la forma de la
+  // uña. Con un color parejo los labios parecían pintados. Es más intenso hacia adentro y se pierde en el borde, como
+  // sangre sin oxígeno bajo la piel; alrededor de la boca queda apenas un tono frío.
+  vec3 morado = cyL * uCy + vec3(0.008, 0.006, 0.014);
+  diffuseColor.rgb = mix(diffuseColor.rgb, morado, clamp(uCyan, 0.0, 1.0) * (0.2 * smoothstep(0.02, 0.6, vCy.r) + 0.62 * smoothstep(0.35, 1.0, vCy.r)));
+  diffuseColor.rgb = mix(diffuseColor.rgb, morado * 0.72, clamp(uCyan * vCy.g, 0.0, 1.0) * 0.62);
+  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.76, 0.83, 1.1), clamp(uCyan * vCy.b, 0.0, 1.0) * 0.6);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.03, 0.009, 0.009), vDentro); // el fondo de la boca (marcarBoca, malla.js)` + (ulc ? ULCERAS_COLOR : ''));
       if (ulc) {
         fs = `#define ULC_N ${ulc.n}\n${ULCERAS_DECL}\n${fs}`
           .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = mix(roughnessFactor, ulcRough, ulcRM);')
@@ -351,17 +388,19 @@ export const Scene3D = (() => {
 
   const sueloPorModelo = new WeakMap(); // modelo GLB -> altura de la raíz y extensión de cadera en cada pose (groundPoses)
   const pechoPorModelo = new WeakMap(); // modelo GLB -> superficie del pecho para las manos de la RCP (medirPecho)
+  const raizPorModelo = new WeakMap(); // modelo GLB -> color de la raíz del pelo sobre la piel
+  const parpadoPorModelo = new WeakMap(); // modelo GLB -> color de la piel alrededor de los ojos (marcarParpados)
   const ulcerasPorModelo = new WeakMap(); // modelo GLB -> úlceras ubicadas en la piel en reposo (medirUlceras) o null
 
   // ---------- Reloj de pulsera (modelos/reloj_pulsera.glb, preparado con blender/preparar_objetos.py) ----------
   // El GLB es un aro alrededor de su eje x (el antebrazo), con la esfera hacia +y (el dorso de la mano) y los lados
-  // hacia z. La esfera queda a RELOJ.alto del eje y la correa sigue un círculo de radio RELOJ.radio. Se ajusta a la
-  // muñeca de cada personaje midiendo la piel en reposo y se cuelga del antebrazo (elL), así sigue todas las poses.
+  // hacia z. Se ajusta a la muñeca de cada personaje (con la manga, si la hay) midiendo su contorno en reposo, y se mueve
+  // con los mismos huesos y pesos que la piel o la tela que tiene debajo: así no se separa del puño al doblar la mano.
   const RELOJ_GLB = Object.values(import.meta.glob('../modelos/reloj_pulsera.glb', { query: '?url', import: 'default', eager: true }))[0];
-  const RELOJ = { alto: 0.024, radio: 0.031, atras: 0.03, holgura: 0.003, giro: 60 * D };
-  const relojPorModelo = new WeakMap(); // modelo GLB -> matriz del reloj en el marco del hueso elL (o null)
+  const RELOJ = { atras: 0.03, holgura: 0.005, giro: 60 * D };
+  const relojPorModelo = new WeakMap(); // modelo GLB -> contorno de la muñeca, ejes, huesos y pesos (o null)
   function prepararReloj(model) {
-    model.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; nitida(o.material.map); } });
+    model.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; nitida(o.material.map); porEncima(o.material, 0.009); } });
     return model;
   }
   // Con el personaje en reposo: eje del antebrazo (a), dorso (d) y lado del pulgar (l) de la mano izquierda, y la
@@ -384,35 +423,94 @@ export const Scene3D = (() => {
     const dg = d.clone().multiplyScalar(Math.cos(RELOJ.giro)).addScaledVector(l, Math.sin(RELOJ.giro));
     l.crossVectors(a, dg); d.copy(dg);
     const c = mano.addScaledVector(a, -RELOJ.atras);
-    const v = new THREE.Vector3();
-    let y0 = Infinity, y1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    const v = new THREE.Vector3(), cerca = []; // [y, z, pesos de los huesos, x]
     for (const m of mallas) {
-      for (let i = 0, n = m.geometry.attributes.position.count; i < n; i++) {
+      const { skinIndex: si, skinWeight: sw } = m.geometry.attributes;
+      for (let i = 0, n = verticesBase(m); i < n; i++) {
         m.getVertexPosition(i, v).applyMatrix4(m.matrixWorld).sub(c);
-        if (Math.abs(v.dot(a)) > 0.01) continue;
-        const y = v.dot(d), z = v.dot(l);
+        const x = v.dot(a), y = v.dot(d), z = v.dot(l);
+        if (Math.abs(x) > 0.024) continue;
         if (y * y + z * z > 0.06 * 0.06) continue; // otra parte del cuerpo que cruza el plano (cadera, muslo)
-        y0 = Math.min(y0, y); y1 = Math.max(y1, y); z0 = Math.min(z0, z); z1 = Math.max(z1, z);
+        const w = {};
+        for (let j = 0; j < 4; j++) if (sw.getComponent(i, j) > 0) w[m.skeleton.bones[si.getComponent(i, j)].name] = sw.getComponent(i, j);
+        cerca.push([y, z, w, x]);
       }
     }
-    if (!(y1 > y0 && z1 > z0)) return null;
-    c.addScaledVector(d, (y0 + y1) / 2).addScaledVector(l, (z0 + z1) / 2);
-    // El puño de una camisa suelta es más ancho que la muñeca: la correa se abre hasta rodearlo (con 1.4 de tope, en h1
-    // quedaba hundida en la manga y salía a pedazos), pero a lo largo del brazo el reloj casi no crece.
-    const lim = (k) => Math.min(1.75, Math.max(0.7, k));
-    const ky = lim(((y1 - y0) / 2 + RELOJ.holgura) / RELOJ.alto), kz = lim(((z1 - z0) / 2 + RELOJ.holgura) / RELOJ.radio);
-    const W = new THREE.Matrix4().makeBasis(a, d, l).setPosition(c)
-      .multiply(new THREE.Matrix4().makeScale(Math.min(1.25, (ky + kz) / 2), ky, kz));
-    return J.elL.matrixWorld.clone().invert().multiply(W);
+    const puntos = cerca.filter((p) => Math.abs(p[3]) <= 0.012);
+    if (puntos.length < 8) return null;
+    // Una correa tensa sigue el contorno convexo (Andrew, 1979).
+    puntos.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+    const cruz = (o, p, q) => (p[0] - o[0]) * (q[1] - o[1]) - (p[1] - o[1]) * (q[0] - o[0]);
+    const mitad = (L) => { const h = []; for (const p of L) { while (h.length > 1 && cruz(h.at(-2), h.at(-1), p) <= 0) h.pop(); h.push(p); } return h.slice(0, -1); };
+    const orilla = [...mitad(puntos), ...mitad([...puntos].reverse())];
+    const cy = orilla.reduce((s, p) => s + p[0], 0) / orilla.length, cz = orilla.reduce((s, p) => s + p[1], 0) / orilla.length;
+    for (const p of cerca) { p[0] -= cy; p[1] -= cz; }
+    c.addScaledVector(d, cy).addScaledVector(l, cz);
+    // Pesos de los huesos en cada punto de la muñeca (x a lo largo del brazo, t alrededor): los de la tela o la piel que
+    // queda debajo. El puño de la camisa no se mueve igual por arriba que por debajo, ni en la orilla que más adentro.
+    const total = {}, fuera = cerca.map((p) => { const t = Math.atan2(p[1], p[0]), r = Math.hypot(p[0], p[1]); return { x: p[3], t, r, w: p[2], hondo: Math.max(0, radioDe(orilla, t) - r) }; });
+    for (const q of fuera) for (const k in q.w) total[k] = (total[k] ?? 0) + q.w[k];
+    const nombres = Object.keys(total).sort((p, q) => total[q] - total[p]).slice(0, 4);
+    const pesos = (x, t) => {
+      const out = nombres.map(() => 1e-9);
+      for (const q of fuera) {
+        const arco = q.r * Math.abs(Math.atan2(Math.sin(q.t - t), Math.cos(q.t - t)));
+        const k = Math.exp(-((q.x - x) ** 2 + arco * arco) / (2 * 0.006 ** 2) - (q.hondo / 0.004) ** 2); // la piel bajo la manga no cuenta
+        nombres.forEach((h, i) => { out[i] += k * (q.w[h] ?? 0); });
+      }
+      const s = out.reduce((p, q) => p + q, 0); return out.map((p) => p / s);
+    };
+    return { ejes: new THREE.Matrix4().makeBasis(a, d, l).setPosition(c), orilla, pesos, huesos: nombres.map((k) => ({ k, inv: J[k].matrixWorld.clone().invert() })) };
+  }
+  // Distancia del centro a la orilla en la dirección t (0 = la esfera, +y).
+  function radioDe(orilla, t) {
+    const y = Math.cos(t), z = Math.sin(t); let r = 0;
+    for (let i = 0; i < orilla.length; i++) {
+      const p = orilla[i], q = orilla[(i + 1) % orilla.length], ey = q[0] - p[0], ez = q[1] - p[1], den = y * ez - z * ey;
+      if (Math.abs(den) < 1e-9) continue;
+      const k = (p[0] * ez - p[1] * ey) / den, u = (p[0] * z - p[1] * y) / den;
+      if (k > 0 && u >= -1e-6 && u <= 1 + 1e-6) r = Math.max(r, k);
+    }
+    return r;
+  }
+  // La caja del reloj es rígida: solo se acerca o se aleja del brazo. Cada eslabón de la correa se corre hasta la orilla.
+  function vestirReloj(modelo, A, J) {
+    let o = null; modelo.traverse((x) => { if (x.isMesh) o = x; });
+    modelo.updateMatrixWorld(true);
+    const g = o.geometry.clone(), n = g.attributes.position.count, P = new Float32Array(n * 3), M = new Float32Array(n * 3), v = new THREE.Vector3(), N = 72, dentro = new Array(N).fill(Infinity);
+    const casilla = (t) => ((Math.round(t / (2 * Math.PI) * N) % N) + N) % N;
+    let caja = Infinity;
+    for (let i = 0; i < n; i++) {
+      o.getVertexPosition(i, v).applyMatrix4(o.matrixWorld).toArray(P, i * 3);
+      const k = casilla(Math.atan2(v.z, v.y)); dentro[k] = Math.min(dentro[k], Math.hypot(v.y, v.z));
+      if (v.y > 0 && Math.abs(v.z) < 0.012) caja = Math.min(caja, v.y);
+    }
+    const paso = (a, b, x) => { const k = Math.min(1, Math.max(0, (x - a) / (b - a))); return k * k * (3 - 2 * k); };
+    let toca = 0; // lo más alto de la muñeca debajo de la caja
+    for (let t = -0.6; t <= 0.6; t += 0.05) toca = Math.max(toca, radioDe(A.orilla, t) * Math.cos(t));
+    const sube = toca + RELOJ.holgura - caja, hi = new Uint16Array(n * 4), hw = new Float32Array(n * 4), pesoCaja = A.pesos(0, 0);
+    for (let i = 0; i < n; i++) {
+      v.fromArray(P, i * 3);
+      const p = A.pesos(v.x, Math.atan2(v.z, v.y)); // la caja, rígida, lleva los mismos pesos en todos sus puntos
+      const t = Math.atan2(v.z, v.y), r = Math.hypot(v.y, v.z), k = casilla(t), interior = dentro[k] < Infinity ? dentro[k] : r;
+      const correa = (radioDe(A.orilla, t) + RELOJ.holgura + r - interior) / r, w = paso(0.62, 1.05, Math.abs(t));
+      v.set(v.x, (v.y + sube) * (1 - w) + v.y * correa * w, v.z * (1 - w) + v.z * correa * w).applyMatrix4(A.ejes).toArray(P, i * 3);
+      v.fromBufferAttribute(g.attributes.normal, i).transformDirection(A.ejes).toArray(M, i * 3);
+      A.huesos.forEach((h, j) => { hi[i * 4 + j] = j; hw[i * 4 + j] = pesoCaja[j] * (1 - w) + p[j] * w; });
+    }
+    g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(M, 3));
+    g.setAttribute('skinIndex', new THREE.BufferAttribute(hi, 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(hw, 4));
+    const s = new THREE.SkinnedMesh(g, o.material);
+    s.castShadow = false; s.receiveShadow = true; s.frustumCulled = false; s.name = 'Reloj';
+    s.bind(new THREE.Skeleton(A.huesos.map((h) => J[h.k]), A.huesos.map((h) => h.inv.clone())), new THREE.Matrix4());
+    return s;
   }
   function ponerReloj(p) {
     const ajuste = p.reloj;
     if (!ajuste) return;
     const colgar = (m) => {
       if (person !== p) return;
-      const w = m.clone();
-      ajuste.decompose(w.position, w.quaternion, w.scale);
-      p.J.elL.add(w); compilarDespues();
+      p.root.add(vestirReloj(m, ajuste, p.J)); compilarDespues();
     };
     if (listos[RELOJ_GLB]) colgar(listos[RELOJ_GLB]);
     else cargar(RELOJ_GLB, prepararReloj).then(colgar, (e) => console.warn('No se pudo cargar el reloj de pulsera.', e));
@@ -428,7 +526,7 @@ export const Scene3D = (() => {
   const SALIVA = { alto: 0.02, ancho: 0.032, cuadros: [1, 8, 14, 20, 26, 32, 38, 44], baja: 38, fps: 24 };
   // Tiempos (s desde que empieza el vómito): la boca se abre en `abre`, el charco aparece en `charco` (la saliva se
   // desvanece en `desvanece`), la boca se cierra desde `cierra` durante `cierre`, y la cámara vuelve en `vuelve`.
-  const ARCADA = { abre: 1.6, charco: 2.2, desvanece: 0.4, cierra: 4.5, cierre: 1, vuelve: 3.8, boca: 0.55, opacidad: 0.6 };
+  const ARCADA = { abre: 1.6, charco: 2.2, desvanece: 0.4, cierra: 4.5, cierre: 1, vuelve: 3.8, boca: 0.55, opacidad: 0.4, cuelga: 0.0045 };
   // `?arcada=1.2` en la dirección deja la secuencia quieta en ese segundo (capturas y talleres), como `?nalox=`.
   const ARCADA_FIJA = (() => { try { const v = new URLSearchParams(location.search).get('arcada'); return v === null ? null : Number(v); } catch { return null; } })();
   const movimientoReducido = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
@@ -436,9 +534,16 @@ export const Scene3D = (() => {
   function prepararSaliva(model) {
     model.traverse((o) => {
       if (!o.isMesh) return;
-      // Líquido claro y brillante (agua con algo de mucosidad, IOR ≈ 1.34): reflejos del entorno, sin sombra.
-      o.material = new THREE.MeshPhysicalMaterial({ color: '#f2efe6', roughness: 0.06, metalness: 0, clearcoat: 1,
-        clearcoatRoughness: 0.04, ior: 1.34, transparent: true, opacity: ARCADA.opacidad, depthWrite: false, envMapIntensity: 1.6 });
+      // Líquido claro y brillante (agua con algo de mucosidad, IOR ≈ 1.34): reflejos del entorno, sin sombra. Con un
+      // brillo muy cerrado, cada tramo del hilo brillaba por su cuenta y se veía como una costura blanca.
+      o.material = new THREE.MeshPhysicalMaterial({ color: '#a7a194', roughness: 0.25, metalness: 0, ior: 1.34, transparent: true,
+        opacity: ARCADA.opacidad, depthWrite: false, envMapIntensity: 1.6 });
+      escogerPiezas(o.geometry, [null, 0.03, 0, null, -0.14]);
+      // Hasta dónde baja el hilo en cada clave de forma (la primera, con la boca cerrada).
+      const g = o.geometry, y = (i, k) => g.attributes.position.getY(i) + (k ? g.morphAttributes.position[k - 1].getY(i) : 0);
+      const abajo = Array.from({ length: SALIVA.cuadros.length }, (_, k) => { let m = Infinity; for (let i = 0; i < g.attributes.position.count; i++) m = Math.min(m, y(i, k)); return m; });
+      let arriba = -Infinity; for (let i = 0; i < g.attributes.position.count; i++) arriba = Math.max(arriba, y(i, 0));
+      g.userData.hilo = { arriba, abajo };
       o.castShadow = false; o.receiveShadow = false; o.frustumCulled = false;
     });
     return model;
@@ -489,7 +594,7 @@ export const Scene3D = (() => {
     const colgar = (m) => {
       if (person !== p) return;
       const s = m.clone();
-      s.traverse((o) => { if (o.isMesh) { o.material = o.material.clone(); p.saliva = o; } });
+      s.traverse((o) => { if (o.isMesh) { o.material = o.material.clone(); p.saliva = o; p.hilos = hilosDeSaliva(o.material); } });
       p.boca.decompose(s.position, s.quaternion, s.scale);
       s.visible = false; p.salivaRaiz = s;
       p.J.head.add(s); compilarDespues();
@@ -499,9 +604,13 @@ export const Scene3D = (() => {
   }
   // Abre la boca (0 a 1) en todas las mallas que tienen la clave jawOpen.
   function setBoca(p, v) {
-    for (const o of p.jaw) o.morphTargetInfluences[o.morphTargetDictionary.jawOpen] = v;
+    for (const o of p.jaw) {
+      o.morphTargetInfluences[o.morphTargetDictionary.jawOpen] = v;
+      // Con la boca cerrada, los dientes brillaban como puntitos blancos en la línea de los labios.
+      if (/^(Dientes|Lengua)$/.test(o.material.name)) o.visible = v > 0.01;
+    }
   }
-  // Mira la boca: de cerca si está boca arriba; de lado (posición de rescate), desde arriba y algo más lejos.
+  // Mira la boca: de cerca si está boca arriba; de lado (posición de rescate), de frente a la cara, por encima de la mano.
   function vistaBoca() {
     const n = nariz(0), boca = n.p.clone().addScaledVector(n.up, -0.04);
     const lat = new THREE.Vector3().crossVectors(n.up, n.fwd), Y = new THREE.Vector3(0, 1, 0);
@@ -509,12 +618,12 @@ export const Scene3D = (() => {
     if (lat.dot(haciaVista) < 0) lat.negate();
     const bocaArriba = n.fwd.y > 0.5;
     const d = bocaArriba ? n.fwd.clone().multiplyScalar(0.8).addScaledVector(lat, 0.3).addScaledVector(n.up, -0.6).normalize()
-      : haciaVista.multiplyScalar(0.5).add(Y).normalize();
-    const pos = boca.clone().addScaledVector(d, bocaArriba ? 0.42 : 1.0);
+      : new THREE.Vector3(n.fwd.x, 0, n.fwd.z).normalize().multiplyScalar(0.7).addScaledVector(haciaVista, 0.4).addScaledVector(Y, 0.6).normalize();
+    const pos = boca.clone().addScaledVector(d, bocaArriba ? 0.42 : 0.8);
     if (pos.y < 0.15) pos.y = 0.15;
     camGoal = { pos, target: boca };
   }
-  const suavizar = (a) => { a = Math.max(0, Math.min(1, a)); return a * a * (3 - 2 * a); };
+  const suavizar = (a) => { a = Math.max(0, Math.min(1, a)); return a * a * (3 - 2 * a); }, _inv = new THREE.Matrix4();
   // Boca, saliva, charco y cámara en el segundo ta de la secuencia (ta < 0: no hay vómito).
   function animarArcada(ta, dt) {
     const p = person, quieto = movimientoReducido();
@@ -537,9 +646,15 @@ export const Scene3D = (() => {
         f = Math.min(C[C.length - 1], f);
         const inf = s.morphTargetInfluences;
         inf.fill(0);
+        const { arriba, abajo } = s.geometry.userData.hilo, H = p.hilos;
         for (let i = 1; i < C.length; i++) {
           if (f > C[i]) continue;
           const a = (f - C[i - 1]) / (C[i] - C[i - 1]);
+          // Cuelga más mientras más se estira: hasta 4 mm, hacia el piso.
+          const largo = arriba - THREE.MathUtils.lerp(abajo[i - 1], abajo[i], a);
+          H.alto.set(arriba, largo); s.updateWorldMatrix(true, false);
+          H.cae.set(0, -1, 0).transformDirection(_inv.copy(s.matrixWorld).invert()).multiplyScalar(ARCADA.cuelga * (largo - arriba + abajo[0]) / s.matrixWorld.getMaxScaleOnAxis());
+          H.fino.value = Math.tan(cam.fov * D / 2) / R.domElement.height;
           if (i > 1) inf[i - 2] = 1 - a; // la clave s(i-1) está en inf[i-2]; el cuadro 1 es la base
           inf[i - 1] = a;
           break;
@@ -576,7 +691,7 @@ export const Scene3D = (() => {
   function buildPersonGLB(template, { reloj: conReloj = false, ulceras = false } = {}) {
     const root = new THREE.Group(), model = cloneSkinned(template);
     root.add(model); root.updateMatrixWorld(true);
-    const J = {}, M = {}, blink = [], jaw = [], ropa = [];
+    const J = {}, M = {}, blink = [], jaw = [], ropa = [], pelos = [];
     let pielMesh = null;
     const reposo = {}; // matriz de cada hueso en reposo (para esqueleto())
     model.traverse((o) => {
@@ -587,30 +702,61 @@ export const Scene3D = (() => {
       // Blender exporta todo como BLEND. El pelo va recortado por alfa; cejas y pestañas, que tienen bordes
       // suaves, con transparencia (son mallas pequeñas pegadas a la piel y no tienen problemas de orden).
       m.transparent = false; m.depthWrite = true;
-      if (name === 'Pelo') { m.alphaTest = 0.35; m.side = THREE.DoubleSide; }
+      // alphaToCoverage: el suavizado de bordes reparte la transparencia de las puntas; con el recorte solo, el cabello
+      // terminaba en una orilla dentada.
+      if (name === 'Pelo') { m.alphaTest = 0.22; m.alphaToCoverage = CALIDAD.muestras > 0; m.side = THREE.DoubleSide; m.roughness = 0.62; pelos.push(o); }
       // forceSinglePass: transparentes y de dos caras, three las dibujaba en dos pasadas cambiando `side` y marcando
       // needsUpdate, lo que recalculaba su programa de shader en cada cuadro (unos 20 KB de basura por cuadro cada una).
       if (name === 'Cejas' || name === 'Pestanas') { m.transparent = true; m.depthWrite = false; m.forceSinglePass = true; o.renderOrder = 1; }
+      // Las cejas de los adultos mayores: canas, pero más oscuras que el pelo. Tan claras se perdían sobre la piel.
+      if (name === 'Cejas') { const canosa = colorPromedio(m.map).g > 0.2; cejas(m, canosa); if (canosa) m.color.setRGB(0.42, 0.37, 0.33); }
       // Cejas, pestañas y ojos no proyectan sombra: es menor que un texel del mapa de sombras (unos 2 mm) y, como
       // llevan claves de forma y la ropa no, alternaban el material de profundidad compartido en cada cuadro.
       if (name === 'Cejas' || name === 'Pestanas' || name === 'Ojos') o.castShadow = false;
       if (name === 'Piel') { M.skin = m; pielMesh = o; }
-      if (name === 'Ojos') M.eyes = m;
+      if (name === 'Ojos') M.eyes = o;
       if (/^Ropa/.test(name) || /^Ropa/.test(o.name)) ropa.push(o);
       if (o.morphTargetDictionary && 'eyeBlinkLeft' in o.morphTargetDictionary) blink.push(o);
       if (o.morphTargetDictionary && 'jawOpen' in o.morphTargetDictionary) jaw.push(o);
       // Dientes y lengua quedan dentro de la boca: no proyectan sombra (como los ojos).
-      if (name === 'Dientes' || name === 'Lengua') o.castShadow = false;
+      // Adentro llega poca luz: con todo su brillo, los dientes parecían de plástico blanco y la lengua, pintada.
+      if (name === 'Dientes' || name === 'Lengua') { o.castShadow = false; m.color.setRGB(...(name === 'Dientes' ? [0.42, 0.37, 0.3] : [0.23, 0.25, 0.26])); m.envMapIntensity = 0.35; m.specularIntensity = 0.6; }
       if (o.castShadow) o.customDepthMaterial = profundidadPersona(o, m);
     });
     // Úlceras: se ubican en la piel en reposo una vez por modelo (la geometría es la misma en todas las copias).
     if (ulceras && pielMesh && !ulcerasPorModelo.has(template)) ulcerasPorModelo.set(template, medirUlceras(THREE, pielMesh));
     const ulc = ulceras ? ulcerasPorModelo.get(template) : null;
     const lips = cyanosisShader(M.skin, ulc), pupil = M.eyes ? pupilShader(M.eyes) : null;
-    if (CALIDAD.detalle) {
-      if (pielMesh) detalleFino(M.skin, 'piel', metrosPorUnidad(pielMesh));
-      for (const o of ropa) detalleFino(o.material, 'tela', metrosPorUnidad(o));
+    if (pielMesh && !pielMesh.geometry.attributes.dentroBoca) { pielMesh.skeleton.update(); marcarBoca(pielMesh); }
+    // El pelo se peina por detrás de la oreja una vez por modelo; en alta y media también se marca su raíz en la piel.
+    const peinar = pielMesh && pelos.length && !pielMesh.geometry.userData.peinada, ojos = peinar && model.getObjectByName('Ojos');
+    const centro = ojos ? new THREE.Box3().setFromObject(ojos).getCenter(new THREE.Vector3()) : null;
+    if (peinar) {
+      pielMesh.geometry.userData.peinada = true;
+      for (const o of [pielMesh, ...pelos]) o.skeleton.update();
+      if (centro) { pegarPelo(pielMesh, pelos, centro, metrosPorUnidad(pelos[0])); peinarOrejas(pielMesh, pelos, centro.x, metrosPorUnidad(pelos[0])); normalesDePelo(pelos, centro); }
     }
+    if (CALIDAD.detalle) {
+      if (pielMesh) {
+        if (peinar) marcarRaizPelo(pielMesh, pelos, centro);
+        raizPorModelo.has(template) || raizPorModelo.set(template, pelos.length ? colorPromedio(pelos[0].material.map).multiply(pelos[0].material.color) : null);
+        detalleFino(M.skin, 'piel', metrosPorUnidad(pielMesh));
+        parpadoPorModelo.has(template) || parpadoPorModelo.set(template, marcarParpados(pielMesh));
+        const color = parpadoPorModelo.get(template);
+        if (color) M.parpado = { color, cierra: new THREE.Vector2() };
+        pielViva(THREE, M.skin, { raiz: raizPorModelo.get(template), metros: metrosPorUnidad(pielMesh), parpado: M.parpado });
+      }
+      for (const o of ropa) { o.material.normalScale.multiplyScalar(0.8); o.material.specularIntensity = 0.5; detalleFino(o.material, 'tela', metrosPorUnidad(o)); }
+      for (const o of pelos) cabello(o.material, raizPorModelo.get(template));
+    } else for (const o of pelos) { // en baja, lo mínimo para que el pelo negro no se vea gris
+      const m = o.material, color = colorPromedio(m.map).multiply(m.color);
+      m.color.multiplyScalar(oscuroDePelo(color)); m.specularIntensity = 0.25; m.envMapIntensity = 0.4;
+      if (o.geometry.userData.volumen) cabelloSimple(m, color);
+    }
+    // El cuerpo se aplana donde se apoya en el piso (apoyo.js). Los zapatos no: la suela es dura.
+    const zapatos = []; model.traverse((o) => { if (o.isSkinnedMesh && /^Zapatos/.test(o.material.name)) zapatos.push(o); });
+    const media = zapatos.length ? Math.max(...zapatos.map((o) => { o.skeleton.update(); return new THREE.Box3().setFromObject(o, true).max.y; })) : null;
+    model.traverse((o) => { if (o.isSkinnedMesh && /^(Piel|Ropa|Pelo)/.test(o.material.name)) { o.skeleton.update(); marcarApoyo(o, o === pielMesh ? media : null); apoyarMaterial(o.material); } });
     // El hueso spine (pelvis) queda en el origen, como en el maniquí.
     model.position.y = -J.spine.getWorldPosition(new THREE.Vector3()).y;
     root.updateMatrixWorld(true);
@@ -636,8 +782,9 @@ export const Scene3D = (() => {
     const toLocal = (k, q) => parentInv[k].clone().multiply(q).multiply(restQ[k]);
 
     // Manos sueltas: MakeHuman deja los dedos rectos y abiertos. Una mano sin fuerza (o en descanso) queda medio cerrada,
-    // más hacia el meñique. Cada falange gira sobre la línea de los nudillos, hacia la palma.
-    const dedos = {};
+    // más hacia el meñique. Cada falange gira sobre la línea de los nudillos, hacia la palma. dedosPlanos: la mano que se
+    // apoya en el piso (posición de rescate), con los dedos casi extendidos.
+    const dedos = {}, dedosPlanos = {};
     for (const l of ['l', 'r']) {
       const en = (n) => wp(J[n]).applyQuaternion(Cw.get(J[n]) || _uno);
       if (!J['index_01_' + l] || !J['pinky_01_' + l] || !J['thumb_03_' + l]) continue;
@@ -649,12 +796,22 @@ export const Scene3D = (() => {
       for (const [d, g, junta] of [['index', 16, 7], ['middle', 22, 1], ['ring', 28, -4], ['pinky', 33, -9]]) {
         [1, 1.35, 0.8].forEach((f, i) => {
           const k = `${d}_0${i + 1}_${l}`; if (!J[k]) return;
-          const q = new THREE.Quaternion().setFromAxisAngle(nudillos, signo * g * f * D);
-          if (!i) q.multiply(new THREE.Quaternion().setFromAxisAngle(palma, (nudillos.clone().cross(largo).dot(palma) > 0 ? -1 : 1) * junta * D));
-          dedos[k] = toLocal(k, q);
+          const juntar = i ? _uno : new THREE.Quaternion().setFromAxisAngle(palma, (nudillos.clone().cross(largo).dot(palma) > 0 ? -1 : 1) * junta * D);
+          const doblar = (cuanto) => toLocal(k, new THREE.Quaternion().setFromAxisAngle(nudillos, signo * g * f * cuanto * D).multiply(juntar));
+          dedos[k] = doblar(1);
+          if (l === 'r') dedosPlanos[k] = doblar(0.3);
         });
       }
+      // El pulgar de MakeHuman queda abierto, como pidiendo un aventón. Suelto, descansa hacia el índice y un poco doblado.
+      const indice = en('index_02_' + l);
+      for (const [n, cuanto] of [['01', 0.3], ['02', 0.12], ['03', 0.12]]) {
+        const k = `thumb_${n}_${l}`; if (!J[k]) continue;
+        const punta = J[`thumb_0${+n + 1}_${l}`] ? en(`thumb_0${+n + 1}_${l}`) : en(k).add(en(k).sub(en('thumb_02_' + l)));
+        const va = punta.sub(en(k)).normalize(), quiere = indice.clone().sub(en(k)).normalize();
+        dedos[k] = toLocal(k, _uno.clone().slerp(new THREE.Quaternion().setFromUnitVectors(va, quiere), cuanto));
+      }
     }
+    for (const k of ['hand_l', 'hand_r']) if (J[k]) dedos[k] = toLocal(k, _uno); // las poses que orientan la mano la cambian (fijos)
 
     // Respiración: chest se escala en el ancho y la profundidad del cuerpo. Se busca qué eje local del hueso
     // corresponde a cada eje del cuerpo, y sus hijos (cuello y clavículas) se escalan al revés para no inflarse.
@@ -671,14 +828,19 @@ export const Scene3D = (() => {
     // Cámara de cara: altura de los ojos sobre el hueso head, y el frente y arriba del modelo en ejes del hueso.
     const eyes = model.getObjectByName('Ojos');
     const faceUp = eyes ? new THREE.Box3().setFromObject(eyes).getCenter(new THREE.Vector3()).y - wp(J.head).y : 0.07;
+    // Centro del ojo derecho (el que se abre al revisar las pupilas), en ejes del hueso head.
+    const cajaOjos = eyes && new THREE.Box3().setFromObject(eyes);
+    const ojoDer = cajaOjos && J.head.worldToLocal(new THREE.Vector3(cajaOjos.min.x + 0.013, (cajaOjos.min.y + cajaOjos.max.y) / 2, cajaOjos.max.z));
+    const fosas = pielMesh ? fosasNasales(pielMesh) : null; // a dónde va la boquilla de la naloxona, en ejes del hueso head
+    if (fosas) for (const k of Object.values(fosas)) J.head.worldToLocal(k);
     const headInv = wq(J.head).invert();
     const headFwd = new THREE.Vector3(0, 0, 1).applyQuaternion(headInv), headUp = new THREE.Vector3(0, 1, 0).applyQuaternion(headInv);
 
     // El pecho se mide en reposo, antes de crear las manos (que no cuentan), una vez por modelo.
     if (!pechoPorModelo.has(template)) pechoPorModelo.set(template, medirPecho(root, J));
     const p = { glb: true, root, J, M, hands: rescuerHands(root), pecho: pechoPorModelo.get(template), toLocal, blink, jaw, lips,
-      pupil, faceUp, headFwd, headUp, eyeOpen: EYE_REST, eyeRight: EYE_REST, pupilCheck: -1,
-      chestAxes, counter, barriga, dedos, reposo, tint: TINT, tintCy: TINT_CY };
+      pupil, faceUp, headFwd, headUp, ojoDer, fosas, eyeOpen: EYE_REST, eyeRight: EYE_REST, pupilCheck: -Infinity,
+      chestAxes, counter, barriga, dedos, dedosPlanos, reposo, tint: TINT, tintCy: TINT_CY };
     // El reloj se mide en reposo (antes de groundPoses, que deja al personaje en otra pose), una vez por modelo.
     if (conReloj && RELOJ_GLB) {
       if (!relojPorModelo.has(template)) relojPorModelo.set(template, ajusteReloj(model, J));
@@ -703,6 +865,7 @@ export const Scene3D = (() => {
       o.morphTargetInfluences[d.eyeBlinkLeft] = 1 - izq;
       o.morphTargetInfluences[d.eyeBlinkRight] = 1 - der;
     }
+    p.M?.parpado?.cierra.set(1 - izq, 1 - der);
   }
 
   // Pupila: el shader agranda o achica el disco negro de la textura del ojo de MakeHuman. La textura trae los dos
@@ -710,8 +873,10 @@ export const Scene3D = (() => {
   // El iris real mide unos 11.7 mm, así que el radio en la textura es mm / 11.7 × 0.114.
   const OJO = { c: [[0.708, 0.298], [0.290, 0.708]], rp: 0.037, ri: 0.114, irisMM: 11.7 };
   const pupilRadius = (mm) => Math.min(OJO.ri * 0.8, Math.max(0.006, mm / OJO.irisMM * OJO.ri));
-  function pupilShader(m) {
-    const u = { value: OJO.rp }, f = (x) => x.toFixed(4);
+  function pupilShader(o) {
+    const m = o.material, u = { value: OJO.rp }, f = (x) => x.toFixed(4);
+    // Altura en el ojo: 0 en el centro, 1 arriba.
+    const caja = new THREE.Box3().setFromBufferAttribute(o.geometry.attributes.position), alto = { value: new THREE.Vector2((caja.min.y + caja.max.y) / 2, 2 / (caja.max.y - caja.min.y)) };
     m.onBeforeCompile = (sh) => {
       sh.uniforms.uPupil = u;
       sh.fragmentShader = `uniform float uPupil;
@@ -723,7 +888,17 @@ vec2 pupila(vec2 uv, vec2 c) {
 }
 ` + sh.fragmentShader.replace('#include <map_fragment>', `#ifdef USE_MAP
   diffuseColor *= texture2D(map, pupila(pupila(vMapUv, vec2(${OJO.c[0].map(f)})), vec2(${OJO.c[1].map(f)})));
-#endif`);
+  // El iris de la textura es rojo puro (la fibra viene en ese canal): se lleva a marrón, con su borde oscuro. El blanco se
+  // apaga hacia las esquinas y debajo del párpado de arriba, que le da sombra: parejo se veía como el ojo de un muñeco.
+  float ojR = min(distance(vMapUv, vec2(${OJO.c[0].map(f)})), distance(vMapUv, vec2(${OJO.c[1].map(f)}))) / ${f(OJO.ri)};
+  vec3 ojIris = diffuseColor.r * vec3(0.62, 0.34, 0.19) * mix(1.15, 0.4, smoothstep(0.72, 1.0, ojR));
+  diffuseColor.rgb = mix(ojIris, diffuseColor.rgb * mix(0.8, 0.42, smoothstep(1.1, 2.3, ojR)), smoothstep(0.96, 1.08, ojR));
+  diffuseColor.rgb *= 1.0 - 0.6 * smoothstep(0.05, 0.5, vOjY);
+#endif`).replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+  roughnessFactor = mix(0.07, 0.42, smoothstep(0.95, 1.15, ojR)); // la córnea es lisa: un punto de luz y la pupila negra, no gris`);
+      sh.uniforms.uOjY = alto;
+      sh.fragmentShader = 'varying float vOjY;\n' + sh.fragmentShader;
+      sh.vertexShader = 'uniform vec2 uOjY;\nvarying float vOjY;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vOjY = (position.y - uOjY.x) * uOjY.y;');
     };
     m.customProgramCacheKey = () => 'pupila';
     return u;
@@ -782,12 +957,13 @@ vec2 pupila(vec2 uv, vec2 c) {
     const real = Boolean(escenarioGLB && person.glb);
     props.shadow.visible = !real;
     if (real) {
-      // Quieta, la silueta casi no cambia: se vuelve a dibujar cada 12 cuadros. En movimiento, en todos.
-      const mueve = state.t < contactoHasta || state.cons === 3 || state.anim === 'cpr';
-      if (!mueve && contactoCuadro++ % 12) return;
+      // Quieta, la silueta casi no cambia: se vuelve a dibujar cada 12 cuadros (con las compresiones, cada 4). En
+      // movimiento, en todos.
+      const mueve = state.t < contactoHasta || state.cons === 3;
+      if (!mueve && contactoCuadro++ % (state.anim === 'cpr' ? 4 : 12)) return;
       if (!mueve) medirSombra(); // el modelo del teléfono puede llegar después que la persona
       J.head.getWorldPosition(_a); J.ankleL.getWorldPosition(_b);
-      contacto.dibujar(conSombra(), (_a.x + _b.x) / 2, (_a.z + _b.z) / 2, luces.key.position);
+      contacto.dibujar(conSombra(), (_a.x + _b.x) / 2, (_a.z + _b.z) / 2, luces.key.position, LUZ[casoActual].sombra);
       return;
     }
     J.head.getWorldPosition(_a); J.ankleL.getWorldPosition(_b); J.ankleR.getWorldPosition(_c); J.spine.getWorldPosition(_d);
@@ -851,9 +1027,9 @@ vec2 pupila(vec2 uv, vec2 c) {
     ['brazoL', /^elL$|_l$/], ['brazoR', /^elR$|_r$/]];
   // Zona de cada vértice (de la muestra), por el hueso que más pesa en él.
   function zonasDe(malla, paso) {
-    const { skinIndex: si, skinWeight: sw, position } = malla.geometry.attributes, out = [];
+    const { skinIndex: si, skinWeight: sw } = malla.geometry.attributes, out = [], n = verticesBase(malla);
     const deHueso = malla.skeleton.bones.map((b) => (/^clavicle/.test(b.name) ? 'tronco' : ZONAS.find(([, re]) => re.test(b.name))?.[0]));
-    for (let i = 0; i < position.count; i += paso) {
+    for (let i = 0; i < n; i += paso) {
       let k = 0;
       for (let j = 1; j < 4; j++) if (sw.getComponent(i, j) > sw.getComponent(i, k)) k = j;
       const zona = deHueso[si.getComponent(i, k)];
@@ -861,36 +1037,105 @@ vec2 pupila(vec2 uv, vec2 c) {
     }
     return out;
   }
-  // Posición de rescate: la mano de arriba va al piso, junto a la mejilla, y el codo descansa por delante del pecho, sobre
-  // el brazo de abajo. Antes el antebrazo quedaba en el aire, delante de la cara. Dos huesos con largo fijo (hombro-codo
-  // y codo-muñeca) y un solo grado libre: hacia dónde dobla el codo. Devuelve los giros locales de hombro, codo y mano.
-  const MEJILLA = { x: 0.2, y: 0.045, z: 0.05 }; // muñeca: por delante del hueso de la cabeza, sobre el piso, hacia el pecho
+  // Posición de rescate: la mano de arriba va al piso, delante de la barbilla, y el codo descansa por delante del pecho,
+  // sobre el brazo de abajo. La boca y la nariz quedan a la vista. Antes el antebrazo quedaba en el aire, delante de la
+  // cara. Dos huesos con largo fijo (hombro-codo y codo-muñeca) y un solo grado libre: hacia dónde dobla el codo. Devuelve
+  // los giros locales de hombro, codo, mano y dedos.
+  const MEJILLA = { x: 0.23, y: 0.04, z: 0.17 }; // muñeca: por delante del hueso de la cabeza, sobre el piso, hacia el pecho
   function brazoArriba(p, piso) {
-    const { shR, elR, hand_r: mano, head } = p.J, en = (o) => o.getWorldPosition(new THREE.Vector3());
-    const S0 = en(shR), E0 = en(elR), W0 = en(mano), H = en(head);
-    const largo = S0.distanceTo(E0), ante = E0.distanceTo(W0);
-    const T = new THREE.Vector3(H.x + MEJILLA.x, piso + MEJILLA.y, H.z + MEJILLA.z), d = T.clone().sub(S0);
+    const H = p.J.head.getWorldPosition(new THREE.Vector3());
+    for (const [k, q] of Object.entries(p.dedosPlanos)) p.J[k].quaternion.copy(q);
+    return { ...p.dedosPlanos, ...doblarBrazo(p, 'R', new THREE.Vector3(H.x + MEJILLA.x, piso + MEJILLA.y, H.z + MEJILLA.z), new THREE.Vector3(1, -0.45, 0.5),
+      new THREE.Vector3(-0.5, -0.04, -1), new THREE.Vector3(0, -1, 0)) };
+  }
+  // Sentada, los antebrazos descansan sobre las rodillas y las manos cuelgan sueltas por delante. Antes los brazos quedaban
+  // en el aire, extendidos hacia el frente. El codo va hacia afuera y abajo.
+  function brazosEnRodillas(p) {
+    const out = {};
+    for (const [l, k, x] of [['L', 'kneeL', 1], ['R', 'kneeR', -1]]) {
+      const K = p.J[k].getWorldPosition(new THREE.Vector3());
+      Object.assign(out, doblarBrazo(p, l, new THREE.Vector3(K.x - 0.015 * x, K.y + 0.075, K.z + 0.055), new THREE.Vector3(1.1 * x, -0.75, -0.2),
+        new THREE.Vector3(-0.16 * x, -0.62, 0.78), new THREE.Vector3(-0.1 * x, -0.78, -0.62)));
+    }
+    return out;
+  }
+  // Mano derecha a la mejilla (vergüenza, miedo), a la boca (asco) o a la nariz (efectos de la naloxona). Se calcula una vez
+  // por modelo desde la cara de cada persona, con la cabeza ya inclinada. Con giros fijos la mano llegaba a la frente.
+  // baja: cuánto se inclina la cabeza (grados). en: punto de la cara, desde el centro de la boca. toca: la parte de la mano
+  // que llega ahí. dedos y palma: hacia dónde van. Los vectores están en los ejes de la cara: izquierda de la persona,
+  // arriba y al frente.
+  const GESTOS = {
+    cara: { baja: 14, en: [-0.058, 0.035, -0.03], toca: 'middle_02_r', dedos: [0.12, 0.95, -0.28], palma: [0.86, 0.02, -0.5] },
+    boca: { baja: 8, en: [-0.004, 0.004, 0], toca: 'middle_02_r', dedos: [0.72, 0.66, -0.2], palma: [0.12, 0.12, -1] },
+    nariz: { baja: 10, en: [-0.006, 0.026, 0], toca: 'index_03_r', dedos: [0.38, 0.86, -0.34], palma: [0.34, 0.12, -0.93] },
+  };
+  const HUESOS_GESTO = ['shR', 'elR', 'hand_r'];
+  function gestosDeMano(p, piel) {
+    if (!p.boca || !piel || !p.J.index_03_r) return null;
+    const J = p.J, out = {}, en = (k) => J[k].getWorldPosition(new THREE.Vector3()), v = new THREE.Vector3();
+    const antes = Object.fromEntries(['neck', 'head', ...HUESOS_GESTO].map((k) => [k, J[k].quaternion.clone()]));
+    const cabeza = zonasDe(piel, 1).filter(([, zona]) => zona === 'cabeza');
+    for (const [cual, g] of Object.entries(GESTOS)) {
+      for (const [k, parte] of [['neck', 0.4], ['head', 0.6]]) J[k].quaternion.premultiply(giroExtra(p, POSES.sitting, k, [g.baja * parte, 0, 0]));
+      p.root.updateMatrixWorld(true); piel.skeleton.update();
+      const hq = J.head.getWorldQuaternion(new THREE.Quaternion()), arriba = p.headUp.clone().applyQuaternion(hq), frente = p.headFwd.clone().applyQuaternion(hq);
+      const lado = new THREE.Vector3().crossVectors(arriba, frente);
+      const cara = ([x, y, z]) => lado.clone().multiplyScalar(x).addScaledVector(arriba, y).addScaledVector(frente, z);
+      const dedos = cara(g.dedos).normalize(), palma = cara(g.palma).normalize();
+      const punto = new THREE.Vector3().setFromMatrixPosition(p.boca).applyMatrix4(J.head.matrixWorld).add(cara(g.en));
+      // La piel más salida en ese punto, y de ahí la mitad del grueso de un dedo.
+      let sale = -Infinity;
+      for (const [i] of cabeza) {
+        piel.getVertexPosition(i, v).applyMatrix4(piel.matrixWorld).sub(punto);
+        const h = -v.dot(palma);
+        if (h > sale && h < 0.06 && v.lengthSq() - h * h < 0.018 ** 2) sale = h;
+      }
+      if (sale > -Infinity) punto.addScaledVector(palma, -sale - 0.01);
+      const T = punto.clone().addScaledVector(dedos, -0.13);
+      for (let k = 0; k < 3; k++) {
+        out[cual] = doblarBrazo(p, 'R', T.clone(), new THREE.Vector3(-0.5, -1, 0.1), dedos, palma);
+        T.add(punto).sub(en(g.toca));
+      }
+      for (const k in antes) J[k].quaternion.copy(antes[k]);
+    }
+    p.root.updateMatrixWorld(true);
+    return out;
+  }
+  // Giro que lleva una articulación de su pose a esa pose con un giro extra (grados).
+  function giroExtra(p, pose, k, extra) {
+    const giro = (e) => new THREE.Quaternion().setFromEuler(new THREE.Euler(e[0] * D, e[1] * D, e[2] * D));
+    const a = giro(pose[k]), b = a.clone().multiply(giro(extra));
+    return p.toLocal ? p.toLocal(k, b).multiply(p.toLocal(k, a).invert()) : b.multiply(a.invert());
+  }
+  const en = (o) => o.getWorldPosition(new THREE.Vector3());
+  const girarEnMundo = (o, q) => { // sin mover los hijos de antes
+    const padre = o.parent.getWorldQuaternion(new THREE.Quaternion());
+    o.quaternion.copy(padre.clone().invert().multiply(q).multiply(padre).multiply(o.quaternion)); o.updateMatrixWorld(true);
+  };
+  // Brazo o pierna: lleva el extremo (muñeca, tobillo) a T doblando el codo o la rodilla hacia `polo`. Los huesos no cambian
+  // de largo; si T queda muy lejos, se estira casi del todo.
+  function dosHuesos(raiz, medio, extremo, T, polo) {
+    const S0 = en(raiz), E0 = en(medio), W0 = en(extremo);
+    const largo = S0.distanceTo(E0), ante = E0.distanceTo(W0), d = T.clone().sub(S0);
     const L = Math.min(d.length(), (largo + ante) * 0.985); d.normalize(); T.copy(S0).addScaledVector(d, L);
     const m = (largo * largo - ante * ante + L * L) / (2 * L), alto = Math.sqrt(Math.max(0, largo * largo - m * m));
-    const polo = new THREE.Vector3(1, -0.45, 0.5); polo.addScaledVector(d, -polo.dot(d)).normalize();
-    const E = S0.clone().addScaledVector(d, m).addScaledVector(polo, alto);
-    const girar = (o, q) => { // giro en el mundo, sin mover los hijos de antes
-      const padre = o.parent.getWorldQuaternion(new THREE.Quaternion());
-      o.quaternion.copy(padre.clone().invert().multiply(q).multiply(padre).multiply(o.quaternion)); o.updateMatrixWorld(true);
-    };
+    const E = S0.clone().addScaledVector(d, m).addScaledVector(polo.clone().addScaledVector(d, -polo.dot(d)).normalize(), alto);
     const entre = (a, b) => new THREE.Quaternion().setFromUnitVectors(a.normalize(), b.normalize());
-    girar(shR, entre(E0.clone().sub(S0), E.clone().sub(S0)));
-    girar(elR, entre(en(mano).sub(en(elR)), T.clone().sub(en(elR))));
-    // La mano: palma hacia el piso y dedos hacia la coronilla, un poco hacia la cara.
-    const i1 = p.J.index_01_r, m1 = p.J.middle_01_r, p1 = p.J.pinky_01_r, t3 = p.J.thumb_03_r;
+    girarEnMundo(raiz, entre(E0.clone().sub(S0), E.clone().sub(S0)));
+    girarEnMundo(medio, entre(en(extremo).sub(en(medio)), T.clone().sub(en(medio))));
+  }
+  // Lleva la muñeca a T doblando el codo hacia `haciaCodo`, y orienta la mano (hacia dónde van los dedos y la palma).
+  function doblarBrazo(p, lado, T, haciaCodo, haciaDedos, haciaPalma) {
+    const l = lado.toLowerCase(), shR = p.J['sh' + lado], elR = p.J['el' + lado], mano = p.J['hand_' + l];
+    dosHuesos(shR, elR, mano, T, haciaCodo);
+    const i1 = p.J['index_01_' + l], m1 = p.J['middle_01_' + l], p1 = p.J['pinky_01_' + l], t3 = p.J['thumb_03_' + l];
     if (i1 && m1 && p1 && t3) {
       const ejes = (dedos, palma) => { const x = new THREE.Vector3().crossVectors(dedos, palma).normalize(); return new THREE.Matrix4().makeBasis(dedos, palma.clone().crossVectors(x, dedos).normalize(), x); };
       const dedos = en(m1).sub(en(mano)).normalize(), palma = en(p1).sub(en(i1)).cross(dedos).normalize();
       if (palma.dot(en(t3).sub(en(i1))) < 0) palma.negate();
-      const meta = new THREE.Vector3(-0.35, -0.04, -1).normalize(), abajo = new THREE.Vector3(0, -1, 0);
-      girar(mano, new THREE.Quaternion().setFromRotationMatrix(ejes(meta, abajo)).multiply(new THREE.Quaternion().setFromRotationMatrix(ejes(dedos, palma)).invert()));
+      girarEnMundo(mano, new THREE.Quaternion().setFromRotationMatrix(ejes(haciaDedos.clone().normalize(), haciaPalma)).multiply(new THREE.Quaternion().setFromRotationMatrix(ejes(dedos, palma)).invert()));
     }
-    return { shR: shR.quaternion.clone(), elR: elR.quaternion.clone(), hand_r: mano.quaternion.clone() };
+    return { ['sh' + lado]: shR.quaternion.clone(), ['el' + lado]: elR.quaternion.clone(), ['hand_' + l]: mano.quaternion.clone() };
   }
   function groundPoses(p) {
     const out = {}, v = new THREE.Vector3(), cuerpo = [], pelo = [];
@@ -898,7 +1143,7 @@ vec2 pupila(vec2 uv, vec2 c) {
     const recorrer = (mallas, f) => {
       for (const m of mallas) {
         m.skeleton.update();
-        for (let i = 0, n = m.geometry.attributes.position.count; i < n; i++) f(m.getVertexPosition(i, v).applyMatrix4(m.matrixWorld));
+        for (let i = 0, n = verticesBase(m); i < n; i++) f(m.getVertexPosition(i, v).applyMatrix4(m.matrixWorld));
       }
     };
     const poner = (name, ajuste) => {
@@ -950,6 +1195,9 @@ vec2 pupila(vec2 uv, vec2 c) {
           const m = medir();
           a.cadera = Math.max(-34, Math.min(10, a.cadera + Math.atan2(m.piernas.y - m.nalgas.y, m.piernas.z - z('hipL')) / D));
         }
+        poner(name, a);
+        a.fijos = brazosEnRodillas(p);
+        a.gestos = gestosDeMano(p, cuerpo.find((m) => m.material.name === 'Piel'));
       }
       // De lado: descansa en el hombro y la cadera de abajo. El tronco se inclina hasta apoyar el hombro, y la pierna y el
       // brazo de abajo giran en el plano del cuerpo hasta tocar el piso. La cabeza baja hasta apoyarse.
@@ -980,10 +1228,13 @@ vec2 pupila(vec2 uv, vec2 c) {
       const T = poner(name, a), zonas = muestra ? medir() : null;
       let minCuerpo = Infinity, minPelo = Infinity;
       // La barriga y la ropa de la cintura cuelgan y se aplanan: no sostienen el cuerpo (zonasDe no las cuenta).
-      if (zonas) minCuerpo = Math.min(...Object.entries(zonas).map(([k, w]) => (a.fijos && k === 'brazoR' ? Infinity : w.y)));
+      if (zonas) minCuerpo = Math.min(...Object.entries(zonas).map(([k, w]) => (a.fijos && (k === 'brazoR' || name === 'sitting' && k === 'brazoL') ? Infinity : w.y)));
       else recorrer(cuerpo, (w) => { if (w.y < minCuerpo) minCuerpo = w.y; });
       recorrer(pelo, (w) => { if (w.y < minPelo) minPelo = w.y; });
       out[name] = { y: Math.max(T._rootP.y - minCuerpo - (name === 'sitting' ? 0.006 : HUNDIDO), T._rootP.y - minPelo - PELO_BAJO), ajuste: a };
+      // Altura de los tobillos y hacia dónde queda «arriba» en ejes del pie: sentada, la planta está apoyada (piesEnPiso).
+      if (muestra) out[name].pies = ['ankleL', 'ankleR'].map((k) => ({ y: en(p.J[k]).y - T._rootP.y + out[name].y,
+        arriba: new THREE.Vector3(0, 1, 0).applyQuaternion(p.J[k].getWorldQuaternion(new THREE.Quaternion()).invert()) }));
       // Para diagnóstico: a qué altura del piso queda cada zona (cm).
       if (zonas) out[name].zonas = Object.fromEntries(Object.entries(zonas).map(([k, w]) => [k, +((w.y - T._rootP.y + out[name].y) * 100).toFixed(1)]));
     }
@@ -1033,7 +1284,7 @@ vec2 pupila(vec2 uv, vec2 c) {
       hipL: [-12, 0, 0], kneeL: [22, 0, 0], ankleL: [10, 0, 0],
     },
     sitting: {
-      root: { p: [0, 0.13, -0.28], r: [-12, 0, 0] },
+      root: { p: [0, 0.13, -0.16], r: [-12, 0, 0] },
       chest: [0, 0, 0], neck: [18, 0, 0], head: [16, 0, 0], clavicle_l: [0, 0, 0], clavicle_r: [0, 0, 0], shR: [-38, 0, -8], shL: [-38, 0, 8], elR: [-62, 0, 0], elL: [-62, 0, 0],
       // rodillas arriba y pies en el piso (en la v2 las piernas atravesaban el piso)
       hipR: [-130, 0, -10], hipL: [-130, 0, 10], kneeR: [112, 0, 0], kneeL: [112, 0, 0], ankleR: [0, 0, 0], ankleL: [0, 0, 0],
@@ -1069,11 +1320,43 @@ vec2 pupila(vec2 uv, vec2 c) {
   // mide lo más bajo de una muestra de vértices y se sube o se baja la raíz, así no flota ni atraviesa el piso al girar.
   let cambio = null; // { t0, dur, desde: { hueso: giro }, rootQ, rootP }
   const MUESTRA = 7; // uno de cada tantos vértices
-  function empezarCambio() {
-    const desde = {};
-    for (const k of Object.keys(targets)) if (person.J[k]) desde[k] = person.J[k].quaternion.clone();
-    cambio = { t0: state.t, dur: duracionCambio(targets._name), desde, rootQ: person.root.quaternion.clone(), rootP: person.root.position.clone() };
+  // Posiciones de paso, en grados como POSES. `rodar` y `volver` pasan por la misma, con el cuerpo boca arriba: el brazo de
+  // este lado estirado sobre el piso, y la otra rodilla doblada con el pie apoyado (la rodilla dobla el doble que la cadera).
+  // `sentarse`: las dos rodillas dobladas y los brazos hacia atrás, apoyando las manos.
+  const RODILLA = { hip: [-47, 0, 0], knee: [94, 0, 0], ankle: [2, 0, 0] };
+  const PASO_LADO = { shL: [0, 14, 80], elL: [-14, 0, 0], hipR: [-47, 0, -4], kneeR: RODILLA.knee, ankleR: RODILLA.ankle };
+  const PASOS = {
+    rodar: PASO_LADO, volver: PASO_LADO,
+    sentarse: { hipL: [-47, 0, 5], hipR: [-47, 0, -5], kneeL: RODILLA.knee, kneeR: RODILLA.knee, ankleL: RODILLA.ankle, ankleR: RODILLA.ankle,
+      shL: [40, 0, 20], shR: [40, 0, -20], elL: [-14, 0, 0], elR: [-14, 0, 0] },
+  };
+  function empezarCambio(de) {
+    const desde = {}, paso = {}, tipo = tipoDeCambio(de, targets._name), J = person.J;
+    for (const k of Object.keys(targets)) if (J[k]) desde[k] = J[k].quaternion.clone();
+    for (const [k, r] of Object.entries(PASOS[tipo] ?? {})) {
+      const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(r[0] * D, r[1] * D, r[2] * D));
+      paso[k] = person.toLocal ? person.toLocal(k, q) : q;
+    }
+    cambio = { tipo, t0: state.t, dur: duracionCambio(tipo), desde, paso, rootQ: person.root.quaternion.clone(), rootP: person.root.position.clone() };
+    if (person.ground?.sitting.pies && tipo !== 'acomodar') cambio.pies = [en(J.ankleL).y, en(J.ankleR).y];
+    // Al sentarse, el tronco sube mientras las piernas se quedan donde están: la cadera se dobla lo mismo que gira el tronco.
+    // Por eso los muslos se llevan con su giro en el mundo; con el giro de la articulación, los pies volaban.
+    if (tipo === 'sentarse' && person.glb) {
+      const muslo = (k, raiz, q) => { person.root.quaternion.copy(raiz); J[k].quaternion.copy(q); person.root.updateMatrixWorld(true); return J[k].getWorldQuaternion(new THREE.Quaternion()); };
+      const acostada = poseTargets('supine')._rootQ;
+      cambio.muslos = {};
+      for (const k of ['hipL', 'hipR']) {
+        cambio.muslos[k] = [muslo(k, cambio.rootQ, desde[k]), muslo(k, acostada, paso[k]), muslo(k, targets._rootQ, targets[k])];
+        J[k].quaternion.copy(desde[k]);
+      }
+      person.root.quaternion.copy(cambio.rootQ); person.root.updateMatrixWorld(true);
+      // De lado, el brazo de abajo empuja el piso por el costado y el de arriba se apoya sobre el muslo.
+      if (de === 'side') for (const [k, r] of [['shL', [12, 0, 58]], ['elL', [-22, 0, 0]], ['shR', [-34, 0, -12]], ['elR', [-46, 0, 0]]]) paso[k] = person.toLocal(k, new THREE.Quaternion().setFromEuler(new THREE.Euler(r[0] * D, r[1] * D, r[2] * D)));
+    }
   }
+  const _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion(), ARRIBA = new THREE.Vector3(0, 1, 0);
+  // Giro de una parte: del comienzo al paso y de ahí al final. Los dos tramos se solapan y el movimiento no se detiene.
+  function enCamino(out, de, paso, a, [x, y]) { return paso ? out.slerpQuaternions(_qb.slerpQuaternions(de, paso, x), a, y) : out.slerpQuaternions(de, a, y); }
   const _vert = new THREE.Vector3();
   function loMasBajo() {
     let min = Infinity;
@@ -1084,16 +1367,80 @@ vec2 pupila(vec2 uv, vec2 c) {
     }
     for (const [o, lista] of person.apoyos) {
       o.skeleton.update();
-      for (const [i] of lista) {
+      for (const [i, zona] of lista) {
+        if (zona === 'brazoL' || zona === 'brazoR') continue; // las manos se apoyan solas (manosSobrePiso)
+        if (cambio?.pies && (zona === 'piernaL' || zona === 'piernaR')) continue; // y los pies también (piesEnPiso)
         const y = o.getVertexPosition(i, _vert).applyMatrix4(o.matrixWorld).y;
         if (y < min) min = y;
       }
     }
     return min;
   }
+  // Si al moverse una mano o un codo queda bajo el piso, el hombro sube lo justo: la mano se apoya en vez de atravesarlo.
+  // Antes se levantaba el cuerpo entero y las nalgas quedaban en el aire.
+  const _giro = new THREE.Quaternion(), _h = new THREE.Vector3(), _m = new THREE.Vector3(), _ejeBrazo = new THREE.Vector3();
+  function manosSobrePiso(peso) {
+    person.root.updateMatrixWorld(true);
+    for (const [sh, el, mano, dedos] of [['shL', 'elL', 'hand_l', 'middle_01_l'], ['shR', 'elR', 'hand_r', 'middle_01_r']]) {
+      const J = person.J; if (!J[dedos]) continue;
+      for (let v = 0; v < 2; v++) for (const [k, alto] of [[dedos, 0.018], [mano, 0.034], [el, 0.045]]) {
+        J[sh].getWorldPosition(_h); J[k].getWorldPosition(_m);
+        const falta = alto - _m.y;
+        if (falta <= 0) continue;
+        _m.sub(_h); const largo = Math.hypot(_m.x, _m.z); if (largo < 0.05) continue;
+        const giro = Math.atan2(_m.y + falta, largo) - Math.atan2(_m.y, largo);
+        _ejeBrazo.set(-_m.z, 0, _m.x).normalize(); // sube la punta sin moverla hacia los lados
+        _giro.setFromAxisAngle(_ejeBrazo, -giro * peso);
+        J[sh].parent.getWorldQuaternion(_qa); _qb.copy(_qa).invert().multiply(_giro).multiply(_qa);
+        J[sh].quaternion.premultiply(_qb); J[sh].updateMatrixWorld(true);
+      }
+    }
+  }
+  // Al sentarse se empuja el piso con las manos: la palma plana, los dedos hacia afuera y el codo doblado lo que haga falta.
+  function apoyarManos(peso) {
+    if (peso <= 0 || !person.J.middle_01_l) return;
+    person.root.updateMatrixWorld(true);
+    for (const [lado, x] of [['L', 1], ['R', -1]]) {
+      const ks = ['sh' + lado, 'el' + lado, 'hand_' + lado.toLowerCase()], J = person.J, antes = ks.map((k) => J[k].quaternion.clone());
+      J[ks[2]].getWorldPosition(_m);
+      const w = peso * Math.min(1, Math.max(0, (0.15 - _m.y) / 0.09));
+      if (w <= 0) continue;
+      const T = _m.clone(); T.y = Math.max(0.042, T.y);
+      const q = doblarBrazo(person, lado, T, new THREE.Vector3(0.7 * x, 0.1, -0.8), new THREE.Vector3(0.75 * x, -0.06, -0.55), new THREE.Vector3(0, -1, 0));
+      ks.forEach((k, i) => J[k].quaternion.slerpQuaternions(antes[i], q[k], w * w * (3 - 2 * w)));
+      J[ks[0]].updateMatrixWorld(true);
+    }
+  }
+  // Los pies van por el piso mientras el cuerpo cambia de posición: el tobillo pasa de la altura que tenía a la de la planta
+  // apoyada (si la rodilla se dobla) y de ahí a la del final, y la rodilla se dobla lo que haga falta. Antes, al sentarse desde
+  // la posición de rescate, las piernas quedaban un momento en el aire. Al girar, el pie de arriba cruza por encima de la otra
+  // pierna: ahí sube lo que ella mide (GRUESO) y vuelve a bajar.
+  const GRUESO = 0.15; // metros entre el eje de una pierna y el tobillo de la que pasa por encima
+  const _seg = new THREE.Vector3(), _w = new THREE.Vector3();
+  function porEncimaDe(T, a, b) { // cuánto tiene que subir T para no chocar con la pierna que va de a a b
+    _seg.copy(b).sub(a); _w.copy(T).sub(a);
+    const f = Math.min(1, Math.max(0, (_w.x * _seg.x + _w.z * _seg.z) / Math.max(1e-6, _seg.x * _seg.x + _seg.z * _seg.z)));
+    const d = Math.hypot(_w.x - f * _seg.x, _w.z - f * _seg.z);
+    return Math.max(0, a.y + f * _seg.y + GRUESO - T.y) * minimoTiron(1 - d / (1.9 * GRUESO));
+  }
+  function piesEnPiso(tipo, u) {
+    const J = person.J, fin = person.ground[targets._name].pies;
+    person.root.updateMatrixWorld(true);
+    for (const [i, l] of ['L', 'R'].entries()) {
+      const hip = J['hip' + l], knee = J['knee' + l], ankle = J['ankle' + l], planta = person.ground.sitting.pies[i];
+      const [x, y] = avanceParte(tipo, 'hip' + l, u), T = en(ankle), polo = en(knee).sub(en(hip).add(T).multiplyScalar(0.5));
+      const h = cambio.pies[i] + (planta.y - cambio.pies[i]) * x;
+      T.y = h + (fin[i].y - h) * y;
+      // Entra y sale poco a poco: al empezar y al terminar, la pose ya tiene las piernas en su lugar.
+      if (l === 'R') T.y += porEncimaDe(T, en(J.kneeL), en(J.ankleL)) * Math.min(1, 6 * u, 6 * (1 - u));
+      dosHuesos(hip, knee, ankle, T, polo);
+      _giro.setFromUnitVectors(planta.arriba.clone().applyQuaternion(ankle.getWorldQuaternion(_qa)), ARRIBA);
+      girarEnMundo(ankle, _qb.identity().slerp(_giro, tipo === 'sentarse' ? x : x * (1 - y)).clone());
+    }
+  }
   function moverCuerpo() {
     if (!cambio) { applyPoseInstant(); return; }
-    const pose = targets._name, u = (state.t - cambio.t0) / cambio.dur;
+    const { tipo, desde, paso, muslos } = cambio, u = (state.t - cambio.t0) / cambio.dur;
     if (u >= 1) {
       cambio = null; applyPoseInstant();
       // La cara y el pecho ya están en su lugar. La vista general sube si la persona se sentó, salvo que quien usa el
@@ -1101,17 +1448,28 @@ vec2 pupila(vec2 uv, vec2 c) {
       if ((view !== 'wide' || !tocada) && !nalox && !arcada) setView(view);
       return;
     }
-    for (const k of Object.keys(cambio.desde)) person.J[k].quaternion.slerpQuaternions(cambio.desde[k], targets[k], avanceParte(pose, k, u));
-    const a = avanceParte(pose, 'raiz', u);
+    for (const k of Object.keys(desde)) enCamino(person.J[k].quaternion, desde[k], paso[k], targets[k], avanceParte(tipo, k, u));
+    const a = avanceParte(tipo, 'raiz', u)[1];
     person.root.quaternion.slerpQuaternions(cambio.rootQ, targets._rootQ, a);
     person.root.position.lerpVectors(cambio.rootP, targets._rootP, a);
+    if (muslos) {
+      person.root.updateMatrixWorld(true);
+      for (const k of ['hipL', 'hipR']) {
+        const [w0, w1, w2] = muslos[k];
+        enCamino(_qa, w0, w1, w2, avanceParte(tipo, k, u));
+        person.J[k].quaternion.copy(person.J[k].parent.getWorldQuaternion(_qb).invert().multiply(_qa));
+      }
+    }
     if (person.glb) {
       const min = loMasBajo();
       if (Number.isFinite(min)) person.root.position.y += (-0.006 - min) * Math.min(1, 8 * u, 8 * (1 - u));
+      if (cambio.pies) piesEnPiso(tipo, u);
+      if (tipo === 'sentarse') apoyarManos(Math.min(1, Math.max(0, (u - 0.12) / 0.2)) * Math.min(1, Math.max(0, (0.92 - u) / 0.2)));
+      else manosSobrePiso(Math.min(1, 8 * u, 8 * (1 - u)));
     }
   }
   // Giro pequeño (grados, en los ejes del cuerpo) sobre la pose de una articulación, solo por este cuadro.
-  const _giro = new THREE.Quaternion(), _eul = new THREE.Euler();
+  const _eul = new THREE.Euler();
   function sumarGiro(k, x, y = 0, z = 0) {
     const j = person.J[k]; if (!j) return;
     _giro.setFromEuler(_eul.set(x * D, y * D, z * D));
@@ -1135,8 +1493,8 @@ vec2 pupila(vec2 uv, vec2 c) {
     verguenza: { cabizbaja: 45, manoCara: 30, mirar: 10, quieta: 15 },
     _:         { quieta: 50, mirar: 30, cabizbaja: 20 },
   };
-  // Mano derecha a la mejilla (vergüenza, miedo) o a la boca (asco): giro extra de hombro (z lleva el brazo hacia
-  // el centro del cuerpo) y codo sobre la pose sentada. Medidos a ojo con persona_a1; sirven para todo el rig.
+  // Maniquí: giro extra de hombro (z lleva el brazo hacia el centro del cuerpo) y codo sobre la pose sentada, medidos a ojo.
+  // Los personajes usan los de gestosDeMano.
   const MANO = { cara: { shR: [0, 0, 38], elR: [-85, 0, 0] }, boca: { shR: [-15, 0, 42], elR: [-88, 0, 0] }, nariz: { shR: [-17, 0, 62], elR: [-100, 0, 0] } };
   // Árbol v2 (state.efectos): al despertar por la naloxona se frota la nariz (reseca o congestionada por el spray),
   // y suda (abstinencia de golpe). Sin temblor: el equipo de prevención pidió quitarlo (23 de diciembre de 2026). Se suma a los bloques de la emoción. Solo cambia lo que se ve.
@@ -1155,9 +1513,9 @@ vec2 pupila(vec2 uv, vec2 c) {
     conducta.gy = conducta.id === 'mirar' ? lado * (20 + 20 * Math.random()) * amp
       : conducta.id === 'apartar' ? lado * 38 : 0;
     conducta.gp = conducta.id === 'cabizbaja' ? 22 : conducta.id === 'mirar' ? -4 : conducta.id === 'apartar' ? -10
-      : conducta.id === 'manoCara' ? 14 : conducta.id === 'manoBoca' ? 8 : conducta.id === 'manoNariz' ? 10 : 0;
+      : GESTOS[MANO_IDS[conducta.id]]?.baja ?? 0;
   }
-  const JC = ['chest', 'neck', 'head', 'shR', 'elR'];
+  const JC = ['chest', 'neck', 'head', ...HUESOS_GESTO];
   function quitarConducta() {
     if (!conducta.base) return;
     for (const k of JC) if (person.J[k] && conducta.base[k]) person.J[k].quaternion.copy(conducta.base[k]);
@@ -1180,25 +1538,28 @@ vec2 pupila(vec2 uv, vec2 c) {
     // Al frotarse la nariz, más rápido y más corto.
     const limpiar = conducta.cualMano === 'boca' ? 6 * Math.sin(state.t * 5) * conducta.mano
       : conducta.cualMano === 'nariz' ? 4 * Math.sin(state.t * 9) * conducta.mano : 0;
-    const M = MANO[conducta.cualMano || 'cara'], m = conducta.mano;
+    const cual = conducta.cualMano || 'cara', M = MANO[cual], m = conducta.mano, gesto = person.ground?.sitting.ajuste.gestos?.[cual];
     const off = {
-      chest: [6 * conducta.mecer * Math.sin(state.t * 2.6), 0, 0],
+      chest: [3 * conducta.mecer * Math.sin(state.t * 2.6), 0, 0], // poco: los antebrazos están sobre las rodillas
       neck: [conducta.pitch * 0.4 + asentir * 0.4, (conducta.yaw + negar) * 0.35, 0],
       head: [conducta.pitch * 0.6 + asentir * 0.6, (conducta.yaw + negar) * 0.65, 0],
       shR: [M.shR[0] * m, limpiar, M.shR[2] * m],
       elR: [M.elR[0] * m, 0, 0],
     };
     conducta.base = {};
-    const P = POSES.sitting;
     for (const k of JC) {
       const j = person.J[k]; if (!j) continue;
       conducta.base[k] = j.quaternion.clone();
-      const e = P[k];
-      const qP = new THREE.Quaternion().setFromEuler(new THREE.Euler(e[0] * D, e[1] * D, e[2] * D));
-      const qO = qP.clone().multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(off[k][0] * D, off[k][1] * D, off[k][2] * D)));
-      const lP = person.toLocal ? person.toLocal(k, qP) : qP, lO = person.toLocal ? person.toLocal(k, qO) : qO;
-      // Rotación que lleva la pose a la pose con el giro, aplicada sobre lo que el slerp dejó este cuadro.
-      j.quaternion.premultiply(lO.multiply(lP.invert()));
+      if (person.glb && HUESOS_GESTO.includes(k)) {
+        // La mano sale de donde esté el brazo (sobre la rodilla) y llega siempre al mismo lugar de la cara.
+        if (gesto && m > 0.001) j.quaternion.slerp(gesto[k], Math.min(1, m));
+      } else if (off[k]) j.quaternion.premultiply(giroExtra(person, POSES.sitting, k, off[k]));
+    }
+    // Al frotarse, la mano va y viene alrededor de un centímetro: el hombro gira apenas sobre la vertical.
+    if (person.glb && gesto && limpiar) {
+      _giro.setFromAxisAngle(ARRIBA, limpiar * 0.3 * D);
+      person.J.shR.parent.getWorldQuaternion(_qa); _qb.copy(_qa).invert().multiply(_giro).multiply(_qa);
+      person.J.shR.quaternion.premultiply(_qb);
     }
   }
 
@@ -1330,8 +1691,10 @@ vec2 pupila(vec2 uv, vec2 c) {
     g.position.set(x, 0, z); g.rotation.y = -0.4; g.visible = false;
     scene.add(g); return g;
   }
-  // Del lado de la cámara, junto al hombro. Un caso puede pedir otro lugar (SET[id].telefono) si un mueble lo tapa.
-  const TELEFONO_LUGAR = [0.47, -0.82];
+  // Del lado de la cámara, a la altura del codo. Más cerca de la cabeza, en la posición de rescate la mano de la persona le
+  // quedaba encima en la vista general y parecía que lo agarraba. Un caso puede pedir otro lugar (SET[id].telefono) si un
+  // mueble lo tapa.
+  const TELEFONO_LUGAR = [0.76, -0.42];
   // Kit de naloxona (dos dispositivos en su empaque y la caja). Ya no se ve en el piso: el equipo de prevención pidió
   // quitarlo de la escena (diciembre de 2026). Solo lo usa la película (utileria).
   const KIT_LUGAR = [0.44, -0.27];
@@ -1365,8 +1728,21 @@ vec2 pupila(vec2 uv, vec2 c) {
   const MANO_GLB = Object.values(import.meta.glob('../modelos/mano_naloxona.glb', { query: '?url', import: 'default', eager: true }))[0];
   // Manos de la RCP (rescuerHands), del mismo modo.
   const MANOS_RCP_GLB = Object.values(import.meta.glob('../modelos/mano_rcp.glb', { query: '?url', import: 'default', eager: true }))[0];
-  const prepararMano = (model) => {
-    model.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = false; } });
+  // Las mangas terminan a media altura del antebrazo: se desvanecen hacia el codo para que no se vea el corte. codo: hacia
+  // dónde queda en cada modelo.
+  const prepararMano = (codo) => (model) => {
+    model.traverse((o) => {
+      if (!o.isMesh) return;
+      o.castShadow = true; o.receiveShadow = false;
+      o.updateWorldMatrix(true, false);
+      const metros = o.matrixWorld.getMaxScaleOnAxis();
+      if (CALIDAD.malla) { if (o.material.name === 'Guante') redondear(o, 0.0012 / metros, 0.055 / metros); suavizarMalla(o); }
+      if (o.material.name === 'Manga') { if (CALIDAD.detalle) detalleFino(o.material, 'tela', metros); desvanecer(o, aLoLargo(o.geometry, codo)); }
+      else if (o.material.name === 'Guante') {
+        o.material.color.multiplyScalar(0.55); o.material.roughness = 0.46;
+        if (CALIDAD.detalle) detalleFino(o.material, 'guante', metros);
+      }
+    });
     return model;
   };
   function dispositivoEnMano() {
@@ -1377,7 +1753,7 @@ vec2 pupila(vec2 uv, vec2 c) {
     raiz.userData.simple = g;
     if (MANO_GLB) {
       const sceneNow = scene;
-      cargar(MANO_GLB, prepararMano).then((m) => {
+      cargar(MANO_GLB, prepararMano(new THREE.Vector3(0, 0.63, -0.78))).then((m) => {
         if (scene !== sceneNow) return;
         const mano = m.clone(); raiz.add(mano); g.visible = false;
         raiz.userData.pulgar = []; mano.traverse((o) => { if (o.morphTargetInfluences) raiz.userData.pulgar.push(o); });
@@ -1394,38 +1770,48 @@ vec2 pupila(vec2 uv, vec2 c) {
     dedo(0.026, 0.007, [0.012, -0.054, -0.054], [0, 0, Math.PI / 2]);
     mesh(sph, guante, g, [0, -0.045, -0.068], [0.03, 0.02, 0.04]);   // palma
     dedo(0.09, 0.021, [0, -0.084, -0.126], [0.95, 0, 0]);            // muñeca y antebrazo
-    raiz.userData.rocio = mesh(sph, new THREE.MeshBasicMaterial({ color: '#dff2fb', transparent: true, opacity: 0, depthWrite: false }), raiz, [0, 0, 0.012], [0.01, 0.01, 0.01]);
-    raiz.userData.rocio.castShadow = false;
     raiz.visible = false;
     scene.add(raiz); return raiz;
-  }  // Punto de una fosa nasal en el mundo (lado: -1 derecha de la persona, 1 izquierda) y hacia dónde mira la cara.
+  }
+  // Punto de una fosa nasal en el mundo (lado: -1 derecha de la persona, 1 izquierda) y hacia dónde mira la cara.
   function nariz(lado) {
     const hq = new THREE.Quaternion(); person.J.head.getWorldQuaternion(hq);
     const fwd = (person.headFwd || new THREE.Vector3(0, 0, 1)).clone().applyQuaternion(hq);
     const up = (person.headUp || new THREE.Vector3(0, 1, 0)).clone().applyQuaternion(hq);
     const lat = new THREE.Vector3().crossVectors(up, fwd);
-    const p = headWorld().addScaledVector(up, person.faceUp - 0.022).addScaledVector(fwd, 0.1).addScaledVector(lat, 0.012 * lado);
-    return { p, fwd, up };
+    const fosa = person.fosas?.[lado];
+    const p = fosa ? person.J.head.localToWorld(fosa.clone()) : headWorld().addScaledVector(up, person.faceUp - 0.022).addScaledVector(fwd, 0.1).addScaledVector(lat, 0.012 * lado);
+    return { p, fwd, up, lat };
   }
-  // "Le das la naloxona": la mano lleva el dispositivo a una fosa nasal, presiona el émbolo y sale el rocío.
-  // La segunda dosis va en la otra fosa nasal. Dura unos 4.5 s (la cámara tarda cerca de 1 s en llegar a la cara);
-  // con movimiento reducido no se llama.
+  // Cómo llega la mano a cada fosa (1 izquierda de la persona, -1 derecha), en grados desde el frente de la cara: `al`,
+  // hacia la barbilla; `be`, hacia la izquierda de la persona; `ph`, giro alrededor de la boquilla. Se buscaron con
+  // números en las siete caras: la boquilla entra 7 mm por la fosa sin cortar la punta de la nariz ni el labio, y los
+  // dedos llegan a rozar la nariz sin atravesar la piel. Antes entraban hasta 5 mm.
+  // De lado (posición de rescate) solo se llega bien a la fosa de arriba, la derecha.
+  // `ve`: desde dónde mira la cámara, en ejes de la cara (izquierda de la persona, arriba, frente), para que ni la mano ni
+  // el dispositivo tapen la boquilla.
+  const AGARRE = {
+    arriba: { [1]: { al: 26, be: 30, ph: 26, ve: [1, -0.4, 0.05] }, [-1]: { al: 31, be: -24, ph: 126, ve: [0.75, -0.33, 0.54] } },
+    lado: { [-1]: { al: 22, be: -60, ph: 80, ve: [-0.5, -0.8, 0.2] } },
+  };
+  const ENTRA = { fondo: 0.007, fuera: 0.002, frente: 0.001 }; // m: cuánto entra la punta y ajuste del centro de la fosa
+  // "Le das la naloxona": la mano lleva el dispositivo a una fosa nasal y presiona el émbolo. La primera dosis va en la
+  // fosa que queda del lado de la cámara y la segunda en la otra. Dura unos 4.5 s (la cámara tarda cerca de 1 s en
+  // llegar a la cara); con movimiento reducido no se llama.
   // fijo (0 a 1) deja la animación quieta en ese punto, para capturas y pruebas.
   function darNaloxona(fijo) {
     if (!ready || !person) return;
+    // Si la persona todavía está cambiando de posición, la mano espera: iría a donde estaba la nariz.
+    if (cambio) { naloxEspera = { fijo }; return; }
+    naloxEspera = null;
     // Fosa nasal según las dosis que entraron (dosisAplicadas): una dosis perdida en el aire no se anima ni cuenta.
-    nalox = { t0: state.t, dur: 4.5, lado: (state.dosisAplicadas ?? state.dosesUsed) >= 2 ? 1 : -1, vista: nalox ? nalox.vista : guardarVista(), fijo };
-    // Cámara de perfil y algo desde arriba, mirando la nariz: es donde mejor se ve entrar la boquilla. La vista
-    // 'face' no sirve aquí: en la posición de rescate la mano de la persona queda entre la cámara y la cara.
-    const n = nariz(nalox.lado), lat = new THREE.Vector3().crossVectors(n.up, n.fwd), Y = new THREE.Vector3(0, 1, 0);
-    const haciaVista = new THREE.Vector3(1.5, 1.5, 1.15).sub(n.p).normalize();
-    if (lat.dot(haciaVista) < 0) lat.negate(); // el perfil que da hacia la vista general
-    // De lado (posición de rescate) la cara queda hacia el piso y detrás del brazo: de cerca no se ve nada, así
-    // que se acerca un poco la vista general, desde más arriba, y se ve la mano llegar a la cara.
-    const bocaArriba = n.fwd.y > 0.5;
-    const d = bocaArriba ? lat.multiplyScalar(0.75).addScaledVector(n.fwd, 0.3).addScaledVector(Y, 0.3).addScaledVector(n.up, -0.15).normalize()
-      : haciaVista.multiplyScalar(0.5).add(Y).normalize();
-    const pos = n.p.clone().addScaledVector(d, bocaArriba ? 0.5 : 1.25);
+    const deLado = targets._name === 'side', lado = deLado || (state.dosisAplicadas ?? state.dosesUsed) >= 2 ? -1 : 1;
+    nalox = { t0: state.t, dur: 4.5, lado, agarre: AGARRE[deLado ? 'lado' : 'arriba'][lado], vista: nalox ? nalox.vista : guardarVista(), fijo };
+    // Cámara de cerca y de perfil, mirando la nariz. La vista 'face' no sirve aquí: en la posición de rescate la mano de la
+    // persona queda entre la cámara y la cara.
+    const n = nariz(nalox.lado), [vx, vy, vz] = nalox.agarre.ve;
+    const d = n.lat.clone().multiplyScalar(vx).addScaledVector(n.up, vy).addScaledVector(n.fwd, vz).normalize();
+    const pos = n.p.clone().addScaledVector(d, deLado ? 0.55 : 0.5);
     if (pos.y < 0.15) pos.y = 0.15;
     camGoal = { pos, target: n.p.clone() };
   }
@@ -1436,30 +1822,20 @@ vec2 pupila(vec2 uv, vec2 c) {
   function animarNaloxona() {
     const m = props.mano, u = nalox.fijo ?? (state.t - nalox.t0) / nalox.dur;
     if (u >= 1) { terminarNaloxona(); return; }
-    const n = nariz(nalox.lado);
-    // Llega desde abajo y al frente de la cara, en línea con la fosa nasal.
-    // De lado (posición de rescate) llega más desde arriba, para no chocar con la mano que la persona tiene
-    // frente a la cara.
-    const dir = n.fwd.clone().multiplyScalar(0.62).addScaledVector(n.up, -0.78)
-      .addScaledVector(new THREE.Vector3(0, 1, 0), 0.7 * (1 - Math.max(0, n.fwd.y))).normalize();
-    // Los dos dedos quedan a los lados de la nariz y el antebrazo sale hacia afuera de la cara, por encima del
-    // pecho (de lado, más hacia arriba): la mano llega desde arriba y no atraviesa el cuerpo. En la mano real el
-    // antebrazo va hacia +y; en la simple, hacia -y.
-    const fuera = n.fwd.clone().multiplyScalar(0.8).addScaledVector(n.up, -0.5)
-      .addScaledVector(new THREE.Vector3(0, 1, 0), 0.7 * (1 - Math.max(0, n.fwd.y)));
-    m.up.copy(fuera).multiplyScalar(m.userData.real ? 1 : -1);
-    // 0.2-0.5 llega a la nariz · 0.58 presiona el émbolo · 0.6-0.78 rocío · se queda hasta 0.88 · se retira.
+    const n = nariz(nalox.lado), { al, be, ph } = nalox.agarre, G = Math.PI / 180;
+    // dir: de la fosa hacia la mano. fuera: hacia dónde queda el antebrazo antes del giro `ph`.
+    const dir = n.lat.clone().multiplyScalar(Math.sin(be * G)).addScaledVector(n.up, -Math.sin(al * G) * Math.cos(be * G)).addScaledVector(n.fwd, Math.cos(al * G) * Math.cos(be * G));
+    const fuera = n.fwd.clone().addScaledVector(dir, -n.fwd.dot(dir)).normalize().applyAxisAngle(dir, ph * G);
+    m.up.copy(fuera).multiplyScalar(m.userData.real ? 1 : -1); // en la mano real el antebrazo va hacia +y; en la simple, hacia -y
+    // 0.2-0.5 llega a la nariz · 0.55-0.6 presiona el émbolo · se queda hasta 0.88 · se retira.
     const a = Math.max(0, Math.min(1, (u - 0.2) / 0.3)), suave = a * a * (3 - 2 * a);
     const sale = u > 0.88 ? (u - 0.88) / 0.12 : 0;
-    m.position.copy(n.p).addScaledVector(dir, 0.22 * (1 - suave) + 0.004 + 0.12 * sale);
-    m.lookAt(n.p);
+    m.position.copy(n.p).addScaledVector(n.lat, ENTRA.fuera * nalox.lado).addScaledVector(n.fwd, ENTRA.frente).addScaledVector(dir, 0.22 * (1 - suave) - ENTRA.fondo + 0.12 * sale);
+    m.lookAt(_a.copy(m.position).sub(dir));
     m.visible = true;
     const presion = Math.max(0, Math.min(1, (u - 0.55) / 0.05));
     m.userData.embolo.position.z = m.userData.embolo.userData.z0 + 0.008 * presion;
     for (const o of m.userData.pulgar || []) o.morphTargetInfluences[0] = presion; // el pulgar baja con el émbolo
-    const r = Math.max(0, Math.min(1, (u - 0.6) / 0.18));
-    m.userData.rocio.material.opacity = r > 0 && r < 1 ? 0.55 * (1 - r) : 0;
-    m.userData.rocio.scale.setScalar(0.008 + 0.03 * r);
   }
 
   function init(container, id) {
@@ -1467,7 +1843,10 @@ vec2 pupila(vec2 uv, vec2 c) {
       R = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: false });
       R.setPixelRatio(Math.min(window.devicePixelRatio || 1, CALIDAD.pixeles));
       R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFShadowMap;
-      R.outputColorSpace = THREE.SRGBColorSpace; R.toneMapping = ponerRevelado(THREE); R.toneMappingExposure = 0.95;
+      R.outputColorSpace = THREE.SRGBColorSpace; R.toneMapping = ponerRevelado(THREE); ponerSol();
+      // El posproceso dibuja en texturas de 16 bits. Donde la tarjeta gráfica no las admite, la escena va directo a la pantalla.
+      const dieciseis = R.extensions.has('EXT_color_buffer_float') || R.extensions.has('EXT_color_buffer_half_float');
+      if (CALIDAD.posproceso && dieciseis) post = crearPosproceso(R, { muestras: Math.min(CALIDAD.muestras, R.capabilities.maxSamples) });
       cam = new THREE.PerspectiveCamera(36, 16 / 10, 0.05, 30);
       // Los controles mueven `libre`; `cam`, la que dibuja, la sigue sin salirse del cuarto (seguirCamara). Si los
       // controles movieran cam, cada choque con una pared le acortaría la distancia para siempre.
@@ -1484,17 +1863,7 @@ vec2 pupila(vec2 uv, vec2 c) {
       // Luces: se crean una vez y pasan de una escena a la siguiente (add las quita de la anterior). Si cada caso
       // creara las suyas, cada luz principal traería su propio mapa de sombras de 2048 px (unos 32 MB en la GPU) y
       // los de los casos anteriores no se liberarían nunca.
-      luces.hemi = new THREE.HemisphereLight();
-      luces.key = new THREE.DirectionalLight(); luces.key.position.set(1.6, 3.4, 1.4); luces.key.castShadow = true;
-      luces.key.shadow.mapSize.set(CALIDAD.sombra, CALIDAD.sombra);
-      Object.assign(luces.key.shadow.camera, { left: -2, right: 2, top: 2, bottom: -2 });
-      luces.key.shadow.bias = -0.0004; luces.key.shadow.normalBias = 0.02; luces.key.shadow.radius = 5;
-      luces.fill = new THREE.DirectionalLight(0x8acff3, 0.3 * LI); luces.fill.position.set(-2.5, 1.8, 2);
-      luces.rim = new THREE.DirectionalLight(0xffffff, 0.3 * LI); luces.rim.position.set(0, 2, -3);
-      // Luz de entorno: un cuarto genérico que da reflejos y luz rebotada a pisos, losas, piel y líquidos.
-      const pmrem = new THREE.PMREMGenerator(R);
-      envMap = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-      pmrem.dispose();
+      luces = crearLuces(CALIDAD);
       sinNitidez.splice(0).forEach(nitida);
       contacto = crearSombraContacto(R, { lado: CALIDAD.contacto });
     }
@@ -1507,13 +1876,12 @@ vec2 pupila(vec2 uv, vec2 c) {
       contenedor = container;
     }
     R.setAnimationLoop(loop); // vuelve a dibujar (pausar() lo detiene al salir del caso)
-    nalox = null; arcada = null;
+    nalox = null; naloxEspera = null; arcada = null;
     scene = new THREE.Scene();
     const E = ESCENARIOS[id];
-    scene.environment = envMap; scene.environmentIntensity = E.env;
-    luces.hemi.color.set(E.hemi[0]); luces.hemi.groundColor.set(E.hemi[1]); luces.hemi.intensity = E.hemi[2] * LI;
-    luces.key.color.set(E.key[0]); luces.key.intensity = E.key[1] * LI;
+    R.toneMappingExposure = iluminar(luces, id).exposicion; // luz del caso (iluminacion.js)
     scene.add(luces.hemi, luces.key, luces.fill, luces.rim);
+    vigia.reiniciar();
     scene.background = new THREE.Color(E.bg);
     casoActual = id;
     setGroup = null; ponerEscenario(id);
@@ -1571,7 +1939,7 @@ vec2 pupila(vec2 uv, vec2 c) {
   const MUEBLES = {
     fentanilo: [[-1.45, -0.68, 0.6, -1.75, -0.12], [-0.32, 0.42, 1.05, -1.75, -1.27], [0.7, 1.2, 0.85, -1.75, -1.0]],
     pastillas: [[-1.18, 0.98, 0.85, -1.75, -0.98], [-1.42, -0.95, 1.65, -1.1, -0.6], [0.48, 1.42, 0.55, -0.47, 0.07], [1.14, 1.46, 0.9, -1.1, -0.8], [1.65, 2.65, 1.0, -1.6, -0.65]],
-    xilazina: [[0.0, 1.52, 1.05, -1.75, -0.84], [-1.4, -0.82, 0.7, -1.62, -1.08], [-0.48, 0.08, 0.65, -1.72, -1.15], [1.75, 2.35, 0.9, -1.7, -1.1]],
+    xilazina: [[0.42, 1.94, 1.05, -1.75, -0.84], [-1.4, -0.82, 0.7, -1.62, -1.08], [-0.45, 0.11, 0.65, -1.74, -1.17], [2.15, 2.75, 0.9, -1.7, -1.1]],
     tardio: [[-1.45, -0.28, 0.75, -1.75, 0.24], [-0.18, 0.28, 0.95, -1.75, -1.28], [0.82, 1.88, 1.15, -1.75, -1.24], [-1.45, -0.9, 1.75, 0.2, 1.5]],
   };
   const _dir = new THREE.Vector3(), _rayo = new THREE.Vector3(), _vista = new THREE.Spherical();
@@ -1634,9 +2002,13 @@ vec2 pupila(vec2 uv, vec2 c) {
     _esf.setFromVector3((camGoal?.pos ?? libre.position).clone().sub(target));
     _esf.theta += girar * D;
     _esf.radius = Math.max(controls.minDistance, Math.min(controls.maxDistance, _esf.radius * acercar));
-    irA(new THREE.Vector3().setFromSpherical(_esf).add(target), target);
+    irA(new THREE.Vector3().setFromSpherical(_esf).add(target), target, undefined, controls.minDistance);
   }
-  function irA(pos, target, instant = movimientoReducido()) {
+  const OJO_CERCA = 0.2; // metros de la cámara al ojo al revisar las pupilas
+  let enElOjo = false;
+  // cerca: hasta dónde deja acercarse (OrbitControls no pasa de ahí).
+  function irA(pos, target, instant = movimientoReducido(), cerca = 0.3) {
+    controls.minDistance = cerca; enElOjo = false;
     if (!instant) { camGoal = { pos, target }; return; }
     libre.position.copy(pos); controls.target.copy(target); controls.update(); seguirCamara(); camGoal = null;
   }
@@ -1654,19 +2026,33 @@ vec2 pupila(vec2 uv, vec2 c) {
   }
   function verVista(v, instant) { mirada = null; setView(v, instant); }
 
+  // Toma de entrada, como la primera de la película: al destaparse la escena se ve el lugar desde abajo y de lejos, y la
+  // cámara llega a la vista general en unos cuatro segundos. Es en vivo; tocar la escena o un botón de la cámara la corta, y
+  // las decisiones siguen disponibles. Con movimiento reducido no hay.
+  const ENTRADA = { pos: [2.3, 0.85, 1.95], mira: [-0.35, 0.5, -0.35], tiempo: 1.5 };
+  function entrada() {
+    if (!ready || !person || movimientoReducido() || view !== 'wide' || tocada || camGoal) return;
+    const meta = { pos: libre.position.clone(), target: controls.target.clone(), tiempo: ENTRADA.tiempo };
+    irA(_a.fromArray(ENTRADA.pos), _b.fromArray(ENTRADA.mira), true);
+    camGoal = meta;
+  }
+
   function headWorld() { const v = new THREE.Vector3(); person.J.head.getWorldPosition(v); return v; }
+  function camaraDeCara() {
+    const h = headWorld(), hq = new THREE.Quaternion(); person.J.head.getWorldQuaternion(hq);
+    const fwd = (person.headFwd || new THREE.Vector3(0, 0, 1)).clone().applyQuaternion(hq);
+    const up = (person.headUp || new THREE.Vector3(0, 1, 0)).clone().applyQuaternion(hq);
+    const side = new THREE.Vector3().crossVectors(up, fwd).multiplyScalar(0.12);
+    const target = h.clone().addScaledVector(up, person.faceUp).addScaledVector(fwd, 0.04); // centro de la cara
+    const pos = target.clone().addScaledVector(fwd, 0.5).addScaledVector(up, -0.16).add(side);
+    if (pos.y < 0.12) pos.y = 0.12;
+    return { pos, target };
+  }
   function setView(v, instant) {
     view = v; tocada = false;
     let pos, target;
-    if (v === 'face') {
-      const h = headWorld(), hq = new THREE.Quaternion(); person.J.head.getWorldQuaternion(hq);
-      const fwd = (person.headFwd || new THREE.Vector3(0, 0, 1)).clone().applyQuaternion(hq);
-      const up = (person.headUp || new THREE.Vector3(0, 1, 0)).clone().applyQuaternion(hq);
-      const side = new THREE.Vector3().crossVectors(up, fwd).multiplyScalar(0.12);
-      target = h.clone().addScaledVector(up, person.faceUp).addScaledVector(fwd, 0.04); // centro de la cara
-      pos = target.clone().addScaledVector(fwd, 0.5).addScaledVector(up, -0.16).add(side);
-      if (pos.y < 0.12) pos.y = 0.12;
-    } else if (v === 'chest') {
+    if (v === 'face') ({ pos, target } = camaraDeCara());
+    else if (v === 'chest') {
       // De lado y casi al nivel del cuerpo: es donde mejor se ve subir y bajar el pecho y el abdomen.
       target = person.J.chest.getWorldPosition(new THREE.Vector3());
       if (person.J.spine_01) target.lerp(person.J.spine_01.getWorldPosition(new THREE.Vector3()), 0.6);
@@ -1679,7 +2065,7 @@ vec2 pupila(vec2 uv, vec2 c) {
   function loop(timestamp) {
     if (!ready) return;
     clock.update(timestamp);
-    const dt = Math.min(0.05, clock.getDelta());
+    const dt = Math.min(0.1, clock.getDelta()); // velocidad real hasta 10 cuadros por segundo; un tropiezo no da un salto
     state.t += dt;
     // Pose
     quitarConducta();
@@ -1715,6 +2101,7 @@ vec2 pupila(vec2 uv, vec2 c) {
       const want = state.arrest ? EYE_REST * 0.6 : ([EYE_REST, EYE_REST, 0.5, 1][state.cons] ?? EYE_REST);
       person.eyeOpen += (want - person.eyeOpen) * (1 - Math.exp(-dt * 3));
       const der = state.t < person.pupilCheck ? 1 : person.eyeOpen;
+      if (enElOjo && state.t >= person.pupilCheck) { enElOjo = false; if (view === 'face' && !tocada) setView('face'); }
       person.eyeRight += (der - person.eyeRight) * (1 - Math.exp(-dt * 6));
       const cierra = state.cons === 3 && !state.arrest ? 1 - parpadeo(state.t) : 1;
       setLids(person, person.eyeOpen * cierra, person.eyeRight * (state.t < person.pupilCheck ? 1 : cierra));
@@ -1740,7 +2127,7 @@ vec2 pupila(vec2 uv, vec2 c) {
     // Árbol v2 (state.arcadas): las señales llegan antes del vómito y la persona usuaria decide mientras tanto. La
     // boca se queda abierta con la saliva, sin charco; cuando vomita, la secuencia sigue desde justo antes del charco.
     if (!state.vomit && !state.arcadas) arcada = null;
-    else if (!nalox && !arcada) arcada = { t0: state.t, sostenida: !state.vomit };
+    else if (!nalox && !naloxEspera && !arcada) arcada = { t0: state.t, sostenida: !state.vomit };
     if (arcada?.sostenida && state.vomit) { arcada.sostenida = false; arcada.t0 = state.t - (ARCADA.charco - 0.3); }
     if (arcada) arcada.tReal = state.t - arcada.t0;
     const ta = !arcada ? -1 : ARCADA_FIJA ?? (arcada.sostenida ? Math.min(arcada.tReal, ARCADA.charco - 0.3) : arcada.tReal);
@@ -1751,16 +2138,47 @@ vec2 pupila(vec2 uv, vec2 c) {
     if (props.vomit.visible && props.vomit.scale.x < 1) props.vomit.scale.setScalar(Math.min(1, props.vomit.scale.x + dt * 0.7));
     const espera = compilando();
     if (!espera) updateShadow();
+    if (naloxEspera && !cambio) darNaloxona(naloxEspera.fijo);
     if (nalox) animarNaloxona();
     // Cámara
     if (camGoal) {
-      libre.position.lerp(camGoal.pos, 1 - Math.exp(-dt * 4));
-      controls.target.lerp(camGoal.target, 1 - Math.exp(-dt * 4));
-      if (libre.position.distanceTo(camGoal.pos) < 0.01) camGoal = null;
-    }
+      const T = camGoal.tiempo ?? 0.42;
+      for (const [p, v, meta] of [[libre.position, velCam[0], camGoal.pos], [controls.target, velCam[1], camGoal.target]]) {
+        for (const e of ['x', 'y', 'z']) [p[e], v[e]] = resorte(p[e], v[e], meta[e], T, dt);
+      }
+      if (libre.position.distanceTo(camGoal.pos) < 0.003 && velCam[0].length() < 0.01) camGoal = null;
+    } else if (velCam[0].x || velCam[1].x) velCam.forEach((v) => v.set(0, 0, 0));
     controls.update();
     seguirCamara(dt);
-    if (!espera) R.render(scene, cam);
+    if (espera) return;
+    const foco = cam.position.distanceTo(controls.target);
+    R.toneMappingExposure = acercarLuz(luces, cam, controls.target);
+    if (post && CALIDAD.posproceso) post.dibujar(scene, cam, { nivel: CALIDAD, foco, haz: rayoDeLuz(foco) });
+    else R.render(scene, cam);
+    vigilar(timestamp);
+  }
+
+  // Rayo de luz de la ventana: entero en la vista general y nada de cerca (cara, abdomen, naloxona).
+  const _haz = { sol: null, color: new THREE.Vector3() };
+  function rayoDeLuz(foco) {
+    const E = LUZ[casoActual], k = THREE.MathUtils.smoothstep(foco, 1.1, 2.2) * E.bruma * E.sol.fuerza;
+    if (k <= 0) return null;
+    _haz.sol = luces.key.position; _haz.color.fromArray(E.sol.color).multiplyScalar(k);
+    return _haz;
+  }
+
+  // Si el equipo no llega, baja un nivel de calidad (calidad.js). Solo cambia cómo se dibuja.
+  let cuadroAnterior = 0;
+  function vigilar(ms) {
+    const tardo = ms - cuadroAnterior; cuadroAnterior = ms;
+    const baja = siguiente(nivel);
+    if (!PEDIDO && baja && !document.hidden && vigia.cuadro(tardo, baja.lento)) ponerNivel(baja.nivel);
+  }
+  function ponerNivel(n) {
+    nivel = n; CALIDAD = NIVELES[n];
+    R.setPixelRatio(Math.min(window.devicePixelRatio || 1, CALIDAD.pixeles));
+    cambiarSombra(luces.key, CALIDAD.sombra);
+    resize(contenedor); compilarDespues(); vigia.reiniciar();
   }
 
   // ---------- Shaders compilados sin congelar la página ----------
@@ -1777,7 +2195,12 @@ vec2 pupila(vec2 uv, vec2 c) {
     if (!porCompilar || !R.extensions.has('KHR_parallel_shader_compile')) { porCompilar = false; return false; }
     porCompilar = false;
     const tope = new Promise((listo) => setTimeout(listo, 15000)); // si nunca termina (contexto perdido), se dibuja igual
+    const conPost = post && CALIDAD.posproceso, rt = R.getRenderTarget();
+    // Con posproceso la escena se dibuja en una textura: el programa de cada material es otro (sin la curva de color).
+    if (conPost) R.setRenderTarget(post.destino);
     const todo = [R.compileAsync(scene, cam)];
+    R.setRenderTarget(rt);
+    if (conPost) todo.push(post.compilar());
     if (person?.glb && escenarioGLB) todo.push(contacto.compilar(conSombra()));
     compilacion = Promise.race([Promise.all(todo), tope])
       .catch((e) => console.warn('No se pudieron compilar los shaders por adelantado.', e))
@@ -1798,11 +2221,15 @@ vec2 pupila(vec2 uv, vec2 c) {
     Object.assign(state, o);
     const want = o.pose || state.pose;
     if (targets && want !== targets._name) {
-      targets = poseTargets(want); targets._name = want; contactoHasta = state.t + 3;
-      if (person) empezarCambio();
+      const de = targets._name;
+      targets = poseTargets(want); targets._name = want; contactoHasta = state.t + 4;
+      if (person) empezarCambio(de);
       // Si la persona cambia de posición (se pone de lado, despierta) antes de que termine la animación de la
       // naloxona, se corta: la mano quedaba en el aire y la cámara, demasiado cerca.
-      if (nalox && nalox.fijo == null) terminarNaloxona();
+      const fijo = (nalox ?? naloxEspera)?.fijo;
+      if (nalox) terminarNaloxona();
+      if (want === 'sitting') naloxEspera = null;
+      else if (fijo != null) naloxEspera = { fijo }; // en las capturas, la mano vuelve en la posición nueva
     }
   }
 
@@ -1817,7 +2244,17 @@ vec2 pupila(vec2 uv, vec2 c) {
   }
 
   // "Le abres un párpado con el pulgar": abre el ojo derecho unos segundos para ver la pupila.
-  function checkPupils() { if (ready && person) person.pupilCheck = state.t + 5; }
+  // Revisar las pupilas: el ojo derecho se abre cinco segundos y la cámara se le acerca, para que el tamaño de la pupila se vea
+  // también en un teléfono. Al cerrarse, vuelve a la cara (loop), salvo que la persona haya movido la cámara.
+  function checkPupils() {
+    if (!ready || !person) return;
+    person.pupilCheck = state.t + 5;
+    if (view !== 'face' || tocada || !person.ojoDer) return;
+    const { pos, target } = camaraDeCara(), ojo = person.J.head.localToWorld(person.ojoDer.clone());
+    pos.sub(target).setLength(OJO_CERCA).add(ojo);
+    if (pos.y < 0.12) pos.y = 0.12;
+    irA(pos, ojo, undefined, OJO_CERCA * 0.8); enElOjo = true;
+  }
 
   // Al salir del caso el lienzo ya no está en la página: sin esto el renderer seguía dibujando (con sombras) en el
   // menú y en el informe. init() lo vuelve a encender.
@@ -1842,6 +2279,7 @@ vec2 pupila(vec2 uv, vec2 c) {
     return { t: state.t, huesos: Object.fromEntries(Object.entries(person.J).map(([k, b]) => [k, m(b)])), raiz: m(person.root),
       manos: person.hands.visible ? m(person.hands) : null, mano: props.mano.visible ? m(props.mano) : null,
       embolo: props.mano.userData.embolo.position.z, parpados: [person.eyeOpen, person.eyeRight], boca: person.bocaAbierta ?? 0,
+      fosas: person.fosas ? [-1, 1].map((l) => Object.values(nariz(l)).map((v) => v.toArray())) : null, // punto, al frente y arriba
       piso: person.glb ? loMasBajo() : null, ajuste: person.ground?.[targets._name] ?? null };
   }
 
@@ -1850,5 +2288,5 @@ vec2 pupila(vec2 uv, vec2 c) {
   const reposo = () => Object.fromEntries(Object.entries(person?.reposo ?? {}).map(([k, m]) => [k, [...m.elements]]));
   const utileria = () => ({ mano: props.mano, ...kit(), telefono: props.phone, manosRCP: person?.hands });
 
-  return { init, update, esqueleto, reposo, utileria, setView: verVista, mirar, dejarDeMirar, moverCamara, prepare, checkPupils, darNaloxona, charco, boca, pausar, get view() { return view; } };
+  return { init, update, esqueleto, reposo, utileria, setView: verVista, mirar, dejarDeMirar, moverCamara, entrada, prepare, checkPupils, darNaloxona, charco, boca, pausar, get view() { return view; } };
 })();

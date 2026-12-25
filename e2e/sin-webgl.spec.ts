@@ -1,6 +1,6 @@
 // Navegador sin WebGL: el simulador no lo necesita; queda la lista de opciones.
-import { expect, test } from '@playwright/test';
-import { entrar, jugarHastaInforme } from './util';
+import { expect } from '@playwright/test';
+import { entrar, jugarHastaInforme, test } from './util';
 
 test('árbol: funciona completo sin WebGL', async ({ page }) => {
   await page.goto('arbol.html');
