@@ -14,6 +14,13 @@ import { DIALOGOS } from './contexto';
 const raiz = document.getElementById('raiz');
 if (!raiz) throw new Error('Falta el elemento #raiz');
 
+// Las letras (Google Fonts) se piden sin detener la página: con una red que no contesta, antes quedaba en blanco.
+const letras = document.querySelector<HTMLLinkElement>('link[data-letras]');
+if (letras) {
+  const usar = () => { letras.media = 'all'; };
+  if (letras.sheet) usar(); else letras.addEventListener('load', usar);
+}
+
 // Dentro de un iframe: avisa a la página que lo contiene la altura del contenido para que ajuste el marco
 // (docs/despliegue.md). Solo envía un número; nada de lo que la persona escoge.
 if (window.self !== window.top) {

@@ -1,6 +1,6 @@
 // Páginas y archivos del sitio público (diciembre de 2026): privacidad, términos de uso, sitemap y robots.txt.
-import { expect, test } from '@playwright/test';
-import { revisarAccesibilidad, vigilarConsola } from './util';
+import { expect } from '@playwright/test';
+import { revisarAccesibilidad, test, vigilarConsola } from './util';
 
 test('privacidad y términos: accesibles, con título, descripción y enlace de vuelta', async ({ page }) => {
   const errores = vigilarConsola(page);
@@ -30,6 +30,16 @@ test('el pie enlaza a privacidad y términos, también en arbol.html (la direcci
   await page.goto('index.html');
   await page.getByRole('link', { name: 'Privacidad' }).click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Privacidad');
+});
+
+test('si Google Fonts no contesta, las páginas se ven igual', async ({ page }) => {
+  await page.route(/fonts\.googleapis\.com/, () => { /* nunca contesta */ });
+  for (const [ruta, titulo] of [['./', 'Identifica, actúa y salva una vida'], ['./privacidad.html', /privacidad/i], ['./terminos.html', /términos/i]] as const) {
+    await page.goto(ruta, { waitUntil: 'commit' });
+    await expect(page.getByRole('heading', { level: 1, name: titulo })).toBeVisible();
+    // Que esté en el documento no quiere decir que se vea: tiene que haberse dibujado.
+    await expect.poll(() => page.evaluate(() => performance.getEntriesByName('first-contentful-paint').length), ruta).toBe(1);
+  }
 });
 
 test('sitemap.xml y robots.txt usan la dirección pública con https', async ({ request }) => {

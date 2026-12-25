@@ -1,7 +1,35 @@
 // Utilidades de las pruebas de interfaz.
 import AxeBuilder from '@axe-core/playwright';
-import { expect } from '@playwright/test';
-import type { FrameLocator, Page } from '@playwright/test';
+import { expect, test as base } from '@playwright/test';
+import type { FrameLocator, Page, Request } from '@playwright/test';
+
+// Las pruebas que no miran la imagen abren la página con ?calidad=baja: con tres navegadores a la vez en calidad alta, la
+// batería tardaba el doble. Las de la cámara, la carga, el teclado y el teléfono usan la calidad normal.
+
+// Las letras vienen de Google Fonts. Se bajan una vez por proceso, con 8 segundos como mucho, y todas las pruebas usan esa
+// copia; si no llegan, se prueba con las letras del equipo. Con la red inestable, la página tardaba en terminar de cargar y las
+// pruebas fallaban por eso y no por el simulador.
+const letras = new Map<string, Promise<{ body: Buffer; contentType: string }>>();
+function letra(q: Request) {
+  const url = q.url(), ya = letras.get(url);
+  if (ya) return ya;
+  const nueva = fetch(url, { headers: { 'user-agent': q.headers()['user-agent'] ?? '' }, signal: AbortSignal.timeout(8000) })
+    .then(async (r) => ({ body: r.ok ? Buffer.from(await r.arrayBuffer()) : Buffer.from(''), contentType: r.headers.get('content-type') ?? 'text/css' }))
+    .catch(() => ({ body: Buffer.from(''), contentType: 'text/css' }));
+  letras.set(url, nueva);
+  return nueva;
+}
+
+/** El `test` de Playwright, con las letras ya resueltas. */
+export const test = base.extend<{ letras: void }>({
+  letras: [async ({ context }, usar) => {
+    await context.route(/^https:\/\/fonts\.(googleapis|gstatic)\.com\//, async (r) => {
+      const l = await letra(r.request());
+      await r.fulfill({ ...l, headers: { 'access-control-allow-origin': '*' } }).catch(() => undefined); // la prueba ya terminó
+    });
+    await usar();
+  }, { auto: true }],
+});
 
 /** Del menú a la simulación: Jugar → Escoger escenario → tarjeta del caso → (perfil) → Comenzar. */
 export async function entrar(raiz: Page | FrameLocator, caso: RegExp = /^Fentanilo/, perfil?: RegExp): Promise<void> {
@@ -15,7 +43,7 @@ export async function entrar(raiz: Page | FrameLocator, caso: RegExp = /^Fentani
 /** Errores de la consola (incluidas violaciones de la política de seguridad). */
 export function vigilarConsola(page: Page): string[] {
   const errores: string[] = [];
-  page.on('console', (m) => { if (m.type() === 'error') errores.push(m.text()); });
+  page.on('console', (m) => { if (m.type() === 'error') errores.push(`${m.text()} ${m.location().url}`); });
   page.on('pageerror', (e) => errores.push(e.message));
   return errores;
 }
