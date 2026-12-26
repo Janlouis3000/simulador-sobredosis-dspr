@@ -14,6 +14,8 @@ import { crearPosproceso } from './posproceso.js';
 import { crearSombraContacto, oscurecerHorneado } from './sombraContacto.js';
 import { avanceParte, compresion, duracionCambio, jadeo, minimoTiron, parpadeo, resorte, respiracion, respiracionDeRescate, tipoDeCambio } from './movimiento.js';
 import { cabello, cabelloSimple, cejas, desvanecer, detalleFino, granoFino, hilosDeSaliva, oscuroDePelo, pielViva, pliegues, ponerRevelado, porEncima, tipoDeGrano } from './detalle.js';
+import { colocar, crearMano, enMomento, medirContactos } from './manos.js';
+import { crearMascarilla } from './mascarilla.js';
 import { medirUlceras, ULCERAS_DECL, ULCERAS_COLOR } from './ulceras.js';
 
 // Calidad de la imagen: alta, media o baja (calidad.js). Se empieza en alta y baja sola si el equipo no llega;
@@ -119,7 +121,7 @@ export const Scene3D = (() => {
     }
     root.updateMatrixWorld(true);
     const pecho = medirPecho(root, J);
-    return { root, J, M, hands: rescuerHands(root), pecho, counter: [], faceUp: 0.1 };
+    return { root, J, M, hands: rescuerHands(root), pecho, faceUp: 0.1 };
   }
 
   // Manos del rescatista (RCP), en el espacio de la raíz (x a lo ancho del cuerpo, y hacia la cabeza, z hacia el
@@ -666,7 +668,7 @@ export const Scene3D = (() => {
       }
     }
     if (arcada && !quieto && p.glb) {
-      if (!arcada.mira) { arcada.mira = true; arcada.vista = guardarVista(); vistaBoca(); }
+      if (!arcada.mira) { arcada.mira = true; arcada.vista = vistaAyuda ?? guardarVista(); vistaAyuda = null; vistaBoca(); }
       if (camaraEnBoca() && (arcada.tReal ?? ta) >= ARCADA.vuelve) { arcada.volvio = true; volverAVista(arcada.vista); }
     }
   }
@@ -822,17 +824,15 @@ export const Scene3D = (() => {
     }
     for (const k of ['hand_l', 'hand_r']) if (J[k]) dedos[k] = toLocal(k, _uno); // las poses que orientan la mano la cambian (fijos)
 
-    // Respiración: chest se escala en el ancho y la profundidad del cuerpo. Se busca qué eje local del hueso
-    // corresponde a cada eje del cuerpo, y sus hijos (cuello y clavículas) se escalan al revés para no inflarse.
+    // Respiración: chest y spine_01 (la barriga) se escalan en el ancho y la profundidad del cuerpo. Se busca qué eje local
+    // del hueso corresponde a cada eje del cuerpo. Lo que cuelga de ellos no se escala (ver sinEscalaDelPadre).
     const axisOf = (q) => [0, 1, 2].map((i) => {
       const v = new THREE.Vector3().setComponent(i, 1).applyQuaternion(q);
       const a = [Math.abs(v.x), Math.abs(v.y), Math.abs(v.z)]; return a.indexOf(Math.max(...a));
     });
     const chestAxes = axisOf(wq(J.chest));
-    const conEjes = (b) => ({ b, axes: axisOf(wq(b)), pos: b.position.clone() });
-    const counter = J.chest.children.filter((x) => x.isBone).map(conEjes);
-    // La barriga (spine_01) se mueve con la respiración; sus huesos hijos se escalan al revés.
-    const barriga = J.spine_01 ? { ...conEjes(J.spine_01), hijos: J.spine_01.children.filter((x) => x.isBone).map(conEjes) } : null;
+    const barriga = J.spine_01 ? { b: J.spine_01, axes: axisOf(wq(J.spine_01)) } : null;
+    for (const h of [...J.chest.children, ...(barriga ? J.spine_01.children : [])]) if (h.isBone) sinEscalaDelPadre(h);
 
     // Cámara de cara: altura de los ojos sobre el hueso head, y el frente y arriba del modelo en ejes del hueso.
     const eyes = model.getObjectByName('Ojos');
@@ -847,9 +847,9 @@ export const Scene3D = (() => {
 
     // El pecho se mide en reposo, antes de crear las manos (que no cuentan), una vez por modelo.
     if (!pechoPorModelo.has(template)) pechoPorModelo.set(template, medirPecho(root, J));
-    const p = { glb: true, root, J, M, hands: rescuerHands(root), pecho: pechoPorModelo.get(template), toLocal, blink, jaw, lips,
+    const p = { glb: true, modelo: template, root, J, M, hands: rescuerHands(root), pecho: pechoPorModelo.get(template), toLocal, blink, jaw, lips,
       pupil, faceUp, headFwd, headUp, ojoDer, fosas, eyeOpen: EYE_REST, eyeRight: EYE_REST, pupilCheck: -Infinity,
-      chestAxes, counter, barriga, dedos, dedosPlanos, reposo, tint: TINT, tintCy: TINT_CY };
+      chestAxes, barriga, dedos, dedosPlanos, reposo, tint: TINT, tintCy: TINT_CY };
     // El reloj se mide en reposo (antes de groundPoses, que deja al personaje en otra pose), una vez por modelo.
     if (conReloj && RELOJ_GLB) {
       if (!relojPorModelo.has(template)) relojPorModelo.set(template, ajusteReloj(model, J));
@@ -987,7 +987,8 @@ vec2 pupila(vec2 uv, vec2 c) {
   // Cuánto sale el abdomen al respirar por su cuenta (respiración diafragmática) y con las respiraciones de rescate, que
   // levantan más el pecho. Pedido de la persona a cargo (23 de diciembre de 2026): al verificar la respiración se tiene
   // que notar si el abdomen sube y baja. Es solo visual; antes era 0.05 y con 4 por minuto subía unos 4 mm.
-  const ABDOMEN = 0.18, ABDOMEN_RESCATE = 0.05;
+  // AIRE: con cada respiración de rescate el pecho sube algo más que con una propia.
+  const ABDOMEN = 0.18, ABDOMEN_RESCATE = 0.05, AIRE = 1.1;
   // Escala de respiración en ejes del cuerpo (x ancho, y largo, z profundidad) → ejes locales del hueso.
   // HUNDE: cuánto baja el esternón en cada compresión de la RCP, en metros (solo visual). AHA: al menos 5 cm en
   // adultos. El pecho se aplana lo que haga falta en cada cuerpo para bajar eso (hundePecho), hasta COMPRIME_MAX.
@@ -1000,18 +1001,27 @@ vec2 pupila(vec2 uv, vec2 c) {
     if (p.barriga) {
       _bodyScale[0] = 1 + barriga * 0.3; _bodyScale[2] = 1 + barriga;
       p.barriga.b.scale.set(...p.barriga.axes.map((i) => _bodyScale[i]));
-      for (const c of p.barriga.hijos) c.b.scale.set(...c.axes.map((i) => 1 / _bodyScale[i]));
     }
     _bodyScale[0] = sx; _bodyScale[2] = sz;
-    if (!p.chestAxes) { p.J.chest.scale.set(sx, 1, sz); return; }
-    const s = p.chestAxes.map((i) => _bodyScale[i]);
-    p.J.chest.scale.set(...s);
-    // El cuello y los hombros no se mueven con la escala: al comprimir baja el esternón, no los brazos (que están en el
-    // piso y lo atravesaban 2 cm).
-    for (const c of p.counter) {
-      c.b.scale.set(...c.axes.map((i) => 1 / _bodyScale[i]));
-      c.b.position.set(c.pos.x / s[0], c.pos.y / s[1], c.pos.z / s[2]);
-    }
+    if (p.chestAxes) p.J.chest.scale.set(...p.chestAxes.map((i) => _bodyScale[i])); else p.J.chest.scale.set(sx, 1, sz);
+  }
+  // El cuerpo con el pecho lleno (amp, 0 a 1) o comprimido (sq, 0 a 1). Devuelve cuánto se escala el fondo del pecho.
+  function inflar(p, amp, abdomen, sq = 0) {
+    const sz = 1 + 0.07 * amp - (sq ? hundePecho(p) * sq : 0);
+    breathe(p, 1 + 0.025 * amp + 0.02 * sq, sz, abdomen * amp + 0.07 * sq);
+    return sz;
+  }
+  // Lo que cuelga del pecho y de la barriga (la espalda alta, el cuello y los hombros) no sigue su escala: al respirar suben el
+  // pecho y el abdomen, y al comprimir baja el esternón, sin mover la cabeza ni los brazos. Se deshace en la matriz del hueso.
+  // Con una escala inversa en el hijo no bastaba: va girado, y la cabeza subía y bajaba hasta 3.5 cm al respirar y se aplanaba
+  // un 15 % con cada compresión.
+  const _deshace = new THREE.Matrix4();
+  function sinEscalaDelPadre(hueso) {
+    hueso.updateMatrix = function () {
+      THREE.Object3D.prototype.updateMatrix.call(this);
+      const s = this.parent.scale;
+      if (s.x !== 1 || s.y !== 1 || s.z !== 1) this.matrix.premultiply(_deshace.makeScale(1 / s.x, 1 / s.y, 1 / s.z));
+    };
   }
 
   // Apoyo en el piso: altura de la raíz en cada pose y, acostada boca arriba, pequeños giros para que el peso descanse
@@ -1264,7 +1274,7 @@ vec2 pupila(vec2 uv, vec2 c) {
     person = p; scene.add(p.root); compilarDespues();
     const name = targets ? targets._name : 'supine';
     targets = poseTargets(name); targets._name = name;
-    applyPoseInstant(); cambio = null;
+    applyPoseInstant(); cambio = null; contactos = midiendo = null;
     if (p.blink) setLids(p, p.eyeOpen);
     if (p.glb) medirSombra();
     contactoHasta = state.t + 1;
@@ -1397,9 +1407,9 @@ vec2 pupila(vec2 uv, vec2 c) {
         const falta = alto - _m.y;
         if (falta <= 0) continue;
         _m.sub(_h); const largo = Math.hypot(_m.x, _m.z); if (largo < 0.05) continue;
-        const giro = Math.atan2(_m.y + falta, largo) - Math.atan2(_m.y, largo);
+        const giro = Math.asin(Math.min(1, (_m.y + falta) / _m.length())) - Math.atan2(_m.y, largo);
         _ejeBrazo.set(-_m.z, 0, _m.x).normalize(); // sube la punta sin moverla hacia los lados
-        _giro.setFromAxisAngle(_ejeBrazo, -giro * peso);
+        _giro.setFromAxisAngle(_ejeBrazo, giro * peso);
         J[sh].parent.getWorldQuaternion(_qa); _qb.copy(_qa).invert().multiply(_giro).multiply(_qa);
         J[sh].quaternion.premultiply(_qb); J[sh].updateMatrixWorld(true);
       }
@@ -1449,12 +1459,12 @@ vec2 pupila(vec2 uv, vec2 c) {
   }
   function moverCuerpo() {
     if (!cambio) { applyPoseInstant(); return; }
-    const { tipo, desde, paso, muslos } = cambio, u = (state.t - cambio.t0) / cambio.dur;
+    const { tipo, desde, paso, muslos } = cambio, u = Math.max(0, (ahora() - cambio.t0) / cambio.dur); // antes de 0 espera a las manos
     if (u >= 1) {
       cambio = null; applyPoseInstant();
       // La cara y el pecho ya están en su lugar. La vista general sube si la persona se sentó, salvo que quien usa el
       // simulador haya movido la cámara.
-      if ((view !== 'wide' || !tocada) && !nalox && !camaraEnBoca()) setView(view);
+      if ((view !== 'wide' || !tocada) && !nalox && !camaraEnBoca() && !vistaAyuda) setView(view);
       return;
     }
     for (const k of Object.keys(desde)) enCamino(person.J[k].quaternion, desde[k], paso[k], targets[k], avanceParte(tipo, k, u));
@@ -1740,13 +1750,13 @@ vec2 pupila(vec2 uv, vec2 c) {
   // Las mangas terminan a media altura del antebrazo: se desvanecen hacia el codo para que no se vea el corte. codo: hacia
   // dónde queda en cada modelo.
   const prepararMano = (codo) => (model) => {
+    model.updateMatrixWorld(true);
     model.traverse((o) => {
       if (!o.isMesh) return;
       o.castShadow = true; o.receiveShadow = false;
-      o.updateWorldMatrix(true, false);
-      const metros = o.matrixWorld.getMaxScaleOnAxis();
+      const metros = o.isSkinnedMesh ? metrosPorUnidad(o) : o.matrixWorld.getMaxScaleOnAxis();
       if (CALIDAD.malla) { if (o.material.name === 'Guante') redondear(o, 0.0012 / metros, 0.055 / metros); suavizarMalla(o); }
-      if (o.material.name === 'Manga') { if (CALIDAD.detalle) detalleFino(o.material, 'tela', metros); desvanecer(o, aLoLargo(o.geometry, codo)); }
+      if (o.material.name === 'Manga') { if (CALIDAD.detalle) detalleFino(o.material, 'tela', metros); model.userData.rango = desvanecer(o, aLoLargo(o.geometry, codo)); }
       else if (o.material.name === 'Guante') {
         o.material.color.multiplyScalar(0.55); o.material.roughness = 0.46;
         if (CALIDAD.detalle) detalleFino(o.material, 'guante', metros);
@@ -1810,14 +1820,16 @@ vec2 pupila(vec2 uv, vec2 c) {
   // fijo (0 a 1) deja la animación quieta en ese punto, para capturas y pruebas.
   function darNaloxona(fijo) {
     if (!ready || !person) return;
-    // Si la persona todavía está cambiando de posición, la mano espera: iría a donde estaba la nariz.
-    if (cambio) { naloxEspera = { fijo }; return; }
+    // Si la persona todavía está cambiando de posición, la mano espera: iría a donde estaba la nariz. También espera a que se
+    // retiren las que estaban ayudando.
+    if (cambio || tareas.length) { naloxEspera = { fijo }; return; }
     naloxEspera = null;
     // Fosa nasal según las dosis que entraron (dosisAplicadas): una dosis perdida en el aire no se anima ni cuenta.
     const deLado = targets._name === 'side', lado = deLado || (state.dosisAplicadas ?? state.dosesUsed) >= 2 ? -1 : 1;
     // Si acaba de vomitar y la cámara sigue junto a la boca, pasa a la mano: antes volvía a la vista general a mitad de la dosis.
     const deBoca = camaraEnBoca();
-    nalox = { t0: state.t, dur: 4.5, lado, agarre: AGARRE[deLado ? 'lado' : 'arriba'][lado], vista: nalox ? nalox.vista : deBoca ? arcada.vista : guardarVista(), fijo };
+    nalox = { t0: state.t, dur: 4.5, lado, agarre: AGARRE[deLado ? 'lado' : 'arriba'][lado], vista: nalox ? nalox.vista : deBoca ? arcada.vista : vistaAyuda ?? guardarVista(), fijo };
+    vistaAyuda = null;
     if (deBoca) arcada.volvio = true;
     // Cámara de cerca y de perfil, mirando la nariz. La vista 'face' no sirve aquí: en la posición de rescate la mano de la
     // persona queda entre la cámara y la cara.
@@ -1848,6 +1860,145 @@ vec2 pupila(vec2 uv, vec2 c) {
     const presion = Math.max(0, Math.min(1, (u - 0.55) / 0.05));
     m.userData.embolo.position.z = m.userData.embolo.userData.z0 + 0.008 * presion;
     for (const o of m.userData.pulgar || []) o.morphTargetInfluences[0] = presion; // el pulgar baja con el émbolo
+  }
+
+  // ---------- Manos de quien ayuda ----------
+  // Las que toman el pulso, abren las vías aéreas, dan las respiraciones de rescate (con la mascarilla de mascarilla.js) y ponen
+  // a la persona de lado (manos.js). Cada una tiene su tarea, en segundos desde que empieza la acción: cuándo llega, qué toca,
+  // dónde queda el codo y cuándo se va. El cuerpo espera a que lleguen (`espera`) y después se mueve como siempre. Si el archivo
+  // no carga, si todavía no se ha medido a la persona o con movimiento reducido, todo sigue igual, sin manos. Nunca coinciden con
+  // la mano de la naloxona ni con las de la RCP.
+  const MANO_AYUDA_GLB = Object.values(import.meta.glob('../modelos/mano_ayuda.glb', { query: '?url', import: 'default', eager: true }))[0];
+  const prepararAyuda = prepararMano(new THREE.Vector3(0, -1, 0));
+  const AYUDA = {
+    // Boca arriba, la carótida de este lado; de lado, la que queda arriba.
+    pulso: { espera: 0, manos: [{ mano: 'izq', que: 'pulso', llega: [0.3, 1.2], sale: 7.5, codo: [0.8, 0.45, -0.55], codoLado: [0.9, 0.6, -0.15] }] },
+    // La mano de la frente empieza a inclinar la cabeza. Bajo la barbilla los dedos solo caben cuando ya se separó del pecho.
+    via: { espera: 0.75, manos: [
+      { mano: 'der', que: 'frente', llega: [0.1, 0.85], sale: 3.9, codo: [0.62, 0.3, -1.05] },
+      { mano: 'izq', que: 'barbilla', llega: [1, 2.15], sale: 3.9, codo: [0.66, 0.5, -0.12] }] },
+    // La izquierda hala la rodilla de allá. La derecha llega al hombro cuando el brazo de la persona ya cruzó.
+    lado: { espera: 0.6, manos: [
+      { mano: 'izq', que: 'rodilla', llega: [0, 0.7], sale: 2.65, codo: [0.75, 0.65, -0.05] },
+      { mano: 'der', que: 'hombro', llega: [1.2, 1.95], sale: 3.5, codo: [0.7, 1.05, -0.85] }] },
+    // La derecha trae la mascarilla y la izquierda la cierra por debajo y sube la barbilla. La primera respiración empieza cuando
+    // ya está puesta. Se quedan mientras dura la acción.
+    aire: { espera: 1.5, manos: [
+      { mano: 'der', que: 'mascara', llega: [0.05, 1.1], sale: Infinity, codo: [0.62, 0.3, -1.05] },
+      { mano: 'izq', que: 'menton', llega: [0.45, 1.45], sale: Infinity, codo: [0.72, 0.45, -0.5] }] },
+  };
+  const RETIRAR = 0.45; // segundos que tarda en irse una mano
+  // `?manos=1.4` en la dirección deja la acción quieta en ese segundo (capturas y talleres), como `?arcada=`.
+  const MANOS_FIJAS = (() => { try { const v = new URLSearchParams(location.search).get('manos'); return v === null ? null : Number(v); } catch { return null; } })();
+  let manos = null, manosHechas = null; // { der, izq, mascarilla, rango: de dónde a dónde se desvanecen las mangas }; se hacen una vez y pasan de un caso al otro
+  let contactos = null, midiendo = null; // dónde tocan a esta persona (medirContactos) y la medida en curso
+  const contactosPorModelo = new WeakMap(), tareas = [];
+  let ayudaDesde = 0; // cuándo empezó la última acción
+  let vistaAyuda = null; // la vista que había antes de acercar la cámara a las manos
+  let aireDesde = null; // cuándo empieza la primera respiración de rescate, con la mascarilla puesta (null: sin manos)
+  const ahora = () => (MANOS_FIJAS === null || !tareas.length ? state.t : Math.min(state.t, ayudaDesde + MANOS_FIJAS));
+  function ponerManos() {
+    manos = null; tareas.length = 0; vistaAyuda = aireDesde = null;
+    if (!MANO_AYUDA_GLB) return;
+    const sceneNow = scene;
+    cargar(MANO_AYUDA_GLB, prepararAyuda).then((m) => {
+      if (scene !== sceneNow) return;
+      if (!manosHechas) {
+        manosHechas = { der: crearMano(m, 1), izq: crearMano(m, -1), mascarilla: crearMascarilla(), rango: m.userData.rango };
+        for (const x of [manosHechas.der, manosHechas.izq]) for (const o of x.mallas) o.customDepthMaterial = profundidadPersona(o, o.material);
+      }
+      manos = manosHechas; for (const x of [manos.der, manos.izq]) scene.add(x.ver(0).raiz);
+      manos.mascarilla.ver(0); scene.add(manos.mascarilla.raiz);
+      compilarDespues();
+    }, (e) => console.warn('No se pudieron cargar las manos de quien ayuda; el caso sigue sin ellas.', e));
+  }
+  // Deja a la persona en una posición, o en un momento del giro de lado (0 a 1), para medir dónde la tocan las manos. 'aire': con
+  // las vías aéreas abiertas y el pecho lleno, que al subir se acerca a la mano de la barbilla. En el mismo cuadro, moverCuerpo()
+  // la devuelve a la suya.
+  function posarPara(x) {
+    const antes = targets, a = (n) => { targets = poseTargets(n); targets._name = n; };
+    a(x === 'aire' ? 'open' : typeof x === 'string' ? x : 'supine'); applyPoseInstant();
+    if (typeof x === 'number') { a('side'); empezarCambio('supine'); cambio.t0 = state.t - Math.min(x, 0.9999) * cambio.dur; moverCuerpo(); cambio = null; }
+    targets = antes; inflar(person, x === 'aire' ? AIRE : 0, ABDOMEN_RESCATE);
+    person.root.updateMatrixWorld(true); person.root.traverse((o) => { if (o.isSkinnedMesh) o.skeleton.update(); });
+  }
+  // Se mide una vez por modelo, por partes, mientras "Preparando la escena…" tapa el lienzo y los shaders se compilan en otros hilos.
+  const porMedir = () => Boolean(manos && person?.glb && !contactos);
+  function medirManos() {
+    const listo = (c) => { contactos = c; if (c.mascarilla) manos.mascarilla.poner(c.mascarilla); };
+    if (contactosPorModelo.has(person.modelo)) { listo(contactosPorModelo.get(person.modelo)); return; }
+    if (cambio) return;
+    midiendo ??= medirContactos(person, manos, posarPara);
+    let r;
+    try { const t = performance.now(); do r = midiendo.next(); while (!r.done && performance.now() - t < 12); }
+    catch (e) { console.warn('No se pudo medir dónde van las manos de quien ayuda; el caso sigue sin ellas.', e); r = { done: true, value: {} }; }
+    if (r.done) { contactosPorModelo.set(person.modelo, r.value); listo(r.value); midiendo = null; }
+  }
+  // Cuánto ha llegado una mano: 0, lejos y sin verse; 1, en su lugar.
+  const llegada = (x, t = ahora()) => Math.min((t - x.llega[0]) / (x.llega[1] - x.llega[0]), 1 - (t - x.sale) / RETIRAR, 1);
+  // Las manos se retiran (todas, o las de una acción), desde donde estén: ya, o en el momento t.
+  function soltarManos(tipo, t = ahora()) {
+    for (const x of tareas) if (!tipo || x.tipo === tipo) x.sale = Math.min(x.sale, t - (1 - Math.max(0, llegada(x, t))) * RETIRAR);
+  }
+  // Empieza una acción. Devuelve cuántos segundos espera el cuerpo antes de moverse.
+  function pedirAyuda(tipo, cuando = state.t) {
+    soltarManos(null, cuando);
+    if (!contactos?.frente || movimientoReducido()) return 0;
+    const { espera, manos: cuales } = AYUDA[tipo];
+    // Si una mano todavía se está retirando, empieza cuando quede libre.
+    let t0 = cuando;
+    for (const x of cuales) for (const y of tareas) if (y.M === manos[x.mano]) t0 = Math.max(t0, y.sale + RETIRAR - x.llega[0]);
+    for (const x of cuales) {
+      const c = contactos[x.que];
+      tareas.push({ tipo, M: manos[x.mano], c: x.que === 'pulso' ? c[targets._name] : c, codo: new THREE.Vector3(...(x.codoLado && targets._name === 'side' ? x.codoLado : x.codo)), llega: x.llega.map((s) => t0 + s), sale: t0 + x.sale });
+    }
+    ayudaDesde = t0;
+    return t0 - state.t + espera;
+  }
+  function animarManos() {
+    if (!tareas.length) return;
+    const t = ahora(), u = cambio ? (t - cambio.t0) / cambio.dur : 1;
+    // De lejos, las mangas se desvanecen como en las demás manos, de 10 a 20 cm sobre la muñeca. De cerca, de 22 a 29: salen del cuadro antes.
+    const lejos = suavizar((cam.position.distanceTo(controls.target) - 1.3) / 1.1);
+    manos.rango.set(0.74 - 0.48 * lejos, 1 - 0.34 * lejos);
+    for (let i = tareas.length - 1; i >= 0; i--) {
+      const x = tareas[i], s = llegada(x, t);
+      const v = Math.max(0, Math.min(1, s / 0.2)), trae = x.c === contactos.mascara;
+      if (s > 0) colocar(x.M, Array.isArray(x.c) ? enMomento(x.c, u) : x.c, person.J, s, x.codo).ver(v);
+      else if (t > x.llega[0]) { x.M.ver(0); tareas.splice(i, 1); }
+      if (trae) manos.mascarilla.con(x.M.raiz, contactos.mascarilla.enMano).ver(v); // va en la mano que la trae y se la lleva
+    }
+    if (vistaAyuda && !tareas.length && !naloxEspera) { const v = vistaAyuda; vistaAyuda = null; if (!tocada) volverAVista(v); }
+  }
+  // Mientras se ven las manos la cámara se acerca, y al irse ellas vuelve a donde estaba. Las vías aéreas se ven de cerca y de
+  // perfil, un poco desde arriba: así se distinguen la inclinación, las dos manos y la cara. El giro, desde el mismo lado que la
+  // vista general y con todo el cuerpo en el cuadro; si quien usa el simulador movió la cámara, desde donde la dejó.
+  // Las respiraciones, con la mascarilla y el pecho en el mismo cuadro: así se ven los labios y cómo sube el pecho, y el antebrazo
+  // que cruza sale por abajo.
+  const VISTA_VIAS = [0.42, 0.56, -0.02], VISTA_AIRE = { pos: [0.46, 0.66, 0], mira: [-0.08, 0.06, 0.12] }, VISTA_LADO = { pos: [1.22, 1.22, 1.08], mira: [0.08, 0.15, 0.14] };
+  function mirarAyuda(tipo) {
+    if (tipo === 'lado' && view === 'wide' && tocada) return;
+    vistaAyuda = vistaAyuda ?? mirada ?? guardarVista(); mirada = null; tocada = false;
+    if (tipo === 'lado') { irA(new THREE.Vector3(...VISTA_LADO.pos), new THREE.Vector3(...VISTA_LADO.mira)); return; }
+    const h = headWorld();
+    if (tipo === 'aire') { irA(new THREE.Vector3(...VISTA_AIRE.pos).add(h), new THREE.Vector3(...VISTA_AIRE.mira).add(h)); return; }
+    h.y += 0.05; irA(new THREE.Vector3(...VISTA_VIAS).add(h), h);
+  }
+  // Respiraciones de rescate: si la cabeza todavía se está inclinando, la mascarilla llega al terminar.
+  function darAire() {
+    const espera = pedirAyuda('aire', cambio ? cambio.t0 + cambio.dur : state.t);
+    aireDesde = espera ? state.t + espera : null;
+    if (espera) mirarAyuda('aire');
+  }
+  // Verificar el pulso: la mano llega al cuello. La cámara, que va a la cara, se corre hacia el cuello para que se vean también
+  // los dedos. De lado además sube: a ras del piso la mano los tapaba.
+  function tomarPulso() {
+    if (!ready || !person || !targets) return;
+    pedirAyuda('pulso', cambio ? cambio.t0 + cambio.dur : state.t);
+    if (view !== 'face' || tocada || cambio || !contactos?.pulso) return;
+    const { pos, target } = camaraDeCara(), c = contactos.pulso[targets._name], va = person.J[c.hueso].localToWorld(c.t.clone()).sub(target).multiplyScalar(0.45);
+    if (targets._name === 'side') pos.y += 0.24;
+    irA(pos.add(va), target.add(va));
   }
 
   function init(container, id) {
@@ -1889,7 +2040,7 @@ vec2 pupila(vec2 uv, vec2 c) {
     }
     R.setAnimationLoop(loop); // vuelve a dibujar (pausar() lo detiene al salir del caso)
     nalox = null; naloxEspera = null; arcada = null;
-    scene = new THREE.Scene();
+    scene = new THREE.Scene(); contactos = midiendo = null;
     const E = ESCENARIOS[id];
     R.toneMappingExposure = iluminar(luces, id).exposicion; // luz del caso (iluminacion.js)
     scene.add(luces.hemi, luces.key, luces.fill, luces.rim);
@@ -1899,7 +2050,7 @@ vec2 pupila(vec2 uv, vec2 c) {
     setGroup = null; ponerEscenario(id);
     props.phone = phone(SET[id].telefono);
     apoyarEnPiso(props.phone, 0.037, 0.076);
-    props.mano = dispositivoEnMano();
+    props.mano = dispositivoEnMano(); ponerManos();
     props.vomit = vomitPuddle(); scene.add(props.vomit);
     props.shadow = contactShadow(); scene.add(props.shadow);
     state.pose = 'supine';
@@ -2026,20 +2177,21 @@ vec2 pupila(vec2 uv, vec2 c) {
   }
   // La cámara de una animación (naloxona, boca) vuelve a donde la persona la tenía, no a la vista de fábrica.
   const guardarVista = () => ({ v: view, tocada, pos: (camGoal?.pos ?? libre.position).clone(), target: (camGoal?.target ?? controls.target).clone() });
-  function volverAVista(g) { if (g.v === 'wide' && g.tocada) irA(g.pos, g.target); else setView(g.v); }
+  function volverAVista(g) { if (g.v === 'wide' && g.tocada) { irA(g.pos, g.target); tocada = true; } else setView(g.v); }
 
   // Revisar algo (la respiración, las pupilas) acerca la cámara; al terminar vuelve a la vista de antes, salvo que la
   // persona haya movido la cámara o escogido otra vista mientras tanto.
   let mirada = null;
-  function mirar(v) { mirada ??= guardarVista(); setView(v); mirada.v2 = v; }
+  function mirar(v) { mirada ??= vistaAyuda ?? guardarVista(); vistaAyuda = null; setView(v); mirada.v2 = v; }
   function dejarDeMirar() {
+    soltarManos('pulso');
     const g = mirada; mirada = null;
     if (g && person && view === g.v2 && !tocada) volverAVista(g);
   }
   function verVista(v, instant) { soltarCamara(); setView(v, instant); }
   // Quien usa el simulador escogió una vista o movió la cámara con los botones: la dosis o el vómito que se está viendo ya no
   // la devuelve a donde estaba.
-  function soltarCamara() { mirada = null; if (camaraEnBoca()) arcada.volvio = true; if (nalox) nalox.vista = null; }
+  function soltarCamara() { mirada = vistaAyuda = null; if (camaraEnBoca()) arcada.volvio = true; if (nalox) nalox.vista = null; }
 
   // Toma de entrada, como la primera de la película: al destaparse la escena se ve el lugar desde abajo y de lejos, y la
   // cámara llega a la vista general en unos cuatro segundos. Es en vivo; tocar la escena o un botón de la cámara la corta, y
@@ -2082,6 +2234,7 @@ vec2 pupila(vec2 uv, vec2 c) {
     clock.update(timestamp);
     const dt = Math.min(0.1, clock.getDelta()); // velocidad real hasta 10 cuadros por segundo; un tropiezo no da un salto
     state.t += dt;
+    if (porMedir()) medirManos();
     // Pose
     quitarConducta();
     moverCuerpo();
@@ -2094,7 +2247,7 @@ vec2 pupila(vec2 uv, vec2 c) {
     } else { person.hands.visible = false; rcpDesde = null; }
     // En paro el pecho no se mueve. Jadea quien casi no respira pero tiene pulso (obs.respiracion.casi_nada).
     const jadea = !state.arrest && (state.jadea || state.rr < 1.5) && state.cons < 3;
-    if (state.anim === 'breaths') amp = 1.1 * respiracionDeRescate(state.t);
+    if (state.anim === 'breaths') amp = AIRE * (aireDesde === null ? respiracionDeRescate(state.t) : respiracionDeRescate(Math.max(0, ahora() - aireDesde)));
     else if (jadea) amp = 0.45 * jadeo(state.t);
     else if (!state.arrest && state.rr >= 0.8) {
       // La fase se acumula: si se calculara con el tiempo total, el pecho saltaría cada vez que cambia la frecuencia.
@@ -2103,8 +2256,7 @@ vec2 pupila(vec2 uv, vec2 c) {
     }
     // La compresión aplana el pecho y las manos bajan con su superficie: quedan apoyadas, sin hundirse. El resto del
     // cuerpo responde: la barriga sale, los hombros ceden y la cabeza se mece un poco.
-    const sz = 1 + 0.07 * amp - hundePecho(person) * sq;
-    breathe(person, 1 + 0.025 * amp + 0.02 * sq, sz, (state.anim === 'breaths' ? ABDOMEN_RESCATE : ABDOMEN) * amp + 0.07 * sq);
+    const sz = inflar(person, amp, state.anim === 'breaths' ? ABDOMEN_RESCATE : ABDOMEN, sq);
     if (sq) { sumarGiro('neck', 1.3 * sq); sumarGiro('head', -1.5 * sq); sumarGiro('shL', 0, 0, 1.6 * sq); sumarGiro('shR', 0, 0, -1.6 * sq); }
     else if (amp && jadea) sumarGiro('head', -5 * amp); // el jadeo levanta un poco el mentón
     else if (amp) { sumarGiro('shL', 0, 0, 0.8 * amp); sumarGiro('shR', 0, 0, -0.8 * amp); }
@@ -2155,6 +2307,8 @@ vec2 pupila(vec2 uv, vec2 c) {
     if (props.vomit.visible && props.vomit.scale.x < 1) props.vomit.scale.setScalar(Math.min(1, props.vomit.scale.x + dt * 0.7));
     const espera = compilando();
     if (!espera) updateShadow();
+    if (tareas.length && (state.anim === 'cpr' || (naloxEspera && !cambio))) soltarManos();
+    animarManos();
     if (naloxEspera && !cambio) darNaloxona(naloxEspera.fijo);
     if (nalox) animarNaloxona();
     // Cámara
@@ -2224,23 +2378,29 @@ vec2 pupila(vec2 uv, vec2 c) {
       .finally(() => { compilacion = null; });
     return true;
   }
-  // Se cumple cuando no queda nada por compilar (o a los 15 s).
+  // Se cumple cuando no queda nada por compilar ni por medir (o a los 15 s).
   function compilado() {
     const t0 = performance.now();
     return new Promise((listo) => {
-      const mirar = () => (!porCompilar && !compilacion) || performance.now() - t0 > 15000 ? listo() : setTimeout(mirar, 30);
+      const mirar = () => (!porCompilar && !compilacion && !porMedir()) || performance.now() - t0 > 15000 ? listo() : setTimeout(mirar, 30);
       mirar();
     });
   }
 
   function update(o) {
     if (!ready) return;
+    const hace = o.anim && o.anim !== state.anim ? o.anim : null; // empieza o termina una acción que se ve
     Object.assign(state, o);
     const want = o.pose || state.pose;
     if (targets && want !== targets._name) {
       const de = targets._name;
       targets = poseTargets(want); targets._name = want; contactoHasta = state.t + 4;
-      if (person) empezarCambio(de);
+      const ayuda = want === 'open' && de === 'supine' && state.anim !== 'cpr' ? 'via' : want === 'side' && de !== 'sitting' ? 'lado' : null;
+      let espera = 0;
+      if (person) {
+        empezarCambio(de);
+        if (ayuda) cambio.t0 += espera = pedirAyuda(ayuda); else soltarManos();
+      }
       // Si la persona cambia de posición (se pone de lado, despierta) antes de que termine la animación de la
       // naloxona, se corta: la mano quedaba en el aire y la cámara, demasiado cerca.
       const fijo = (nalox ?? naloxEspera)?.fijo;
@@ -2249,7 +2409,9 @@ vec2 pupila(vec2 uv, vec2 c) {
       else if (fijo != null) naloxEspera = { fijo }; // en las capturas, la mano vuelve en la posición nueva
       // Lo mismo si la cámara todavía está junto a la boca.
       if (camaraEnBoca()) { arcada.volvio = true; volverAVista(arcada.vista); }
+      if (espera) mirarAyuda(ayuda); // la última: la naloxona y la arcada ya devolvieron la cámara
     }
+    if (hace && person) { if (hace === 'breaths') darAire(); else soltarManos('aire'); }
   }
 
   // Al escoger un caso: elige la variante y empieza a cargarla antes de "Comenzar".
@@ -2258,6 +2420,7 @@ vec2 pupila(vec2 uv, vec2 c) {
     if (SET[id].reloj && RELOJ_GLB) cargar(RELOJ_GLB, prepararReloj).catch(() => {});
     if (SALIVA_GLB) cargar(SALIVA_GLB, prepararSaliva).catch(() => {});
     if (TELEFONO_GLB) cargar(TELEFONO_GLB, prepararTelefono).catch(() => {});
+    if (MANO_AYUDA_GLB) cargar(MANO_AYUDA_GLB, prepararAyuda).catch(() => {});
     const url = escenaURL(id);
     if (url) cargar(url, prepararEscenario).catch(() => {});
   }
@@ -2289,6 +2452,9 @@ vec2 pupila(vec2 uv, vec2 c) {
       centro: caja ? caja.getCenter(new THREE.Vector3()).toArray() : null, tamano: caja ? caja.getSize(new THREE.Vector3()).toArray() : null };
   }
 
+  // Solo lectura, para pruebas y diagnóstico: si ya se sabe dónde tocan las manos de quien ayuda y cuáles se ven.
+  const ayuda = () => ({ medida: Boolean(contactos?.frente), acciones: [...new Set(tareas.map((x) => x.tipo))], visibles: ['der', 'izq', 'mascarilla'].filter((k) => manos?.[k].raiz.visible) });
+
   // Solo lectura: matriz del mundo de cada hueso y de lo que se mueve en este cuadro, párpados y boca. Con esto
   // scripts/grabar.js pasa el movimiento del simulador a Blender (blender/cine.py) y mide el contacto con el piso.
   function esqueleto() {
@@ -2307,5 +2473,5 @@ vec2 pupila(vec2 uv, vec2 c) {
   const reposo = () => Object.fromEntries(Object.entries(person?.reposo ?? {}).map(([k, m]) => [k, [...m.elements]]));
   const utileria = () => ({ mano: props.mano, ...kit(), telefono: props.phone, manosRCP: person?.hands });
 
-  return { init, update, esqueleto, reposo, utileria, setView: verVista, mirar, dejarDeMirar, moverCamara, entrada, prepare, checkPupils, darNaloxona, charco, boca, pausar, get view() { return view; } };
+  return { init, update, esqueleto, reposo, utileria, setView: verVista, mirar, dejarDeMirar, moverCamara, entrada, prepare, checkPupils, tomarPulso, darNaloxona, charco, boca, ayuda, pausar, get view() { return view; } };
 })();

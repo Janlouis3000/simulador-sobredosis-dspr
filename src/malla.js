@@ -6,6 +6,8 @@ const _p = new THREE.Vector3();
 
 /** Vértices que venían en el archivo. Los que agrega suavizar() van después: medir el cuerpo no los necesita. */
 export const verticesBase = (o) => o.geometry.userData.base ?? o.geometry.attributes.position.count;
+/** Triángulos que venían en el archivo, antes de suavizar(): los mismos en todas las calidades (manos.js). */
+export const indiceBase = (o) => o.geometry.userData.indiceBase ?? o.geometry.index;
 
 /**
  * Parte cada triángulo en cuatro y lleva los puntos nuevos sobre la curva que describen las normales (teselado de Phong;
@@ -94,6 +96,7 @@ export function suavizar(o, { alfa = 0.7, tope = 12500, donde = null } = {}) {
   }
   for (const [k, at] of Object.entries(nuevos)) g.setAttribute(k, at);
   for (const [k, claves] of Object.entries(g.morphAttributes)) g.morphAttributes[k] = claves.map((at) => pasar(at));
+  g.userData.indiceBase ??= ix;
   g.setIndex(new THREE.BufferAttribute(new Uint32Array(I), 1));
   g.userData.base ??= n;
   return true;

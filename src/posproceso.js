@@ -143,20 +143,30 @@ export function crearPosproceso(R, { muestras = 4 } = {}) {
       return s / total;
     }
     void main() {
-      vec3 c = textureLod( tEscena, vUv, 0.0 ).rgb; float z = lejos( vUv );
+      vec4 t = textureLod( tEscena, vUv, 0.0 ); vec3 c = t.rgb; float z = lejos( vUv ), zf = z, ve = 1.0;
+      // Donde una manga se desvanece (alfa entre 1 y 2, ver desvanecer en detalle.js) se ve en parte lo que tiene detrás:
+      // ve, cuánto se ve la manga; zf, a qué distancia está el fondo, lo más lejano a 7 cm a la redonda.
+      if ( t.a > 1.005 && t.a < 1.995 ) {
+        ve = t.a - 1.0;
+        for ( int i = 0; i < 8; i ++ ) { float g = float( i ) * 0.7854; zf = max( zf, lejos( vUv + vec2( cos( g ), sin( g ) ) * 0.035 / ( uTan * z ) ) ); }
+      }
       if ( uUsa.x > 0.0 ) {
         // Rebotes (Jimenez y otros, 2016): en una superficie clara la sombra del rincón no es gris, es de su color.
-        float o = mix( 1.0, oclusion( z ), uUsa.x );
+        float o = mix( 1.0, oclusion( z ), uUsa.x * ve );
         vec3 al = clamp( c, 0.0, 0.9 ), a = 2.0404 * al - 0.3324, b = - 4.7951 * al + 0.6417, d = 2.7552 * al + 0.6903;
         c *= max( vec3( o ), ( ( o * a + b ) * o + d ) * o );
       }
       if ( uUsa.y > 0.0 ) {
         vec4 f = textureLod( tFondo, vUv, 0.0 );
-        c = mix( c, f.rgb / max( f.a, 1e-3 ), smoothstep( 0.02, 0.25, cdc( z ) ) * step( 1e-3, f.a ) );
+        c = mix( c, f.rgb / max( f.a, 1e-3 ), smoothstep( 0.02, 0.25, mix( cdc( zf ), cdc( z ), ve ) ) * step( 1e-3, f.a ) );
       }
       c += textureLod( tBrillo, vUv, 0.0 ).rgb * uUsa.z;
       vec2 e = vUv * 2.0 - 1.0;
-      if ( uHaz.r > 0.0 ) c += uHaz * haz( uGiro * vec3( e * uTan, - 1.0 ), min( z, 9.0 ) );
+      if ( uHaz.r > 0.0 ) {
+        vec3 d = uGiro * vec3( e * uTan, - 1.0 ); float h = haz( d, min( z, 9.0 ) );
+        if ( ve < 1.0 ) h = mix( haz( d, min( zf, 9.0 ) ), h, ve );
+        c += uHaz * h;
+      }
       e.y *= uTan.y / uTan.x; float vin = 1.0 + 0.2 * dot( e, e ); c /= vin * vin;
       c = sRGBTransferOETF( vec4( CustomToneMapping( c ), 1.0 ) ).rgb; // la exposición la multiplica la curva
       float n = fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) );

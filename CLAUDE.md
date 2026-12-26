@@ -128,6 +128,39 @@ Simulador educativo en español para adiestramiento comunitario. Lo desarrolla l
     - Carga, desde "Comenzar" hasta ver la escena, con la página recién abierta: 4.5 s en el baño, 4.4 en la sala, 6.5 en el callejón y 4.8 en el cuarto (la versión anterior: 3.3, 3.2, 5.1 y 3.3). El tiempo de más es suavizar las mallas y compilar los shaders. Los casos siguientes, sin recargar, tardan de 1.4 a 3.5 s.
     - Los materiales horneados no calculan luces directas (`#undef RE_Direct` en `oscurecerHorneado`): el resultado se descartaba.
     - La oclusión guarda la profundidad de su punto en la misma textura. El desenfoque no se calcula donde está la persona.
+- **Manos de quien ayuda (26 de diciembre de 2026; las pidió la persona a cargo).** Donde el resto de este documento diga otra cosa, vale esto. Solo cambia lo que se ve: `engine.js`, `src/sim`, los textos y los tiempos quedaron igual.
+  - Antes las manos solo se veían al dar la naloxona y en las compresiones. Ahora también, en los cuatro casos, al verificar el pulso, abrir las vías aéreas, dar respiraciones de rescate y poner a la persona de lado.
+  - Es un solo sistema para las nueve personas (`src/manos.js`). Mientras "Preparando la escena…" tapa el lienzo, `medirContactos` mide cada cuerpo ya en su posición (piel, ropa y pelo), acerca la mano hasta que toca y dobla cada dedo hasta que se apoya. Tarda unos 0.3 s por modelo, una sola vez y repartido entre cuadros. Después la mano sigue a los huesos que mueven esa piel.
+    - Los lugares de la cara y del cuello son puntos de la textura de la piel (`marcaUV`), iguales en las nueve personas. Los ángulos (`AGARRES`) se buscaron con números: si se cambian, hay que volver a revisar las nueve personas.
+    - Las yemas quedan de 0.3 a 1.8 mm de la piel. La ropa y el pelo ceden hasta 4 mm (`CEDE`).
+  - Qué hace cada mano (`AYUDA` en `scene.js`: cuándo llega, qué toca, dónde queda el codo y cuándo se va). Quien ayuda está de rodillas del lado de la cámara. El cuerpo espera a que lleguen, menos de 1 s, y se mueve como antes.
+    - Pulso (`Scene3D.tomarPulso`): índice y dedo del corazón de la mano izquierda en la carótida de ese lado, por debajo de la mandíbula. De lado, en la que queda arriba.
+    - Vías aéreas: la mano derecha en la frente, que inclina la cabeza, y dos dedos de la izquierda bajo la barbilla, sobre el hueso.
+    - De lado: la izquierda hala la rodilla de allá y la derecha el hombro, durante el giro (`enMomento`, entre momentos medidos).
+    - Respiraciones de rescate: con mascarilla transparente. La derecha la trae y la aprieta arriba; la izquierda la cierra abajo con el pulgar y sube la barbilla por el hueso. La primera respiración empieza cuando ya está puesta (`aireDesde`). Se mide con el pecho lleno, que al subir se acerca a la mano de la barbilla.
+    - No salen al volver de lado a boca arriba ni al sentarse: no se pidieron.
+  - Mascarilla (`src/mascarilla.js`): la escogió la persona a cargo. Se arma en el navegador, ajustada a la cara de cada persona; no es un archivo ni copia una marca. El plástico deja ver los labios con su color (`plasticoClaro` en `detalle.js`). Los textos no cambiaron: la página del CPR describe la respiración boca a boca y pide usar una barrera si la hay.
+  - Nunca tapan los labios, las pupilas ni el abdomen cuando se evalúan, ni coinciden con la mano de la naloxona o las de la RCP. Con movimiento reducido no hay manos, mascarilla ni acercamiento de la cámara. Si el GLB no carga, el caso sigue sin ellas.
+  - Cámara (`mirarAyuda`): se acerca mientras se ven las manos y después vuelve a la vista de antes, salvo que la persona la haya movido. Las respiraciones se ven desde arriba (`VISTA_AIRE`), con los labios y el pecho en el mismo cuadro. Para el pulso de lado sube 24 cm: a ras del piso la mano tapaba los dedos.
+  - Mano: `modelos/mano_ayuda.glb` (`blender/generar_mano_ayuda.py`, con `persona_c1` sin comprimir; `--prev carpeta` guarda vistas). Lleva el guante y la manga de las otras manos, pero conserva los huesos. La izquierda es la misma en espejo.
+    - La manga llega a 29 cm de la muñeca y, de cerca, se desvanece más lejos (`rango`): su final queda fuera del cuadro.
+    - `solido` (`detalle.js`): lo que ya se ve entero se dibuja como sólido. Con todo transparente, abrir las vías aéreas costaba 3 ms por cuadro.
+    - `translucida` (`detalle.js`) guarda en el alfa cuánto se ve la manga y `posproceso.js` lo usa: la parte a medio desvanecer ya no termina en un corte recto.
+  - Respiración corregida (`sinEscalaDelPadre`, `inflar` en `scene.js`): al medir la mascarilla se vio que la cabeza subía y bajaba hasta 3.5 cm con cada respiración, se aplanaba con cada compresión y el pecho bajaba mientras subía el abdomen. Ahora, medido en las nueve personas:
+
+    | | Abdomen | Pecho | Cabeza |
+    | --- | --- | --- | --- |
+    | Respira 4 veces por minuto | sube de 10 a 16 mm | sube de 5 a 10 mm | 1 mm como mucho |
+    | Respiración de rescate | sube de 5 a 9 mm | sube de 9 a 17 mm | 1 mm como mucho |
+    | Compresión | | baja de 50 a 52 mm (41 en las adolescentes) | 4 mm como mucho |
+
+  - Costo en alta, por cuadro y en la tarjeta gráfica: respiraciones y vías aéreas, menos de 0.1 ms; giro, 0.3; pulso, 0.8. La carga tarda hasta 0.4 s más.
+  - `?manos=1.4` en la dirección deja la acción quieta en ese segundo (capturas, talleres). `Scene3D.ayuda()` es de solo lectura, para pruebas (`e2e/manos.spec.ts`; los contactos y la mascarilla, en `src/manos.test.js`).
+  - **Pendiente de revisión clínica:** la posición de todas las manos y el uso de la mascarilla. El manual de la AHA no se pudo leer desde aquí. Fuentes usadas:
+    - Vías aéreas: MedlinePlus, "CPR – adult and child after onset of puberty" (https://medlineplus.gov/ency/article/000013.htm).
+    - Pulso: MedlinePlus, "Pulse" (https://medlineplus.gov/ency/article/003399.htm).
+    - De lado: MedlinePlus, "Unconsciousness – first aid" (https://medlineplus.gov/ency/article/000022.htm) y St John Ambulance, "The recovery position" (https://www.sja.org.uk/first-aid-advice/recovery-position/). Ninguna pide una mano en el hombro: así lo pidió el equipo.
+    - Mascarilla desde un lado: Building Block Resolutions, "Mouth-to-Mask CPR" (https://buildingblockresolutions.com/mouth-to-mask-cpr/); dónde se apoya: Appropedia, "Pocket Mask Ventilation" (https://www.appropedia.org/Pocket_Mask_Ventilation).
 - `src/`:
   - `engine.js`: motor fisiológico puro, sin DOM. Es la fuente de verdad clínica del modelo. No cambió en la migración.
   - `escenarios.js`: planes de calibración (los mismos del `test.js` de la v2).
@@ -191,14 +224,14 @@ Simulador educativo en español para adiestramiento comunitario. Lo desarrolla l
       - En pantallas táctiles, deslizar hacia arriba o abajo sobre la escena mueve la página (`touch-action: pan-y`), hacia los lados gira y con dos dedos acerca e inclina.
     - Luz de entorno: la del propio cuarto (`entornoDe` en `iluminacion.js`, una vez por caso, con menos de la mitad de su color para que el piso de madera no tiña la piel). Mientras carga el cuarto, la genérica de three (`RoomEnvironment`).
     - Cianosis: la piel se multiplica por un tinte gris azulado y un shader (`cyanosisShader`) lleva labios y uñas a un morado de la misma claridad que tenían, con menos fuerza en la orilla, y enfría los dedos. Usa las máscaras del color de vértice (r = labios, g = uñas, b = falanges de los dedos).
-    - Respiración: se escala el hueso `chest` en ancho y profundidad del cuerpo (`breathe`); el cuello y las clavículas se escalan al revés para no inflarse.
+    - Respiración: se escalan los huesos `chest` y `spine_01` (la barriga) en ancho y profundidad del cuerpo (`breathe`). Lo que cuelga de ellos no sigue esa escala (`sinEscalaDelPadre`): la cabeza, los hombros y los brazos se quedan quietos.
     - Úlceras del caso 3 (`src/ulceras.js`, `SET.xilazina.ulceras`): el texto del caso dice que tiene heridas abiertas en las piernas (xilazina; CDC, página "Xylazine": las heridas en la piel pueden infectarse y empeorar rápido). Solo cambia lo que se ve.
       - Se dibujan en la tarjeta gráfica, dentro de `cyanosisShader` (GLSL): color, aspereza y relieve (normal de Mikkelsen a partir de una altura en metros) calculados con ruido en el espacio de reposo de la piel (`vReposo`). Con una textura no se podía: la piel de 2048 px le da a la canilla unos 10 px por cm.
       - `LESIONES`: seis lesiones de cuatro tipos sacados de fotos de referencia que compartió la persona a cargo (solo como referencia): granulación roja con fibrina amarilla y orilla macerada, escara negra con fibrina y borde rojo, costra marrón y heridas pequeñas redondas y hundidas. Alrededor, piel más oscura y enrojecida, a manchas.
       - `medirUlceras` las ubica una vez por modelo, en reposo, entre la rodilla y el tobillo de cada pierna (huesos `kneeL/R`, `ankleL/R`, `ball_l/r`) y sobre la piel (promedio pesado de los vértices cercanos: la canilla tiene unos 16 vértices por vuelta). Usa `bindMatrix` y no `bindMatrixInverse`, que three recalcula en cada cuadro. Una lesión que cae donde no hay piel se salta sin quitar las demás.
       - Siguen todas las poses sin cálculo por cuadro. Se adaptan a cualquier tono de piel (revisadas en `c1` y `c2`).
     - Manos de la RCP (`rescuerHands`): `modelos/mano_rcp.glb` (`blender/generar_mano_rcp.py`, ver abajo), las dos manos de una persona MPFB con guante de nitrilo azul y manga azul marino, como la mano de la naloxona. La de abajo con el talón en el esternón y los dedos levantados; la de arriba encima, con los dedos entre los de abajo; muñecas en extensión y antebrazos hacia el rescatista. Mientras carga, o si no carga, quedan las manos de esferas y cápsulas de antes.
-      - `medirPecho` mide en reposo, una vez por modelo, la superficie del esternón. En cada cuadro las manos se apoyan ahí y bajan con la compresión (`HUNDE` = 5 cm, solo visual; la AHA pide al menos 5 cm en adultos).
+      - `medirPecho` mide en reposo, una vez por modelo, la superficie del esternón. En cada cuadro las manos se apoyan ahí y bajan con la compresión (`HUNDE` = 5 cm, solo visual; la AHA pide al menos 5 cm en adultos). En las adolescentes baja 4 cm: su pecho es menos hondo y no se aplana más de `COMPRIME_MAX`.
       - Antes eran dos óvalos dorados de 17 cm de alto que se hundían 8.3 cm en el pecho de `h2`. Ahora se hunden 0.6 cm como mucho en `h2`, `a1`, `v1` y `h1` (en `h1` se hundían hasta 10.8 cm).
     - Espejo y grifos del baño: three solo usa `envMapIntensity` si el material tiene `envMap` propio. Sin eso se veían negros; `ponerEscenario` se lo pone a los metálicos (espejo con intensidad 1).
     - Rendimiento (medido con Playwright, noviembre de 2026):
@@ -338,7 +371,7 @@ Simulador educativo en español para adiestramiento comunitario. Lo desarrolla l
   - Orden: `node scripts/grabar.js cine/mov.json --caso fentanilo --persona h2 --guion blender/cine_guion.json --utileria cine/utileria`, `npm run cine -- --armar`, `npm run cine -- --render --capa bruma`, `npm run cine -- --render --capa superficie`, `npm run cine:color`. La carpeta `cine/` no se sube al repositorio.
   - Tiempo en este equipo (Ryzen 7 5825U, sin tarjeta gráfica que Cycles pueda usar): unos 50 s por cuadro de 1920 × 804 con 20 muestras y unos 8 s más por la bruma, que va a media resolución. Son 284 cuadros: unas 4 horas y media.
 - `scripts/calibrar.js`: imprime la calibración con el mismo formato que el `test.js` de la v2.
-- `scripts/comprimir.js` (`npm run comprimir`): comprime con meshopt la geometría de `modelos/persona_*.glb`, `escenario_*.glb`, `reloj_pulsera.glb`, `mano_naloxona.glb`, `mano_rcp.glb`, `saliva.glb` y `telefono.glb`, en el lugar.
+- `scripts/comprimir.js` (`npm run comprimir`): comprime con meshopt la geometría de `modelos/persona_*.glb`, `escenario_*.glb`, `reloj_pulsera.glb`, `mano_naloxona.glb`, `mano_rcp.glb`, `mano_ayuda.glb`, `saliva.glb` y `telefono.glb`, en el lugar.
   - Usa glTF Transform y meshoptimizer, que son dependencias de desarrollo.
   - Conserva nombres, huesos, claves de forma, colores de vértice y texturas. No usa `prune()`, que borraría las máscaras de cianosis.
   - Salta los archivos que ya están comprimidos (para unirlos o comprimirlos de nuevo hay que exportarlos otra vez desde Blender: cuantizar dos veces corre las UV de la luz horneada). `npm run comprimir -- carpeta` trabaja en otra carpeta.
@@ -450,10 +483,10 @@ Simulador educativo en español para adiestramiento comunitario. Lo desarrolla l
     1. `npm run escenarios` (o `npm run escenarios -- --solo fentanilo`): hornea en Blender y exporta a `modelos/` sin comprimir. Tarda varios minutos por escenario (Cycles en CPU).
     2. `npm run miniaturas`: renderiza las miniaturas desde esos GLB sin comprimir.
     3. `npm run comprimir`.
-    - Personas (`node scripts/blender.js blender/generar_personajes_mpfb.py --out modelos --solo h1,h2,h3,a1,a2,v1,v2,c1,c2`), manos de la RCP (`node scripts/blender.js blender/generar_mano_rcp.py --glb <persona_c1 sin comprimir> --out modelos/mano_rcp.glb`) saliva (`npm run saliva`) y teléfono (`npm run telefono`) se generan aparte y también se comprimen con `npm run comprimir`. La botella de cerveza del callejón (`npm run botella`) va a `modelos/objetos/` y entra en el escenario al hornearlo.
+    - Personas (`node scripts/blender.js blender/generar_personajes_mpfb.py --out modelos --solo h1,h2,h3,a1,a2,v1,v2,c1,c2`), manos de la RCP (`node scripts/blender.js blender/generar_mano_rcp.py --glb <persona_c1 sin comprimir> --out modelos/mano_rcp.glb`), mano de quien ayuda (`node scripts/blender.js blender/generar_mano_ayuda.py --glb <persona_c1 sin comprimir> --out modelos/mano_ayuda.glb`), saliva (`npm run saliva`) y teléfono (`npm run telefono`) se generan aparte y también se comprimen con `npm run comprimir`. La botella de cerveza del callejón (`npm run botella`) va a `modelos/objetos/` y entra en el escenario al hornearlo.
     - `npm run inventario` (solo lee): triángulos, vértices, peso, mallas, texturas y si están comprimidos.
     - `npm run fuentes` (solo lee, unos 45 s): arma los escenarios en Blender sin hornear y mide cada modelo de origen: triángulos del archivo y los que entran después de simplificar , vértices, materiales, texturas y peso. Si falta un FBX de Unity o un GLB de `modelos/objetos`, da la lista completa. `npm run escenarios` hace la misma revisión antes de hornear, así no se pierden minutos de horneado por un archivo que falta. Un `--solo` mal escrito termina con error en vez de no hacer nada.
-    - Los scripts de Blender dicen con claridad qué falta: MPFB (`generar_personajes_mpfb.py`), la carpeta `--fuente` (`preparar_objetos.py`) o una persona sin comprimir (`generar_mano.py`). Ver `docs/estados.md`.
+    - Los scripts de Blender dicen con claridad qué falta: MPFB (`generar_personajes_mpfb.py`), la carpeta `--fuente` (`preparar_objetos.py`) o una persona sin comprimir (`generar_mano.py`, `generar_mano_rcp.py`, `generar_mano_ayuda.py`). Ver `docs/estados.md`.
     - `scripts/blender.js` busca Blender en la variable `BLENDER`, en el PATH o en `C:\Program Files\Blender Foundation` (la versión más nueva). Si el script de Python falla, termina con error.
 - Probar en navegador con Playwright, incluido el ancho de teléfono (400 px), sin errores en la consola.
 

@@ -60,9 +60,9 @@ export function Simulacion({ ctx, partida, setPartida, onSegundo, onReiniciar, o
     } else setAnim('none');
     ir(elegir(ctx, partida, o.id));
     // La cámara se acerca a lo que se revisa: el abdomen y el pecho (respiración) o la cara (labios, pupilas y pulso del cuello).
-    const mira = o.effects?.observa ?? [], pupilas = o.effects?.flags?.includes('vio_pupilas') ?? false;
-    const v = pupilas || mira.includes('color') || mira.includes('pulso') ? 'face' : mira.includes('respiracion') ? 'chest' : null;
-    if (v) setRevisa({ v, n: ++revisiones.current, pupilas });
+    const mira = o.effects?.observa ?? [], pupilas = o.effects?.flags?.includes('vio_pupilas') ?? false, pulso = mira.includes('pulso');
+    const v = pupilas || pulso || mira.includes('color') ? 'face' : mira.includes('respiracion') ? 'chest' : null;
+    if (v) setRevisa({ v, n: ++revisiones.current, pupilas, pulso });
   };
   const enfoque = `${partida.nodo}|${partida.registro.length}|${partida.dialogo?.turno ?? ''}|${partida.dialogo?.ultima ? 1 : 0}|${tiempo.agotado ? 1 : 0}`;
   const observado = useRef<HTMLDivElement>(null);

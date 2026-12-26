@@ -12,7 +12,7 @@
 // Color (REVELADO): el mismo de la película (blender/cine_color.py). AgX pasa la luz a la pantalla sin quemar los brillos ni
 // volver neón los colores; después, sombras un poco hacia azul verdoso, luces un poco cálidas y contraste suave en S. Sin
 // posproceso va dentro de cada material; con posproceso se aplica una sola vez, al final.
-import { BufferAttribute, FrontSide, MathUtils, ShaderChunk, Vector2, Vector3 } from 'three';
+import { BufferAttribute, CustomBlending, DoubleSide, FrontSide, MathUtils, NoBlending, OneFactor, OneMinusSrcAlphaFactor, ShaderChunk, SrcAlphaFactor, Vector2, Vector3 } from 'three';
 
 const RUIDO = `
 float dtH(vec3 p) { p = fract(p * 0.3183099 + vec3(0.11, 0.17, 0.13)); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
@@ -64,9 +64,12 @@ const GUANTE = {
   aspereza: `
   roughnessFactor = clamp(roughnessFactor * (0.86 + 0.28 * dtN(dtPos * 130.0)), 0.05, 1.0);`,
   normal: `
-  float dtK = 1.0 - smoothstep(0.0008, 0.0026, dtP);
-  vec3 dtQ = dtPos + 0.006 * vec3(dtN(dtPos * 48.0), dtN(dtPos * 48.0 + 5.0), dtN(dtPos * 48.0 + 9.0));
-  normal = dtRelieve(-vViewPosition, normal, (dtN(dtQ * vec3(78.0, 78.0, 46.0)) * 0.0007 + dtN(dtQ * vec3(170.0, 170.0, 100.0) + 3.0) * 0.00016) * dtK, faceDirection);`,
+  float dtK = 1.0 - smoothstep(0.0008, 0.0026, dtP), dtPl = 0.0;
+  if (dtK > 0.0) {
+    vec3 dtQ = dtPos + 0.0035 * sin(dtPos.yzx * 131.0 + dtPos.zxy * 83.0); // los pliegues no van en cuadrícula
+    dtPl = (dtN(dtQ * vec3(78.0, 78.0, 46.0)) * 0.0007 + dtN(dtQ * vec3(170.0, 170.0, 100.0) + 3.0) * 0.00016) * dtK;
+  }
+  normal = dtRelieve(-vViewPosition, normal, dtPl, faceDirection);`,
   luz: '',
 };
 const DETALLE = { piel: PIEL, tela: TELA, guante: GUANTE };
@@ -236,21 +239,54 @@ export function hilosDeSaliva(m) {
   return { cae: u.saCae.value, alto: u.saAlto.value, fino: u.saFino };
 }
 
-/** Desvanece las mangas del rescatista hacia el codo. `largo`: dónde queda cada punto, de la mano (0) al codo (1). */
-export function desvanecer(o, largo, desde = 0.35, hasta = 0.9) {
-  const g = o.geometry, m = o.material, i = g.index.array, caras = [];
+/**
+ * Material que se puede ver a medias y aun así guarda su profundidad. El color se mezcla como siempre; en el alfa de la imagen
+ * queda 1 + cuánto se ve. Sin ese dato el posproceso trataba como sólida la parte casi transparente de la manga: en la vista
+ * general terminaba en un corte recto, sin la bruma de la ventana.
+ */
+export function translucida(m) {
+  m.transparent = true; m.depthWrite = true; m.blending = CustomBlending;
+  m.blendSrc = SrcAlphaFactor; m.blendDst = OneMinusSrcAlphaFactor; m.blendSrcAlpha = OneFactor; m.blendDstAlpha = OneFactor;
+}
+/**
+ * Un material translucida() que ya se ve entero se dibuja como sólido y antes que el cuerpo: así la tarjeta gráfica no dibuja
+ * también lo que queda detrás. Con todo transparente, abrir las vías aéreas costaba 3 ms por cuadro. Es el mismo programa de
+ * shader; con la mezcla normal, three compilaba otro a mitad de la acción.
+ */
+export const solido = (m, si) => { m.transparent = !si; m.blending = si ? NoBlending : CustomBlending; };
+
+/**
+ * Plástico transparente (la cúpula de la mascarilla). Casi no tiñe lo que tiene detrás: los labios se ven con su color. Lo que
+ * se nota es la orilla, más cerrada cuando se mira de lado, y el brillo, que no depende de cuánto se ve el plástico.
+ */
+export function plasticoClaro(m) {
+  m.transparent = true; m.depthWrite = false; m.side = DoubleSide; m.forceSinglePass = true; m.premultipliedAlpha = true;
+  encadenar(m, 'plastico', (sh) => {
+    sh.fragmentShader = poner(poner(sh.fragmentShader, '#include <opaque_fragment>', `
+  float pcA = opacity * ( 0.05 + 0.5 * pow( 1.0 - abs( dot( normal, normalize( vViewPosition ) ) ), 3.0 ) );
+  gl_FragColor = vec4( totalDiffuse * pcA + totalSpecular * opacity, pcA );`), '#include <premultiplied_alpha_fragment>', '');
+  });
+}
+
+/**
+ * Desvanece las mangas del rescatista hacia el codo. `largo`: dónde queda cada punto, de la mano (0) al codo (1). Devuelve
+ * [desde, hasta], por si el tramo cambia mientras se ve la mano.
+ */
+export function desvanecer(o, largo) {
+  const g = o.geometry, m = o.material, i = g.index.array, caras = [], rango = new Vector2(0.35, 0.9);
   g.setAttribute('aLargo', new BufferAttribute(largo, 1));
   // Las caras se dibujan de la mano hacia el codo. En otro orden, el codo, casi transparente pero más cerca de la cámara,
   // taparía el resto de la manga.
   for (let k = 0; k < i.length; k += 3) caras.push([Math.min(largo[i[k]], largo[i[k + 1]], largo[i[k + 2]]), i[k], i[k + 1], i[k + 2]]);
   caras.sort((x, y) => x[0] - y[0]).forEach((f, k) => i.set(f.slice(1), k * 3));
   g.index.needsUpdate = true;
-  m.transparent = true; m.depthWrite = true; m.side = FrontSide; o.renderOrder = 2;
+  translucida(m); m.side = FrontSide; o.renderOrder = 2;
   encadenar(m, 'desvanecer', (sh) => {
-    sh.uniforms.dsRango = { value: new Vector2(desde, hasta) };
+    sh.uniforms.dsRango = { value: rango };
     sh.vertexShader = 'attribute float aLargo;\nvarying float dsT;\n' + poner(sh.vertexShader, '#include <begin_vertex>', '#include <begin_vertex>\n  dsT = aLargo;');
     sh.fragmentShader = 'uniform vec2 dsRango;\nvarying float dsT;\n' + poner(sh.fragmentShader, '#include <map_fragment>', '#include <map_fragment>\n  diffuseColor.a *= 1.0 - smoothstep( dsRango.x, dsRango.y, dsT );\n  if ( diffuseColor.a < 0.01 ) discard;');
   });
+  return rango;
 }
 
 // Por dentro (la cara que da al cuello o a la espalda) el pelo queda en sombra. Recibía tanta luz como por fuera y, con la

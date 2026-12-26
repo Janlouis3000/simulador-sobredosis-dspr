@@ -34,6 +34,8 @@ interface Escena {
   /** Vuelve a esa vista, si la persona usuaria no movió la cámara mientras tanto. */
   dejarDeMirar(): void;
   checkPupils(): void;
+  /** Dos dedos en el cuello, hasta la próxima decisión (con movimiento reducido no hace nada). */
+  tomarPulso(): void;
   darNaloxona(fijo?: number): void;
   /** Deja de dibujar (al salir del caso); init() vuelve a empezar. */
   pausar(): void;
@@ -41,7 +43,7 @@ interface Escena {
 // `?nalox=0.62` en la dirección deja la animación de la naloxona quieta en ese punto (capturas y talleres).
 const naloxFija = Number(new URLSearchParams(location.search).get('nalox')) || undefined;
 
-export interface Revisa { v: 'chest' | 'face'; n: number; pupilas?: boolean }
+export interface Revisa { v: 'chest' | 'face'; n: number; pupilas?: boolean; pulso?: boolean }
 
 interface Props {
   motor: CaseId;
@@ -50,9 +52,9 @@ interface Props {
   /** Descripción en texto de lo que se ve (para lectores de pantalla). */
   descripcion: string;
   /**
-   * Lo que se está revisando en la última decisión: el pecho y el abdomen (respiración) o la cara (los labios, el pulso del
-   * cuello o las `pupilas`, con el párpado abierto). La cámara se acerca y, con la próxima decisión, vuelve a donde estaba. `n` cambia
-   * cada vez.
+   * Lo que se está revisando en la última decisión: el pecho y el abdomen (respiración) o la cara (los labios, el `pulso`,
+   * con dos dedos en el cuello, o las `pupilas`, con el párpado abierto). La cámara se acerca y, con la próxima decisión, vuelve
+   * a donde estaba. `n` cambia cada vez.
    */
   revisa: Revisa | null;
   haciendo?: string;
@@ -130,6 +132,7 @@ export function Escena3D({ motor, estado, lugar, descripcion, revisa, haciendo }
     if (!revisa) { api.current?.dejarDeMirar(); return; }
     api.current?.mirar(revisa.v);
     if (revisa.pupilas) api.current?.checkPupils();
+    if (revisa.pulso) api.current?.tomarPulso();
   }, [revisa, lista]);
 
   // Pantalla completa de toda la simulación (la escena y las opciones). El iPhone no la ofrece: ahí no sale el botón.

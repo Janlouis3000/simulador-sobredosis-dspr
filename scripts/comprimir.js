@@ -1,4 +1,5 @@
-// Comprime la geometría de modelos/persona_*.glb, escenario_*.glb, reloj_pulsera.glb, mano_naloxona.glb, mano_rcp.glb, saliva.glb y telefono.glb con meshopt (EXT_meshopt_compression).
+// Comprime la geometría de modelos/persona_*.glb, escenario_*.glb, reloj_pulsera.glb, mano_naloxona.glb, mano_rcp.glb,
+// mano_ayuda.glb, saliva.glb y telefono.glb con meshopt (EXT_meshopt_compression).
 // Uso: npm run comprimir [-- carpeta]   (después de regenerar personas o escenarios en Blender; por omisión, modelos/)
 //
 // Cuantiza posiciones, normales, UV, pesos, colores de vértice y claves de forma, y las comprime. No toca las texturas

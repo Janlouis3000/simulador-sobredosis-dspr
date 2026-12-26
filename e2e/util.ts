@@ -81,8 +81,8 @@ export async function focoEnTitulo(page: Page): Promise<string> {
   });
 }
 
-/** Juega con clics hasta el informe, escogiendo las respuestas correctas. */
-export async function jugarHastaInforme(page: Page): Promise<void> {
+/** Juega con clics hasta el informe, escogiendo las respuestas correctas. `tras`: qué revisar después de cada clic. */
+export async function jugarHastaInforme(page: Page, tras?: (texto: string) => Promise<void>): Promise<void> {
   const PREF = [/otra dosis/, /^Empezar la resucitación/, /\(CPR\) de inmediato/, /inclinarle la cabeza/, /respiraciones de rescate/, /Mantenerle la barbilla/,
     /^Ponerla de lado, con/, /limpiarle la boca/, /^Quedarse a su lado/, /hasta que llegue la ambulancia/, /^Llamar al 9-1-1 y poner/, /^Llamar al 9-1-1 en altavoz$/,
     /frotarle el centro/, /^Verificar la respiración/, /^Verificar el pulso/, /Mirar rápido/, /Seguir ayudándole/, /naloxona rápido/,
@@ -99,6 +99,7 @@ export async function jugarHastaInforme(page: Page): Promise<void> {
     if (k < 0) for (const re of PREF) { k = pick(re); if (k >= 0) break; }
     if (k < 0) throw new Error(`Sin opción conocida: ${textos.join(' / ')}`);
     await botones.nth(k).click();
+    await tras?.((textos[k] ?? '').trim());
   }
   throw new Error('No llegó al informe');
 }
