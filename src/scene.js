@@ -9,11 +9,11 @@ import { ESCENARIOS, buildSet, contactShadow, vomitPuddle } from './ambiente.js'
 import { apoyarMaterial, marcarApoyo } from './apoyo.js';
 import { crearVigia, NIVELES, nivelPedido, siguiente } from './calidad.js';
 import { LUZ, acercarLuz, cambiarSombra, crearLuces, entornoDe, entornoGenerico, iluminar, ponerSol } from './iluminacion.js';
-import { aLoLargo, colorPromedio, emparejarPesos, escogerPiezas, fosasNasales, marcarBoca, marcarParpados, marcarRaizPelo, normalesDePelo, pegarPelo, peinarOrejas, redondear, separarCapas, suavizar as suavizarMalla, verticesBase } from './malla.js';
+import { aLoLargo, colorPromedio, emparejarPesos, escogerPiezas, fosasNasales, marcarBoca, marcarParpados, marcarRaizPelo, normalesDePelo, pegarPelo, peinarOrejas, redondear, rellenarNegro, separarCapas, suavizar as suavizarMalla, verticesBase } from './malla.js';
 import { crearPosproceso } from './posproceso.js';
 import { crearSombraContacto, oscurecerHorneado } from './sombraContacto.js';
 import { avanceParte, compresion, duracionCambio, jadeo, minimoTiron, parpadeo, resorte, respiracion, respiracionDeRescate, tipoDeCambio } from './movimiento.js';
-import { cabello, cabelloSimple, cejas, desvanecer, detalleFino, granoFino, hilosDeSaliva, oscuroDePelo, pielViva, ponerRevelado, porEncima, tipoDeGrano } from './detalle.js';
+import { cabello, cabelloSimple, cejas, desvanecer, detalleFino, granoFino, hilosDeSaliva, oscuroDePelo, pielViva, pliegues, ponerRevelado, porEncima, tipoDeGrano } from './detalle.js';
 import { medirUlceras, ULCERAS_DECL, ULCERAS_COLOR } from './ulceras.js';
 
 // Calidad de la imagen: alta, media o baja (calidad.js). Se empieza en alta y baja sola si el equipo no llega;
@@ -339,8 +339,9 @@ export const Scene3D = (() => {
         o.geometry.deleteAttribute('color');
       }
     });
-    // Mangas, ruedos, zapatos, cejas y cabello sin orillas a planos (malla.js). La piel ya viene densa.
-    model.traverse((o) => { if (o.isSkinnedMesh && /^Ropa/.test(o.material.name)) emparejarPesos(o); });
+    // Mangas, ruedos, zapatos y cabello sin orillas a planos (malla.js). La piel de la cabeza y las manos se suaviza al
+    // armar la persona (buildPersonGLB), cuando ya tiene marcada la raíz del pelo.
+    model.traverse((o) => { if (o.isSkinnedMesh && /^Ropa/.test(o.material.name)) { emparejarPesos(o); rellenarNegro(o); } });
     if (CALIDAD.malla) model.traverse((o) => {
       if (!o.isSkinnedMesh || !/^(Ropa|Zapatos|Pelo|Ojos)/.test(o.material.name)) return;
       if (/^Ropa/.test(o.material.name)) separarCapas(o, metrosPorUnidad(o));
@@ -558,7 +559,7 @@ export const Scene3D = (() => {
     if (jaw === undefined || !mask || !J.head) return null;
     piel.skeleton.update(); // getVertexPosition aplica las matrices de los huesos
     const labios = [], v = new THREE.Vector3();
-    for (let i = 0; i < mask.count; i++) {
+    for (let i = 0, n = verticesBase(piel); i < n; i++) {
       if (mask.getX(i) < 0.5) continue;
       piel.morphTargetInfluences[jaw] = 0;
       const p0 = piel.getVertexPosition(i, v).applyMatrix4(piel.matrixWorld).clone();
@@ -624,6 +625,7 @@ export const Scene3D = (() => {
     camGoal = { pos, target: boca };
   }
   const suavizar = (a) => { a = Math.max(0, Math.min(1, a)); return a * a * (3 - 2 * a); }, _inv = new THREE.Matrix4();
+  const camaraEnBoca = () => Boolean(arcada?.mira && !arcada.volvio && ARCADA_FIJA === null);
   // Boca, saliva, charco y cámara en el segundo ta de la secuencia (ta < 0: no hay vómito).
   function animarArcada(ta, dt) {
     const p = person, quieto = movimientoReducido();
@@ -665,7 +667,7 @@ export const Scene3D = (() => {
     }
     if (arcada && !quieto && p.glb) {
       if (!arcada.mira) { arcada.mira = true; arcada.vista = guardarVista(); vistaBoca(); }
-      if (!arcada.volvio && (arcada.tReal ?? ta) >= ARCADA.vuelve && ARCADA_FIJA === null) { arcada.volvio = true; volverAVista(arcada.vista); }
+      if (camaraEnBoca() && (arcada.tReal ?? ta) >= ARCADA.vuelve) { arcada.volvio = true; volverAVista(arcada.vista); }
     }
   }
 
@@ -704,7 +706,7 @@ export const Scene3D = (() => {
       m.transparent = false; m.depthWrite = true;
       // alphaToCoverage: el suavizado de bordes reparte la transparencia de las puntas; con el recorte solo, el cabello
       // terminaba en una orilla dentada.
-      if (name === 'Pelo') { m.alphaTest = 0.22; m.alphaToCoverage = CALIDAD.muestras > 0; m.side = THREE.DoubleSide; m.roughness = 0.62; pelos.push(o); }
+      if (name === 'Pelo') { m.alphaTest = 0.35; m.alphaToCoverage = CALIDAD.muestras > 0; m.side = THREE.DoubleSide; m.roughness = 0.62; pelos.push(o); }
       // forceSinglePass: transparentes y de dos caras, three las dibujaba en dos pasadas cambiando `side` y marcando
       // needsUpdate, lo que recalculaba su programa de shader en cada cuadro (unos 20 KB de basura por cuadro cada una).
       if (name === 'Cejas' || name === 'Pestanas') { m.transparent = true; m.depthWrite = false; m.forceSinglePass = true; o.renderOrder = 1; }
@@ -714,6 +716,7 @@ export const Scene3D = (() => {
       // llevan claves de forma y la ropa no, alternaban el material de profundidad compartido en cada cuadro.
       if (name === 'Cejas' || name === 'Pestanas' || name === 'Ojos') o.castShadow = false;
       if (name === 'Piel') { M.skin = m; pielMesh = o; }
+      if (/^(Piel|Ropa|Zapatos)/.test(name)) pliegues(m);
       if (name === 'Ojos') M.eyes = o;
       if (/^Ropa/.test(name) || /^Ropa/.test(o.name)) ropa.push(o);
       if (o.morphTargetDictionary && 'eyeBlinkLeft' in o.morphTargetDictionary) blink.push(o);
@@ -752,6 +755,12 @@ export const Scene3D = (() => {
       const m = o.material, color = colorPromedio(m.map).multiply(m.color);
       m.color.multiplyScalar(oscuroDePelo(color)); m.specularIntensity = 0.25; m.envMapIntensity = 0.4;
       if (o.geometry.userData.volumen) cabelloSimple(m, color);
+    }
+    // La piel de la cabeza y las manos se suaviza al final: los puntos nuevos heredan la raíz del pelo, la boca y los párpados
+    // tal como quedaron marcados. De cerca, la mejilla, la nariz, las orejas y los dedos tenían esquinas en la orilla.
+    if (CALIDAD.malla && pielMesh && !pielMesh.geometry.userData.base) {
+      const { skinIndex: si, skinWeight: sw } = pielMesh.geometry.attributes, zona = pielMesh.skeleton.bones.map((b) => /^(head|hand_|thumb|index|middle|ring|pinky)/.test(b.name));
+      suavizarMalla(pielMesh, { donde: (i) => { let w = 0; for (let j = 0; j < 4; j++) if (zona[si.getComponent(i, j)]) w += sw.getComponent(i, j); return w > 0.5; } });
     }
     // El cuerpo se aplana donde se apoya en el piso (apoyo.js). Los zapatos no: la suela es dura.
     const zapatos = []; model.traverse((o) => { if (o.isSkinnedMesh && /^Zapatos/.test(o.material.name)) zapatos.push(o); });
@@ -1445,7 +1454,7 @@ vec2 pupila(vec2 uv, vec2 c) {
       cambio = null; applyPoseInstant();
       // La cara y el pecho ya están en su lugar. La vista general sube si la persona se sentó, salvo que quien usa el
       // simulador haya movido la cámara.
-      if ((view !== 'wide' || !tocada) && !nalox && !arcada) setView(view);
+      if ((view !== 'wide' || !tocada) && !nalox && !camaraEnBoca()) setView(view);
       return;
     }
     for (const k of Object.keys(desde)) enCamino(person.J[k].quaternion, desde[k], paso[k], targets[k], avanceParte(tipo, k, u));
@@ -1806,7 +1815,10 @@ vec2 pupila(vec2 uv, vec2 c) {
     naloxEspera = null;
     // Fosa nasal según las dosis que entraron (dosisAplicadas): una dosis perdida en el aire no se anima ni cuenta.
     const deLado = targets._name === 'side', lado = deLado || (state.dosisAplicadas ?? state.dosesUsed) >= 2 ? -1 : 1;
-    nalox = { t0: state.t, dur: 4.5, lado, agarre: AGARRE[deLado ? 'lado' : 'arriba'][lado], vista: nalox ? nalox.vista : guardarVista(), fijo };
+    // Si acaba de vomitar y la cámara sigue junto a la boca, pasa a la mano: antes volvía a la vista general a mitad de la dosis.
+    const deBoca = camaraEnBoca();
+    nalox = { t0: state.t, dur: 4.5, lado, agarre: AGARRE[deLado ? 'lado' : 'arriba'][lado], vista: nalox ? nalox.vista : deBoca ? arcada.vista : guardarVista(), fijo };
+    if (deBoca) arcada.volvio = true;
     // Cámara de cerca y de perfil, mirando la nariz. La vista 'face' no sirve aquí: en la posición de rescate la mano de la
     // persona queda entre la cámara y la cara.
     const n = nariz(nalox.lado), [vx, vy, vz] = nalox.agarre.ve;
@@ -1817,7 +1829,7 @@ vec2 pupila(vec2 uv, vec2 c) {
   }
   function terminarNaloxona() {
     const v = nalox.vista;
-    nalox = null; props.mano.visible = false; volverAVista(v);
+    nalox = null; props.mano.visible = false; if (v) volverAVista(v);
   }
   function animarNaloxona() {
     const m = props.mano, u = nalox.fijo ?? (state.t - nalox.t0) / nalox.dur;
@@ -1997,7 +2009,7 @@ vec2 pupila(vec2 uv, vec2 c) {
   const _esf = new THREE.Spherical();
   function moverCamara({ girar = 0, acercar = 1 }) {
     if (!ready) return;
-    tocada = true;
+    tocada = true; soltarCamara();
     const target = (camGoal?.target ?? controls.target).clone();
     _esf.setFromVector3((camGoal?.pos ?? libre.position).clone().sub(target));
     _esf.theta += girar * D;
@@ -2024,7 +2036,10 @@ vec2 pupila(vec2 uv, vec2 c) {
     const g = mirada; mirada = null;
     if (g && person && view === g.v2 && !tocada) volverAVista(g);
   }
-  function verVista(v, instant) { mirada = null; setView(v, instant); }
+  function verVista(v, instant) { soltarCamara(); setView(v, instant); }
+  // Quien usa el simulador escogió una vista o movió la cámara con los botones: la dosis o el vómito que se está viendo ya no
+  // la devuelve a donde estaba.
+  function soltarCamara() { mirada = null; if (camaraEnBoca()) arcada.volvio = true; if (nalox) nalox.vista = null; }
 
   // Toma de entrada, como la primera de la película: al destaparse la escena se ve el lugar desde abajo y de lejos, y la
   // cámara llega a la vista general en unos cuatro segundos. Es en vivo; tocar la escena o un botón de la cámara la corta, y
@@ -2126,9 +2141,11 @@ vec2 pupila(vec2 uv, vec2 c) {
     // Antes del charco la persona abre la boca y se ven los dientes y la saliva unos segundos (ARCADA).
     // Árbol v2 (state.arcadas): las señales llegan antes del vómito y la persona usuaria decide mientras tanto. La
     // boca se queda abierta con la saliva, sin charco; cuando vomita, la secuencia sigue desde justo antes del charco.
+    // Ponerla de lado y el vómito pueden llegar con la misma decisión: primero termina de girar. Si no, la cámara iba a donde
+    // estaba la boca y el brazo le pasaba por delante.
     if (!state.vomit && !state.arcadas) arcada = null;
-    else if (!nalox && !naloxEspera && !arcada) arcada = { t0: state.t, sostenida: !state.vomit };
-    if (arcada?.sostenida && state.vomit) { arcada.sostenida = false; arcada.t0 = state.t - (ARCADA.charco - 0.3); }
+    else if (!nalox && !naloxEspera && !arcada && !cambio) arcada = { t0: state.t, sostenida: !state.vomit };
+    if (arcada?.sostenida && state.vomit && !cambio) { arcada.sostenida = false; arcada.t0 = state.t - (ARCADA.charco - 0.3); }
     if (arcada) arcada.tReal = state.t - arcada.t0;
     const ta = !arcada ? -1 : ARCADA_FIJA ?? (arcada.sostenida ? Math.min(arcada.tReal, ARCADA.charco - 0.3) : arcada.tReal);
     animarArcada(ta, dt);
@@ -2230,6 +2247,8 @@ vec2 pupila(vec2 uv, vec2 c) {
       if (nalox) terminarNaloxona();
       if (want === 'sitting') naloxEspera = null;
       else if (fijo != null) naloxEspera = { fijo }; // en las capturas, la mano vuelve en la posición nueva
+      // Lo mismo si la cámara todavía está junto a la boca.
+      if (camaraEnBoca()) { arcada.volvio = true; volverAVista(arcada.vista); }
     }
   }
 

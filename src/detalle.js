@@ -24,7 +24,9 @@ float dtN(vec3 x) {
 vec3 dtRelieve(vec3 pos, vec3 n, float h, float cara) {
   vec3 dx = dFdx(pos), dy = dFdy(pos), r1 = cross(dy, n), r2 = cross(n, dx);
   float det = dot(dx, r1) * cara;
-  return normalize(abs(det) * n - sign(det) * (dFdx(h) * r1 + dFdy(h) * r2));
+  // En un doblez muy cerrado la normal queda acostada sobre la cara: ahí el relieve la volteaba y salía una raya negra.
+  float k = smoothstep(0.1, 0.45, abs(det) / max(length(cross(dx, dy)), 1e-12));
+  return k > 0.0 ? normalize(abs(det) * n - sign(det) * k * (dFdx(h) * r1 + dFdy(h) * r2)) : n;
 }
 `;
 // dtP: metros por píxel. dtK: cuánto detalle cabe a esta distancia (1 de cerca, 0 de lejos).
@@ -123,6 +125,18 @@ const encadenar = (m, clave, f) => {
   m.onBeforeCompile = (sh, r) => { antes.call(m, sh, r); f(sh); };
   m.customProgramCacheKey = () => `${k.call(m)}|${clave}`;
 };
+
+/**
+ * Donde la tela o la piel se dobla mucho (la axila, la ingle), un pliegue queda al revés aunque su normal siga mirando hacia
+ * afuera. three voltea la normal de toda cara vista por detrás: el pliegue recibía la luz de adentro del cuerpo y parecía un
+ * roto negro. Aquí solo se voltea la que de verdad mira hacia adentro, como el interior de una manga.
+ */
+const CARA = 'gl_FrontFacing ? 1.0 : - 1.0';
+export function pliegues(m) {
+  encadenar(m, 'pliegues', (sh) => {
+    sh.fragmentShader = poner(sh.fragmentShader, '#include <normal_fragment_begin>', poner(ShaderChunk.normal_fragment_begin, CARA, '( gl_FrontFacing || dot( vNormal, vViewPosition ) > 0.0 ) ? 1.0 : - 1.0'));
+  });
+}
 
 /**
  * Luz dentro de la piel. La luz entra, rebota y sale un poco más allá, sobre todo la roja: el borde entre luz y sombra es

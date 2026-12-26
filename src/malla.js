@@ -11,10 +11,12 @@ export const verticesBase = (o) => o.geometry.userData.base ?? o.geometry.attrib
  * Parte cada triángulo en cuatro y lleva los puntos nuevos sobre la curva que describen las normales (teselado de Phong;
  * Boubekeur y Alexa, 2008). Las mangas y el cabello dejan de verse a planos en la orilla. Los pesos de los huesos, las
  * UV y las claves de forma de cada punto nuevo son el promedio de los dos extremos de la arista.
+ * donde (opcional): solo esa parte de la malla, función del número de vértice. Se parten las aristas que tienen los dos
+ * extremos adentro, así no quedan rendijas en la orilla.
  */
-export function suavizar(o, { alfa = 0.7, tope = 12500 } = {}) {
+export function suavizar(o, { alfa = 0.7, tope = 12500, donde = null } = {}) {
   const g = o.geometry, ix = g.index;
-  if (!ix || g.userData.base || ix.count / 3 > tope) return false;
+  if (!ix || (!donde && (g.userData.base || ix.count / 3 > tope))) return false;
   const pos = g.attributes.position, nor = g.attributes.normal, n = pos.count;
   if (!nor) return false;
   // Donde la malla está cortada (costuras de la textura) hay dos vértices en el mismo lugar: comparten la normal
@@ -28,6 +30,8 @@ export function suavizar(o, { alfa = 0.7, tope = 12500 } = {}) {
     N[d * 3] += nor.getX(i); N[d * 3 + 1] += nor.getY(i); N[d * 3 + 2] += nor.getZ(i);
   }
   for (const i of lugar.values()) { _p.fromArray(N, i * 3).normalize().toArray(N, i * 3); }
+  const dentro = donde ? new Uint8Array(n) : null;
+  if (donde) for (let i = 0; i < n; i++) if (donde(i)) dentro[dueno[i]] = 1;
   const medio = new Map(), A = [], B = [];
   const punto = (a, b) => {
     const k = a < b ? a * n + b : b * n + a;
@@ -35,10 +39,19 @@ export function suavizar(o, { alfa = 0.7, tope = 12500 } = {}) {
     if (m === undefined) { m = n + A.length; medio.set(k, m); A.push(a); B.push(b); }
     return m;
   };
-  const I = new Uint32Array(ix.count * 4);
-  for (let t = 0, w = 0; t < ix.count; t += 3) {
-    const a = ix.getX(t), b = ix.getX(t + 1), c = ix.getX(t + 2), ab = punto(a, b), bc = punto(b, c), ca = punto(c, a);
-    for (const v of [a, ab, ca, ab, b, bc, ca, bc, c, ab, bc, ca]) I[w++] = v;
+  const I = [];
+  for (let t = 0; t < ix.count; t += 3) {
+    let a = ix.getX(t), b = ix.getX(t + 1), c = ix.getX(t + 2);
+    if (dentro) {
+      const e = [a, b, c].map((i) => dentro[dueno[i]]), k = e[0] + e[1] + e[2];
+      if (k < 2) { I.push(a, b, c); continue; }
+      if (k === 2) {
+        if (!e[0]) [a, b, c] = [b, c, a]; else if (!e[1]) [a, b, c] = [c, a, b]; // c es el que queda fuera
+        const ab = punto(a, b); I.push(a, ab, c, ab, b, c); continue;
+      }
+    }
+    const ab = punto(a, b), bc = punto(b, c), ca = punto(c, a);
+    I.push(a, ab, ca, ab, b, bc, ca, bc, c, ab, bc, ca);
   }
   const total = n + A.length;
   // Atributos sueltos en punto flotante: vienen comprimidos (enteros normalizados y a veces entrelazados).
@@ -81,8 +94,8 @@ export function suavizar(o, { alfa = 0.7, tope = 12500 } = {}) {
   }
   for (const [k, at] of Object.entries(nuevos)) g.setAttribute(k, at);
   for (const [k, claves] of Object.entries(g.morphAttributes)) g.morphAttributes[k] = claves.map((at) => pasar(at));
-  g.setIndex(new THREE.BufferAttribute(I, 1));
-  g.userData.base = n;
+  g.setIndex(new THREE.BufferAttribute(new Uint32Array(I), 1));
+  g.userData.base ??= n;
   return true;
 }
 
@@ -690,6 +703,49 @@ export function marcarBoca(piel) {
     out[i] = Math.max(paso(0.0015, 0.006, atras), 0.65 * paso(0.0002, 0.001, atras) * paso(-0.55, 0.05, -nz));
   });
   g.setAttribute('dentroBoca', new THREE.BufferAttribute(out, 1));
+}
+
+/**
+ * La textura de la chaqueta (h3 y v2) es negra en lo que tapan la solapa y los bolsillos. De lado la solapa se separa del pecho y
+ * se veía una rendija negra. Extiende el color de la tela hacia lo negro, como el margen de un horneado. La ropa que no
+ * usa esa parte de su textura se queda igual.
+ */
+export function rellenarNegro(o) {
+  const tex = o.material.map, uv = o.geometry.attributes.uv, ix = o.geometry.index;
+  if (!tex?.image || !uv || !ix) return false;
+  const lienzo = (w, h, leer) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c.getContext('2d', { willReadFrequently: leer }); };
+  const esNegro = (d, i) => Math.max(d[i * 4], d[i * 4 + 1], d[i * 4 + 2]) < 10;
+  // Cuántos triángulos de la malla caen en negro, en una copia pequeña.
+  const { width: w, height: h } = tex.image, N = 256, chico = lienzo(N, N, true);
+  chico.drawImage(tex.image, 0, 0, N, N);
+  const m = chico.getImageData(0, 0, N, N).data, celda = (x) => Math.max(0, Math.min(N - 1, Math.floor(x * N / 3)));
+  let negros = 0;
+  for (let t = 0; t < ix.count; t += 3) {
+    let u = 0, v = 0;
+    for (let j = 0; j < 3; j++) { u += uv.getX(ix.getX(t + j)); v += uv.getY(ix.getX(t + j)); }
+    if (esNegro(m, celda(v) * N + celda(u))) negros++;
+  }
+  if (negros < 20) return false;
+  // Lo negro queda transparente, con dos píxeles de la orilla, que ya venían oscuros.
+  const k = lienzo(w, h, true); k.drawImage(tex.image, 0, 0);
+  const im = k.getImageData(0, 0, w, h), d = im.data, hueco = new Uint8Array(w * h);
+  for (let i = 0; i < hueco.length; i++) if (esNegro(d, i)) hueco[i] = 1;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = y * w + x;
+    if (!hueco[i]) continue;
+    d[i * 4 + 3] = 0;
+    if (hueco[i - 1] && hueco[i + 1] && hueco[i - w] && hueco[i + w]) continue;
+    for (let b = Math.max(0, y - 2); b <= Math.min(h - 1, y + 2); b++) for (let a = Math.max(0, x - 2); a <= Math.min(w - 1, x + 2); a++) d[(b * w + a) * 4 + 3] = 0;
+  }
+  k.putImageData(im, 0, 0);
+  // Copias cada vez más pequeñas: en cada una el color avanza el doble. Se ponen de la más pequeña a la original.
+  const niveles = [k.canvas];
+  for (let l = 4; l <= Math.min(w, h); l *= 4) { const c = lienzo(w / l, h / l, true); c.drawImage(niveles[0], 0, 0, w / l, h / l); niveles.unshift(c.canvas); }
+  const fin = lienzo(w, h, true), fondo = niveles[0].getContext('2d').getImageData(0, 0, 1, 1).data;
+  fin.fillStyle = `rgb(${fondo[0]}, ${fondo[1]}, ${fondo[2]})`; fin.fillRect(0, 0, w, h);
+  for (const c of niveles) fin.drawImage(c, 0, 0, w, h);
+  tex.image = fin.canvas; tex.needsUpdate = true;
+  return true;
 }
 
 /** Color promedio (lineal) de la parte opaca de una textura, para teñir la raíz del pelo. */

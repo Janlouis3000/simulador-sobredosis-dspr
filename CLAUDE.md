@@ -71,6 +71,7 @@ Simulador educativo en español para adiestramiento comunitario. Lo desarrolla l
       - `tapa` (en `LUZ`, solo el caso 4) es la caja de la cama, que le quita el sol a un pedazo de piso. Sin ese dato, la sombra del cuerpo oscurecía dos veces lo que ya estaba a la sombra y quedaba una mancha negra junto al zapato. Si se mueve la cama en Blender, hay que cambiarla.
     - `src/posproceso.js`: la escena se dibuja en una textura con luz lineal y de ahí salen la oclusión (más oscuro donde dos superficies se juntan), la profundidad de campo (solo desenfoca el fondo; la persona siempre queda nítida), un brillo tenue en lámparas y ventana, el rayo de sol en el aire (`haz`), la viñeta y la curva de color. Necesita texturas de 16 bits (`EXT_color_buffer_float` o `EXT_color_buffer_half_float`): si el equipo no las tiene, la escena se dibuja directa, sin efectos y algo más oscura, en vez de quedar en negro.
     - `src/malla.js`: suaviza ropa, zapatos y pelo al cargar (teselado de Phong; el archivo no crece). Los vértices que agrega van después de los del archivo: lo que mide el cuerpo usa `verticesBase`. También:
+      - La piel de la cabeza y las manos se suaviza aparte (`donde`), al final de `buildPersonGLB`: la mejilla, la nariz, las orejas y los dedos tenían esquinas en la orilla. Hecho antes de marcar la raíz del pelo, la línea del cabello quedaba recortada como un gorro.
       - `emparejarPesos`: reparte mejor los pesos de los huesos donde cambian de golpe. La tela de la axila se doblaba en picos.
       - `marcarRaizPelo` y `normalesDePelo`: la raíz sobre la piel (también la que el pelo tapa sin tocarla), la luz pareja del pelo y hacia dónde va cada mechón (`hebra`).
       - `pegarPelo`: el pelo de MakeHuman es una cáscara que flota hasta un centímetro sobre la frente, y por el hueco se veía una franja negra. Acerca la orilla a la piel (2 mm) y conserva el volumen hacia la coronilla.
@@ -78,6 +79,7 @@ Simulador educativo en español para adiestramiento comunitario. Lo desarrolla l
       - `escogerPiezas`: deja tres de los cinco hilos de saliva y los separa de manera irregular; a la misma distancia parecían puntadas.
       - `marcarParpados`: el tono y las normales del párpado cerrado. Sin eso se veía una mancha oscura sobre el ojo.
       - `separarCapas`: ropa en capas. Hunde de 5 a 15 mm lo que otra prenda cubre, antes de suavizar. Al suavizar, la camisa atravesaba la chaqueta (`h3`, `v2`).
+      - `rellenarNegro`: la textura de esa chaqueta es negra debajo de la solapa y de los bolsillos. De lado la solapa se separa y se veía una rendija negra; ahí se extiende el color de la tela. Tarda unos 45 ms, solo en `h3` y `v2`.
       - `redondear`: los guantes del rescatista, que se veían facetados.
       - `peinarOrejas`: aparta el pelo que atravesaba la oreja. `fosasNasales`: dónde está cada fosa en cada persona.
       - `aLoLargo`: de la mano al codo, en cada manga del rescatista (para `desvanecer`).
@@ -86,7 +88,8 @@ Simulador educativo en español para adiestramiento comunitario. Lo desarrolla l
       - El pelo negro de MakeHuman es gris y al sol se veía canoso: `oscuroDePelo` lo corrige, también en baja. El castaño baja poco: con poca luz se leía negro.
       - La raíz del pelo sobre la frente (`dvRaiz`, en `pielViva`) termina casi del color del pelo, sin brillo de piel y sin la sombra del propio pelo; con menos, quedaba una franja gris. Bajo las canas se cambia por piel con algo de gris, porque la textura de MakeHuman trae pintado pelo negro recién cortado.
       - `hilosDeSaliva`: ningún hilo mide menos de un píxel (más finos salían como puntos) y en el medio cuelgan hacia el piso.
-      - Por dentro (la cara que da al cuello) el pelo queda en sombra, en todas las calidades. Sin eso, el pelo largo de lado parecía humo. En baja, `cabelloSimple`.
+      - Por dentro (la cara que da al cuello) el pelo queda en sombra, en todas las calidades. Sin eso, el pelo largo de lado parecía humo. En baja, `cabelloSimple`. El recorte de las puntas (`alphaTest`) es 0.35: con 0.22 quedaban puntitos negros junto a la patilla en pantallas de un píxel por punto.
+      - Dobleces de la ropa: `pliegues` voltea la normal solo donde de verdad se ve la tela por dentro; three volteaba también un pliegue de la axila y parecía un roto negro (`a2`). En los dobleces muy cerrados, `dtRelieve` apaga el relieve: salía una raya negra (`h2`, `c2`, `v1`).
       - La tela sigue la receta de la película (`TELA`, igual que `tela()` en `cine.py`): arrugas suaves de unos 4 cm y desgaste a parches. Con bultos de un centímetro parecía cuero.
       - La manga se desvanece hacia el codo por la dirección real de cada antebrazo. Con un eje fijo del modelo quedaba un corte recto.
     - `src/apoyo.js`: en la tarjeta gráfica, la carne y la ropa se aplanan contra el piso. La piel dentro de la media no cede: asomaba por debajo en el caso 3. Las orejas tampoco: aplanadas, su borde quedaba arrugado.
@@ -121,6 +124,7 @@ Simulador educativo en español para adiestramiento comunitario. Lo desarrolla l
     | Baja | 2.0 | 2.0 | 2.9 |
 
     - De los 13 ms de la vista general en alta: persona 5, cuarto 3.3, efectos 2.4 y lo fijo de dibujar en una textura 2.2.
+    - Después de esa medida se suavizó la piel de la cabeza y las manos: suma en alta unos 0.5 ms en la vista general, 0.9 en la cara y 1.4 con las compresiones.
     - Carga, desde "Comenzar" hasta ver la escena, con la página recién abierta: 4.5 s en el baño, 4.4 en la sala, 6.5 en el callejón y 4.8 en el cuarto (la versión anterior: 3.3, 3.2, 5.1 y 3.3). El tiempo de más es suavizar las mallas y compilar los shaders. Los casos siguientes, sin recargar, tardan de 1.4 a 3.5 s.
     - Los materiales horneados no calculan luces directas (`#undef RE_Direct` en `oscurecerHorneado`): el resultado se descartaba.
     - La oclusión guarda la profundidad de su punto en la misma textura. El desenfoque no se calcula donde está la persona.
@@ -170,6 +174,7 @@ Simulador educativo en español para adiestramiento comunitario. Lo desarrolla l
     - Antes del charco (`animarArcada`, tiempos en `ARCADA`): la persona abre la boca (clave `jawOpen` hasta 0.55, en piel, dientes, lengua, cejas y pelo), se ven los dientes y se estiran hilos de saliva entre los labios (`modelos/saliva.glb`). A los 2.2 s la saliva se desvanece y aparece el charco; la boca se cierra a los 4.5 s.
       - Lo pidió la persona a cargo: primero la saliva, unos segundos después el vómito. Solo cambia lo que se ve. El motor, los tiempos de `vomitAt` y los textos no cambian, y la interfaz no dice nada sobre la saliva.
       - La cámara va a la boca (`vistaBoca`) y vuelve a la vista que había a los 3.8 s. Con movimiento reducido la cámara no se mueve y la boca y la saliva quedan quietas, ya abiertas, hasta el charco.
+      - Si la persona está cambiando de posición (ponerla de lado y el vómito pueden llegar con la misma decisión), la secuencia espera a que termine de girar. Antes la cámara iba a donde estaba la boca y el brazo le pasaba por delante.
       - `medirBoca` ubica la saliva en cada personaje, una vez por modelo y en reposo: busca los labios con la máscara de cianosis (r) y el de abajo es el que se mueve con `jawOpen`. La saliva se cuelga del hueso `head` y sigue las poses.
       - Cada cuadro pasa de una clave de forma de la saliva a la siguiente (`SALIVA.cuadros`) mientras se abre la boca.
       - `?arcada=1.5` en la dirección deja la secuencia quieta en ese segundo (capturas, talleres), como `?nalox=`. `Scene3D.boca()` es de solo lectura, para pruebas y diagnóstico.
@@ -182,7 +187,7 @@ Simulador educativo en español para adiestramiento comunitario. Lo desarrolla l
       - La luz directa no se refleja en vivo sobre el cuarto: ya está en el horneado y salía como una mancha blanca en las losetas. Debajo del cuerpo también se apagan los reflejos. El cuarto se dibuja un poco menos saturado que la persona (0.82).
     - Cámara (`seguirCamara` en `scene.js`, diciembre de 2026): los controles mueven `libre` y `cam`, la que dibuja, la sigue sin salirse del cuarto (`CUARTO`). Si una pared o un mueble (`MUEBLES`, cajas medidas de `generar_escenarios.py`) tapa a la persona, sube por encima; si ni así cabe, se acerca. Al mover un mueble grande en Blender hay que actualizar su caja.
       - Vistas: `wide`, `chest` (pecho, solo en el árbol) y `face`. `moverCamara({ girar, acercar })` es para los botones.
-      - Después de la naloxona o de la arcada la cámara vuelve a donde la persona la tenía (`guardarVista`). La animación de la naloxona se corta si la persona cambia de posición. Con movimiento reducido los cambios de vista son de una vez.
+      - Después de la naloxona o de la arcada la cámara vuelve a donde la persona la tenía (`guardarVista`), salvo que mientras tanto haya escogido otra vista o usado los botones de la cámara (`soltarCamara`). Si la segunda dosis llega cuando la cámara todavía está junto a la boca, pasa a la mano. La animación de la naloxona se corta si la persona cambia de posición. Con movimiento reducido los cambios de vista son de una vez.
       - En pantallas táctiles, deslizar hacia arriba o abajo sobre la escena mueve la página (`touch-action: pan-y`), hacia los lados gira y con dos dedos acerca e inclina.
     - Luz de entorno: la del propio cuarto (`entornoDe` en `iluminacion.js`, una vez por caso, con menos de la mitad de su color para que el piso de madera no tiña la piel). Mientras carga el cuarto, la genérica de three (`RoomEnvironment`).
     - Cianosis: la piel se multiplica por un tinte gris azulado y un shader (`cyanosisShader`) lleva labios y uñas a un morado de la misma claridad que tenían, con menos fuerza en la orilla, y enfría los dedos. Usa las máscaras del color de vértice (r = labios, g = uñas, b = falanges de los dedos).
