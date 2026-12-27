@@ -103,7 +103,9 @@ fieldset.panel legend { font-weight: 600; color: var(--navy); padding: 0 6px; }
 @media (hover: hover) { .camaras button:hover { background: var(--sky-soft); } }
 .camaras button[aria-pressed="true"] { background: var(--navy); color: #fff; }
 .camaras .mover { display: flex; gap: 6px; margin-left: auto; }
-.camaras .mover button { padding: 0; display: grid; place-items: center; }
+.camaras .sonido { display: flex; gap: 6px; align-items: center; }
+.camaras .sonido input { width: 92px; height: 44px; margin: 0; accent-color: var(--navy); cursor: pointer; }
+.camaras .mover button, .camaras .sonido button { padding: 0; display: grid; place-items: center; }
 .camaras svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 /* Pantalla completa: la escena y las opciones, sin el resto de la página. */
 .sim-arbol:fullscreen { width: 100%; margin: 0; padding: 12px 16px; overflow: auto; background: var(--bg); }
@@ -216,6 +218,9 @@ fieldset.panel legend { font-weight: 600; color: var(--navy); padding: 0 6px; }
   .barra .pausar { border-radius: 999px; }
   .escena3d, .sim-arbol:fullscreen .escena3d { width: 100%; margin-inline: 0; aspect-ratio: auto; height: calc(100vh - 118px); height: calc(100svh - 118px); min-height: 150px; max-height: none; border-radius: 14px; border-inline: 1px solid var(--line); }
   .camaras button { padding-inline: 12px; }
+  /* El sonido va sobre la escena, abajo a la izquierda: en una tercera fila de la barra quedaba fuera de la pantalla. */
+  .camaras .sonido { position: absolute; z-index: 6; left: 8px; top: calc(max(100vh - 118px, 150px) - 52px); top: calc(max(100svh - 118px, 150px) - 52px); border-radius: 999px; background: rgba(255, 255, 255, .94); }
+  .camaras .sonido input { margin-right: 14px; }
 }
 
 /* Dentro de un marco que toma la altura de la página (main.tsx): ahí el alto de la ventana es el de la propia página. */

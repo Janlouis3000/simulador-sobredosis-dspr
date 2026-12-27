@@ -4,6 +4,7 @@
 // Si no hay WebGL o la escena no carga, el componente no muestra nada y el simulador sigue igual con la lista.
 import { useEffect, useRef, useState } from 'react';
 import type { CaseId } from '../../engine';
+import { encender, haySonido } from '../../sonido.js';
 import type { EstadoEscena } from '../estadoEscena';
 import { useT } from '../idioma';
 import { MINIATURAS } from '../miniaturas';
@@ -43,6 +44,8 @@ interface Escena {
   /** Dos dedos en el cuello, hasta la próxima decisión (con movimiento reducido no hace nada). */
   tomarPulso(): void;
   darNaloxona(fijo?: number): void;
+  /** Le pasa a `f` cada cuadro que se dibuja, para el sonido (sonido.js). */
+  escuchar(f: ((cuadro: unknown) => void) | null): void;
   /** Deja de dibujar (al salir del caso); init() vuelve a empezar. */
   pausar(): void;
 }
@@ -65,7 +68,12 @@ interface Props {
    */
   revisa: Revisa | null;
   haciendo?: string;
+  /** En pausa o sin tiempo: el sonido se calla. */
+  callado: boolean;
 }
+
+/** Volumen con que empieza el sonido (0 a 100). No se guarda: el simulador no usa cookies ni almacenamiento. */
+const VOLUMEN = 70;
 
 /**
  * Si los modelos no terminan de cargar en este tiempo, se quita "Preparando la escena…" y se ve lo que haya
@@ -76,7 +84,7 @@ const ESPERA_MAXIMA_MS = 12_000;
 const FUNDIDO_MS = 400;
 const movimientoReducido = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 
-export function Escena3D({ motor, estado, lugar, descripcion, revisa, haciendo }: Props) {
+export function Escena3D({ motor, estado, lugar, descripcion, revisa, haciendo, callado }: Props) {
   const { t } = useT();
   const lienzo = useRef<HTMLDivElement>(null);
   const api = useRef<Escena | null>(null);
@@ -145,6 +153,27 @@ export function Escena3D({ motor, estado, lugar, descripcion, revisa, haciendo }
     if (revisa.unas) api.current?.mirarUnas();
   }, [revisa, lista]);
 
+  // Sonido: apagado al entrar. El toque crea el audio y baja los archivos (sonido.js); antes no se crea ni se baja nada.
+  const sonido = useRef<ReturnType<typeof encender> | null>(null);
+  const [suena, setSuena] = useState(false);
+  const [volumen, setVolumen] = useState(VOLUMEN);
+  const alternarSonido = () => {
+    if (sonido.current) { sonido.current.apagar(); sonido.current = null; setSuena(false); return; }
+    try { sonido.current = encender(motor, volumen); setSuena(true); } catch { /* el navegador no da más audio: todo sigue igual */ }
+  };
+  useEffect(() => {
+    if (!suena || !lista) return;
+    api.current?.escuchar((c) => sonido.current?.cuadro(c));
+    return () => api.current?.escuchar(null);
+  }, [suena, lista]);
+  useEffect(() => {
+    const revisar = () => sonido.current?.callar(callado || document.hidden);
+    revisar();
+    document.addEventListener('visibilitychange', revisar);
+    return () => document.removeEventListener('visibilitychange', revisar);
+  }, [suena, callado]);
+  useEffect(() => () => { sonido.current?.apagar(); sonido.current = null; }, [motor]);
+
   // Pantalla completa de toda la simulación (la escena y las opciones). El iPhone no la ofrece: ahí no sale el botón.
   const marco = useRef<HTMLDivElement>(null);
   const [completa, setCompleta] = useState(() => document.fullscreenElement !== null); // reiniciar el caso no la quita
@@ -189,6 +218,17 @@ export function Escena3D({ motor, estado, lugar, descripcion, revisa, haciendo }
           </button>
         )}
       </span>
+      {haySonido() && (
+        <span className="sonido">
+          <button type="button" aria-label={t(suena ? 'sonido.silenciar' : 'sonido.activar')} title={t(suena ? 'sonido.silenciar' : 'sonido.activar')} onClick={alternarSonido}>
+            <Trazo d={suena ? 'M4 9v6h4l5 4V5L8 9H4M16.5 9a4 4 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11' : 'M4 9v6h4l5 4V5L8 9H4M17 9.5l5 5M22 9.5l-5 5'} />
+          </button>
+          {suena && (
+            <input type="range" min={0} max={100} step={5} value={volumen} aria-label={t('sonido.volumen')} aria-valuetext={`${volumen} %`}
+              onChange={(e) => { const v = Number(e.target.value); setVolumen(v); sonido.current?.volumen(v); }} />
+          )}
+        </span>
+      )}
     </div>
     </div>
   );

@@ -131,6 +131,7 @@ export function Simulacion({ ctx, partida, setPartida, onSegundo, onReiniciar, o
         descripcion={t('escena.alt', { lugar: t(ctx.caso.lugarKey), posicion: t(`escena.pos.${pose}`) })}
         revisa={revisa}
         haciendo={anim === 'none' ? undefined : t(`escena.haciendo.${anim}`)}
+        callado={pausado || tiempo.agotado}
       />
       <div className="sim-col" ref={columna}>
       {ultima && <p className="escogio">{t('practica.elegiste', { opcion: textoDecision(ctx, ultima, t).opcion })}</p>}

@@ -14,7 +14,7 @@ import { aLoLargo, colorPromedio, emparejarPesos, escogerPiezas, fosasNasales, m
 import { crearPosproceso } from './posproceso.js';
 import { crearSombraContacto, oscurecerHorneado } from './sombraContacto.js';
 import { arrastro, crearTurnos, DESDE_LA_CABEZA, ENTRADA, vistaFija } from './camara.js';
-import { avanceParte, compresion, duracionCambio, jadeo, minimoTiron, parpadeo, resorte, respiracion, respiracionDeRescate, tipoDeCambio } from './movimiento.js';
+import { avanceParte, compresion, duracionCambio, jadeo, minimoTiron, parpadeo, resorte, respiracion, respiracionDeRescate, sacudida, tipoDeCambio } from './movimiento.js';
 import { cabello, cabelloSimple, cejas, desvanecer, detalleFino, granoFino, hilosDeSaliva, oscuroDePelo, pielViva, pliegues, ponerRevelado, porEncima, tipoDeGrano } from './detalle.js';
 import { colocar, crearMano, enMomento, medirContactos } from './manos.js';
 import { crearMascarilla } from './mascarilla.js';
@@ -30,6 +30,7 @@ let nivel = PEDIDO ?? 'alta', CALIDAD = NIVELES[nivel];
 export const Scene3D = (() => {
   let R, scene, cam, libre, controls, clock, person, props = {}, ready = false, setGroup = null;
   let contenedor = null, observador = null; // dónde está el lienzo ahora
+  let oyente = null; // quien recibe cada cuadro para ponerle sonido (escuchar)
   let nalox = null; // animación de la naloxona en curso
   let naloxEspera = null; // { fijo }: se dio la dosis mientras la persona todavía cambiaba de posición
   let arcada = null; // boca abierta y saliva antes del charco (animarArcada)
@@ -2423,6 +2424,9 @@ vec2 pupila(vec2 uv, vec2 c) {
     if (arcada) arcada.tReal = state.t - arcada.t0;
     const ta = !arcada ? -1 : ARCADA_FIJA ?? (arcada.sostenida ? Math.min(arcada.tReal, ARCADA.charco - 0.3) : arcada.tReal);
     animarArcada(ta, dt);
+    // Con cada arcada la cabeza y el cuello se sacuden (así el sonido no sale de una persona quieta).
+    const arqueo = ta >= 0 && ta < ARCADA.charco && ARCADA_FIJA === null ? sacudida(arcada.tReal) : 0;
+    if (arqueo && !movimientoReducido()) { sumarGiro('neck', 4 * arqueo); sumarGiro('head', 5 * arqueo); }
     const vomito = ta >= ARCADA.charco;
     if (vomito && !props.vomit.visible) placeVomit();
     props.vomit.visible = vomito;
@@ -2433,6 +2437,12 @@ vec2 pupila(vec2 uv, vec2 c) {
     animarManos();
     if (naloxEspera && !cambio) darNaloxona(naloxEspera.fijo);
     if (nalox) animarNaloxona();
+    // Lo que se acaba de poner en este cuadro, para el sonido (sonido.js). Sin sonido no cuesta nada.
+    oyente?.({ dt, amp, sq, sonido: state.sonido, sacudida: arqueo, charco: vomito, boca: ta >= 0 && ta < ARCADA.cierra,
+      modo: state.anim === 'breaths' ? 'rescate' : jadea ? 'jadeo' : !state.arrest && state.rr >= 0.8 ? 'propia' : 'nada',
+      despierta: state.cons === 3, agit: state.agit, telefono: state.phone, dosis: state.dosisAplicadas, reducido: movimientoReducido(),
+      nalox: nalox && nalox.fijo == null ? (state.t - nalox.t0) / nalox.dur : null, gesto: targets._name === 'sitting' ? conducta.id : null,
+      cerca: 1 - THREE.MathUtils.smoothstep(cam.position.distanceTo(controls.target), 0.5, 1.8) });
     // Cámara
     if (camGoal) {
       const T = camGoal.tiempo ?? 0.42;
@@ -2572,12 +2582,15 @@ vec2 pupila(vec2 uv, vec2 c) {
     siguientes = [{ t: state.t + 3, va: mano }, { t: state.t + 6.5, va: () => setView('face') }];
   }
 
+  /** Cada cuadro de la escena se le pasa a `f` (ver crearSeguidor en sonido.js). Con null, deja de pasarse. */
+  function escuchar(f) { oyente = f; }
+
   // Al salir del caso el lienzo ya no está en la página: sin esto el renderer seguía dibujando (con sombras) en el
   // menú y en el informe. También suelta la memoria de video: con los cuatro casos seguidos se juntaban 520 MB de texturas.
   // init() lo vuelve a encender, y three sube otra vez lo que se use. La luz de entorno (textura dibujada) se conserva.
   function pausar() {
     if (!R) return;
-    R.setAnimationLoop(null);
+    R.setAnimationLoop(null); oyente = null;
     soltar(scene);
   }
   /** Libera la memoria de la tarjeta gráfica que ocupa un objeto con todo lo que cuelga de él. Si se vuelve a mostrar, three la pide otra vez. */
@@ -2619,5 +2632,5 @@ vec2 pupila(vec2 uv, vec2 c) {
   const reposo = () => Object.fromEntries(Object.entries(person?.reposo ?? {}).map(([k, m]) => [k, [...m.elements]]));
   const utileria = () => ({ mano: props.mano, ...kit(), telefono: props.phone, manosRCP: person?.hands });
 
-  return { init, update, dibujado, esqueleto, reposo, utileria, setView: verVista, mirar, dejarDeMirar, moverCamara, entrada, prepare, checkPupils, mirarUnas, tomarPulso, darNaloxona, charco, boca, ayuda, pausar, get view() { return turnos.vista; } };
+  return { init, update, dibujado, esqueleto, reposo, utileria, setView: verVista, mirar, dejarDeMirar, moverCamara, entrada, prepare, checkPupils, mirarUnas, tomarPulso, darNaloxona, charco, boca, ayuda, pausar, escuchar, get view() { return turnos.vista; } };
 })();

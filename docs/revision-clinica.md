@@ -63,3 +63,23 @@ Además:
 
 - **Asuntos Legales:** el transporte de una menor de edad que no quiere ir al hospital, y las páginas de privacidad y términos.
 - **Sin capacitación en CPR (caso 3):** decidir si el resultado debe seguir siendo "posible daño cerebral" con las mejores respuestas. Hoy enseña el valor de las respiraciones de rescate.
+
+## 5. Falta confirmar: lo que se oye
+
+El sonido se añadió el 27 de diciembre de 2026. Está apagado al entrar y se activa con un botón. Sigue el movimiento de la escena y dice lo mismo que el texto de "Lo que se observa"; no cambia los tiempos, las reglas ni los desenlaces.
+
+**Nadie del equipo clínico lo ha escuchado todavía.** Se revisaron la duración, el volumen y las frecuencias con números, y eso no dice si suena como en la realidad. Hay que escucharlo con audífonos y con la bocina de un teléfono.
+
+| Sonido | Cuándo se oye | De dónde salió | Qué hay que confirmar |
+|---|---|---|---|
+| Ronquido | Boca arriba con las vías aéreas cerradas, cuando el texto dice "Ronca fuerte o hace ruido de gárgara" | Generado con IA | Que suene a vías aéreas obstruidas y no a alguien dormido |
+| Gorgoteo | Una de cada tres respiraciones de quien ronca, y cuando el texto dice "Tos y gorgoteo" | Generado con IA | Que se reconozca como líquido en la garganta, y que convenga alternarlo con el ronquido |
+| Jadeo agónico | Con cada jadeo que se ve | Generado con IA | Que no se confunda con una respiración normal: es lo que decide si se verifica el pulso |
+| Arcada, vómito y tos | Con la sacudida, con el charco y si aspiró el vómito | Generados con IA | Que se reconozcan sin resultar excesivos |
+| Aire al respirar | Con el movimiento del pecho; más suave si es "Respiración muy débil" y más fuerte si despierta agitada | Hecho con código | Que la respiración débil se distinga de la normal |
+| Paro | Nada: no se oye respirar | | |
+| Respiración de rescate y compresiones | Con la mascarilla y al bajar el pecho | Hechos con código | Que no enseñen un ritmo o una fuerza que no son |
+| Llamada al 9-1-1, clic y rocío de la naloxona | Al llamar y al bajar el émbolo | Hechos con código | |
+| Sorbo de nariz | Al frotarse la nariz después de la naloxona | Hecho con código | |
+
+La inteligencia artificial solo recibió una descripción en inglés de cada sonido. No se usó la voz ni la grabación de ninguna persona.

@@ -52,6 +52,14 @@ export function jadeo(t, cada = 7) {
   return x < 1.1 ? 1 - minimoTiron((x - 0.28) / 0.82) : 0;
 }
 
+// Arcada: el cuerpo se sacude un momento (0 a 1) cuando ya abrió la boca, y otra vez cada `cada` segundos mientras no vomita.
+export function sacudida(t, cada = 5) {
+  if (!(t >= 0)) return 0;
+  const x = (t % cada) - 0.85;
+  if (x < 0 || x > 0.95) return 0;
+  return x < 0.25 ? minimoTiron(x / 0.25) : 1 - minimoTiron((x - 0.25) / 0.7);
+}
+
 // Respiración de rescate: 1 s para que el pecho suba, y baja solo. Una cada 5 s.
 export function respiracionDeRescate(t, cada = 5) {
   const x = ((t % cada) + cada) % cada;

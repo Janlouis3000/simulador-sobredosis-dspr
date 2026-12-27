@@ -63,6 +63,8 @@ El foco va al título de cada pantalla menos en `sim` y `repaso`, que ponen el f
 - Al desmontar (salir del caso o reiniciar): `vivo = false`, se cancelan los dos temporizadores y se llama `Scene3D.pausar()` (deja de dibujar y suelta la memoria de video del caso).
 - **Dosis vista** (`dosisVistas`): cuando `dosisAplicadas` (dosis que entraron, `f > 0`) sube y no hay movimiento reducido, se llama `darNaloxona()`. Una dosis perdida en el aire sube `dosesUsed` pero no se anima. Si la dosis se dio mientras la escena aún cargaba, la animación se ve al quedar lista la escena, posiblemente todavía bajo la cortina. Es solo visual.
 
+- **Sonido** (`src/sonido.js`): `apagado → encendido ⇄ callado → apagado`. Encender crea el `AudioContext` dentro del toque, baja los archivos y se engancha a la escena (`Scene3D.escuchar`). Callado (pausa, tiempo agotado o pestaña escondida) baja el volumen y suspende el contexto; al volver, el seguidor empieza de nuevo para que no suene lo que pasó mientras tanto. Apagar, reiniciar o salir del caso cierra el contexto.
+
 ### 1.5 Cómo usar la naloxona, en el menú y en el informe (`src/arbol/componentes/DemoNaloxona.tsx`)
 
 - Estado `i` (paso), `voz` (narración) y `repeticion`.
