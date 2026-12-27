@@ -143,6 +143,9 @@ fieldset.panel legend { font-weight: 600; color: var(--navy); padding: 0 6px; }
 .decisiones summary { cursor: pointer; font-weight: 700; color: var(--navy); min-height: 44px; display: flex; align-items: center; }
 .decisiones .checklist { margin-top: 10px; }
 .informe { display: grid; gap: 16px; }
+.informe .panel > p + .lessons, .informe .panel > .lessons + p { margin-top: 10px; }
+.fuentes-dano { margin-top: 8px; font-size: .85rem; color: var(--muted); }
+.fuentes-dano a { color: var(--navy); }
 .tiempos { display: grid; grid-template-columns: auto auto; gap: 6px 16px; margin: 0; }
 .tiempos dd { margin: 0; font-weight: 600; }
 .acciones-fin { gap: 10px; }

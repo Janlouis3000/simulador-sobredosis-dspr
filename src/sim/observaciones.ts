@@ -63,7 +63,7 @@ export function obsPupilas(s: Sim): Observacion {
 }
 
 export function obsColor(s: Sim): Observacion {
-  if (s.o2 < 75) return { t: s.t, clave: 'obs.color.morado' };
+  if (s.o2 < CLINICA.oxigenoMorado) return { t: s.t, clave: 'obs.color.morado' };
   if (s.o2 < 88) return { t: s.t, clave: 'obs.color.palido' };
   return { t: s.t, clave: 'obs.color.normal' };
 }

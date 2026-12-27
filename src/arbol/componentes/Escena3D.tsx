@@ -8,9 +8,11 @@ import type { EstadoEscena } from '../estadoEscena';
 import { useT } from '../idioma';
 import { MINIATURAS } from '../miniaturas';
 
-type Vista = 'wide' | 'chest' | 'face';
-const VISTAS: { v: Vista; clave: string }[] = [
+type Vista = 'wide' | 'chest' | 'face' | 'legs';
+// Las piernas, solo en el caso de las úlceras (xilazina): en la vista general casi no se leen.
+const VISTAS: { v: Vista; clave: string; solo?: CaseId }[] = [
   { v: 'wide', clave: 'escena.vista_general' }, { v: 'chest', clave: 'escena.pecho' }, { v: 'face', clave: 'escena.cara' },
+  { v: 'legs', clave: 'escena.piernas', solo: 'xilazina' },
 ];
 // Botones de la cámara: lo mismo que arrastrar y pellizcar, para el teclado y para quien no puede arrastrar (WCAG 2.5.7).
 const MOVER: { clave: string; m: { girar?: number; acercar?: number }; dibujo: string }[] = [
@@ -174,7 +176,7 @@ export function Escena3D({ motor, estado, lugar, descripcion, revisa, haciendo }
     </div>
     {/* Debajo de la escena, no encima: en el teléfono tapaba a la persona. */}
     <div className="camaras" role="group" aria-label={t('escena.camara')}>
-      {VISTAS.map(({ v, clave }) => (
+      {VISTAS.filter(({ solo }) => !solo || solo === motor).map(({ v, clave }) => (
         <button key={v} type="button" aria-pressed={vista === v} onClick={() => ver(v)}>{t(clave)}</button>
       ))}
       <span className="mover">

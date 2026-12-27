@@ -1531,7 +1531,7 @@ vec2 pupila(vec2 uv, vec2 c) {
       cambio = null; applyPoseInstant();
       // La cara y el pecho ya están en su lugar. La vista general sube si la persona se sentó, salvo que quien usa el
       // simulador haya movido la cámara.
-      if ((turnos.vista === 'face' || turnos.vista === 'chest' || !turnos.movida) && (!turnos.turno || turnos.turno === 'revisar')) setView(turnos.vista);
+      if ((['face', 'chest', 'legs'].includes(turnos.vista) || !turnos.movida) && (!turnos.turno || turnos.turno === 'revisar')) setView(turnos.vista);
       return;
     }
     for (const k of Object.keys(desde)) enCamino(person.J[k].quaternion, desde[k], paso[k], targets[k], avanceParte(tipo, k, u));
@@ -2334,6 +2334,10 @@ vec2 pupila(vec2 uv, vec2 c) {
       target = person.J.chest.getWorldPosition(new THREE.Vector3());
       if (person.J.spine_01) target.lerp(person.J.spine_01.getWorldPosition(new THREE.Vector3()), 0.6);
       pos = target.clone().add(new THREE.Vector3(0.95, 0.27, 0.22));
+    } else if (v === 'legs') {
+      // De la rodilla al tobillo, desde arriba y del lado de la cámara: las úlceras del caso 3.
+      target = ['kneeL', 'kneeR', 'ankleL', 'ankleR'].reduce((s, h) => s.add(person.J[h].getWorldPosition(new THREE.Vector3())), new THREE.Vector3()).multiplyScalar(0.25);
+      pos = target.clone().add(new THREE.Vector3(0.72, 0.62, 0.2));
     } else [pos, target] = enMetros(vistaFija(targets?._name, casoActual));
     irA(pos, target, instant || movimientoReducido());
   }

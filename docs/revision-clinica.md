@@ -1,12 +1,53 @@
-# Pendiente de revisión clínica
+# Revisión clínica
 
-Lista para el equipo de prevención y quien revise el contenido clínico. Se hizo el 27 de diciembre de 2026, al revisar el simulador completo. **Nada de lo que sale aquí se cambió**: son textos, reglas o posiciones que necesitan una decisión del equipo, con su fuente.
+Lista para el equipo de prevención y quien revise el contenido clínico. Se hizo el 27 de diciembre de 2026, al revisar el simulador completo. Ese mismo día la persona a cargo del proyecto decidió tres puntos (sección 1) y pidió que se resolvieran los demás para completar el producto (secciones 2 y 3).
+
+**Todo lo que cambió sigue necesitando la revisión clínica del equipo.** Lo que falta por confirmar está en la sección 4.
 
 Al resolver un punto, anote aquí la decisión y la fecha, y cite la fuente en el commit.
 
-## 1. Lo que se ve en la escena
+## 1. Decidido por la persona a cargo (27 de diciembre de 2026)
 
-Posiciones y utensilios que se añadieron o corrigieron en diciembre de 2026. Son solo visuales: no cambian los tiempos, las reglas ni los desenlaces.
+| Decisión | Cómo quedó | Fuente |
+|---|---|---|
+| Las vías aéreas se abren **antes** de la naloxona | En todas las rutas, también durante el CPR. Si se escoge dejarla como está, el personal del 9-1-1 pide abrirlas primero y no se sigue sin hacerlo. En el CPR se abren en el mismo paso de la naloxona, sin sumar otra pausa. | Protocolo DSPR, paso 3 antes de los pasos 4 a 6. [MedlinePlus, "Naloxone Nasal Spray"](https://medlineplus.gov/druginfo/meds/a616003.html): boca arriba y con la cabeza hacia atrás. [OMS, "Opioid overdose"](https://www.who.int/news-room/fact-sheets/detail/opioid-overdose): manejo de las vías aéreas, ayudar a respirar y naloxona |
+| Explicar por qué hubo daño cerebral aunque se tomaron las mejores decisiones | El informe tiene una sección nueva, "¿Por qué quedó con posible daño cerebral?". Dice lo que pasó en esa partida, con sus números (`src/sim/dano.ts`). | [MedlinePlus, "CPR – adult and child after onset of puberty"](https://medlineplus.gov/ency/article/000013.htm): sin oxígeno, el daño cerebral permanente empieza a los 4 minutos. [CDC, "5 Things to Know About Naloxone"](https://www.cdc.gov/overdose-prevention/reversing-overdose/about-naloxone.html). [Winstanley y otros, 2021](https://doi.org/10.1016/j.drugalcdep.2021.108838), revisión sistemática |
+| Verificar el pulso es importante porque ahí se decide si se da CPR | Lo dicen el informe, las instrucciones, el objetivo del caso y la página del CPR. Dentro del caso no se explica, para no dar pistas. La regla no cambió. | Decisión del equipo del 23 de diciembre de 2026 |
+
+El caso 4 con las mejores respuestas, y el caso 3 sin capacitación en CPR, siguen terminando en "posible daño cerebral". No se tocó el motor: ahora se explica.
+
+## 2. Resuelto por encargo de la persona a cargo
+
+Son decisiones que se tomaron para completar el producto. Conviene que el equipo las confirme.
+
+| Punto | Cómo quedó | Por qué |
+|---|---|---|
+| Segunda dosis en "Hallazgo tardío" | Durante el CPR se puede dar otra dosis si pasaron 3 minutos y queda un dispositivo | Es el mismo criterio de los demás casos. MedlinePlus: otra dosis en la otra fosa nasal, cada 2 a 3 minutos |
+| Segundos de una práctica con el dispositivo perdido | Cuentan en el tiempo del caso | Se perdían del reloj: era un error |
+| Los dos dispositivos perdidos | Se vigila de lado; ya no se esperan 3 minutos por un efecto que no va a llegar | Ninguna dosis entró |
+| Volver a preguntar cómo ponerla cuando ya está de lado | Ya no se pregunta | Era un error |
+| Transporte de una menor de edad (caso 2) | No se pregunta: quien ayuda se queda con ella hasta que llega la ambulancia | "La decisión es de la persona" puede no aplicar igual a una menor. No se escribió contenido legal. Se cambia con `menorDeEdad` en `casos.ts` |
+| "No dejarla sola" en el informe | Cuenta como hecho si no se fue | El informe podía decir lo contrario |
+| "Ponerla de lado" en los casos 3 y 4 | Cuenta si se hizo | No aparecía |
+| Apoyo sin capacitación en CPR | "Le mantuvo abiertas las vías aéreas y siguió las instrucciones del personal del 9-1-1", en vez de "ayudó a respirar" | Es lo que se hizo |
+| El CPR en los casos 1 a 3 | Es una acción crítica si hubo paro | No aparecía |
+| "La mano bajo la mejilla" | "Con la rodilla de arriba doblada y la cabeza hacia atrás" | Es lo que se ve en la escena y lo que dice [MedlinePlus, "Unconsciousness – first aid"](https://medlineplus.gov/ency/article/000022.htm) |
+| Respiraciones en la página del CPR | Si hay mascarilla para CPR, se sopla por ella; si no, boca a boca | La escena muestra la mascarilla y la página ya pedía usar una barrera |
+| Otros textos | "Vías aéreas" en todas partes, el botón "Pecho y abdomen" en el tutorial, y frases que daban por hecho algo que no siempre pasó | Que cada texto diga lo mismo que la escena |
+| Úlceras del caso 3 | Botón "Piernas" para verlas de cerca, solo en ese caso | En la vista general casi no se leían |
+
+## 3. Se dejó como estaba
+
+| Punto | Por qué |
+|---|---|
+| En la página del CPR, el 9-1-1 va antes del pulso; en la simulación, si no respira, el pulso va antes de la llamada | Las dos cosas toman segundos y se pueden hacer a la vez con el teléfono en altavoz. Cambiar el orden pide una decisión del equipo. |
+| Nadie comprime mientras se practican los pasos de la naloxona | El texto ya dice que, si hay otra persona, la dé ella |
+| El efecto de la naloxona no se pasa con el tiempo | Hay que cambiar el motor y su calibración. El informe ya dice que dura de 20 a 90 minutos |
+| Verificar el pulso sin ser personal de salud | Decidido por la persona a cargo el 23 de diciembre de 2026. Se aparta de lo que la AHA recomienda al público |
+
+## 4. Falta confirmar: lo que se ve en la escena
+
+Posiciones y utensilios que se añadieron o corrigieron en diciembre de 2026. Son solo visuales: no cambian los tiempos, las reglas ni los desenlaces. Conviene compararlos con el manual de la AHA, que no se pudo leer desde aquí (el sitio no permite la consulta automática).
 
 | Qué | Cómo se ve hoy | Qué hay que confirmar | Fuente usada |
 |---|---|---|---|
@@ -16,42 +57,9 @@ Posiciones y utensilios que se añadieron o corrigieron en diciembre de 2026. So
 | Respiraciones de rescate | Mascarilla transparente, sostenida con las dos manos desde el lado de la persona | Uso de la mascarilla y cómo se sostiene | [Building Block Resolutions](https://buildingblockresolutions.com/mouth-to-mask-cpr/) y [Appropedia, "Pocket Mask Ventilation"](https://www.appropedia.org/Pocket_Mask_Ventilation) |
 | Compresiones | Brazos rectos, unos 12° hacia quien ayuda, con los hombros casi sobre las manos; el pecho baja de 50 a 52 mm (41 en las adolescentes) | Postura, inclinación de los brazos y profundidad que se ve en las adolescentes | [MedlinePlus, "CPR – adult and child after onset of puberty"](https://medlineplus.gov/ency/article/000013.htm) |
 
-También cambió cuándo se nota la cianosis: los labios y las uñas se ven morados cuando el texto lo dice (oxígeno menor de 88 y de 75, valores que ya estaban en `src/sim/observaciones.ts`), y el color cambia poco a poco.
+También cambió cuándo se nota la cianosis: los labios y las uñas se ven morados cuando el texto lo dice (oxígeno menor de 88 y de 75, valores que ya estaban en el simulador), y el color cambia poco a poco.
 
-El manual de la AHA no se pudo leer desde aquí (el sitio no permite la consulta automática). Conviene comparar estas cinco posiciones con ese manual.
+Además:
 
-## 2. Textos que no dicen lo mismo que la escena o que otro texto
-
-| Dónde | Qué dice | Qué pasa |
-|---|---|---|
-| `es-PR.json`, `op.recuperacion.de_lado` y `op.lateral.de_lado` | "…la mano bajo la mejilla" | En la escena la mano queda en el piso, delante de la barbilla, para dejar a la vista la boca y la nariz. |
-| `es-PR.json`, `op.esperar_dosis.esperar` | "Quedarse a su lado, en posición de rescate…" | También sale si la persona se quedó boca arriba. |
-| `es-PR.json`, `retro.hecho.posicion_lateral` | "La puso en posición de rescate cuando respiraba por su cuenta." | También sale cuando se veía "Respira muy lento: 3 respiraciones por minuto". |
-| `es-PR.json`, `retro.falta.apoyo_respiratorio` | "Mientras la naloxona hace efecto, ayude a respirar…" | También sale si nunca se dio naloxona. |
-| Página del CPR (`rcp.paso.respiraciones`) | Describe la respiración boca a boca | La escena muestra la mascarilla. La misma página ya pide usar una barrera, si la hay (`rcp.paso.seguridad`). |
-| Página del CPR (`PASOS_RCP` en `src/content/recursos.ts`) | El 9-1-1 va antes del pulso | En la simulación, si no respira, hay que verificar el pulso para poder seguir y llamar (`arbolV2.ts`, nodo `evaluar`). |
-| `src/content.js` (dos lecciones) e `index.html` (dos descripciones) | "vía aérea" | El folleto "Salva vidas" dice "vías aéreas". |
-| `es-PR.json`, `tutorial.paso.3` | El botón "Pecho" | El botón se llama "Pecho y abdomen". |
-
-## 3. Lo que cuenta el informe
-
-| Dónde | Qué pasa | Propuesta |
-|---|---|---|
-| `src/sim/retro.ts`, `hecha('no_dejar_sola')` | El informe puede decir "La persona no debe quedarse sola" aunque quien ayuda se quedó hasta el final. | Darla por hecha si no se fue: `return !['irse', 'dejar'].includes(p.fin ?? '');` |
-| `src/sim/retro.ts`, `aplica('posicion_lateral')` | En los casos 3 y 4 no cuenta "Ponerla de lado" aunque se haya hecho. | Añadir `\|\| p.acciones.includes('posicion_lateral')` |
-| `src/sim/arbol/arbolV2.ts`, `ventilar_antes.operador` | "Mantenerle la barbilla arriba…" cuenta como "Ayudó a la persona a respirar". | Decidir si mantener abiertas las vías aéreas basta para esa acción. |
-| `src/sim/casos/casos.ts`, casos 1 a 3 | El CPR no está entre las acciones críticas, aunque la persona haya entrado en paro. | Añadir `'rcp'`: ya se muestra solo si hubo paro. |
-
-Los dos primeros parecen errores del programa, no decisiones clínicas. No se corrigieron porque están en las reglas del caso (`src/sim`).
-
-## 4. Lo que ya estaba pendiente
-
-Sigue sin decidirse y está explicado en `CLAUDE.md`:
-
-- La vía aérea antes de la naloxona durante el CPR ("Pendiente de decisión clínica del DSPR").
-- La segunda dosis en "Hallazgo tardío", los segundos de una práctica con el dispositivo perdido y el efecto de la naloxona que se pasa ("Hallazgos de la auditoría").
-- El caso 3 sin capacitación en CPR, que termina en "posible daño cerebral" con las mejores respuestas.
-- El transporte de una menor de edad que no quiere ir al hospital (caso 2).
-- Durante el CPR, al escoger la naloxona nadie comprime mientras la persona practica los pasos (ya era así). Decidir si la escena o el texto deben decir que otra persona sigue comprimiendo.
-- Las úlceras del caso 3 solo se ven de lejos: no hay una vista de las piernas. Añadirla pide un botón nuevo, con su texto.
-- Verificar el pulso sin ser personal de salud: decidido por la persona a cargo el 23 de diciembre de 2026; se aparta de lo que la AHA recomienda al público.
+- **Asuntos Legales:** el transporte de una menor de edad que no quiere ir al hospital, y las páginas de privacidad y términos.
+- **Sin capacitación en CPR (caso 3):** decidir si el resultado debe seguir siendo "posible daño cerebral" con las mejores respuestas. Hoy enseña el valor de las respiraciones de rescate.

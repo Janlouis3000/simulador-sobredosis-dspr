@@ -9,8 +9,8 @@ const clave = z.string().min(3);
 const perfil = z.enum(['cpr_trained', 'basic_responder', 'unsure']);
 const accionCritica = z.enum(['comprobar_respuesta', 'evaluar_respiracion', 'verificar_pulso', 'llamar_911', 'naloxona', 'abrir_via_aerea', 'apoyo_respiratorio', 'rcp', 'posicion_lateral', 'vigilar', 'no_dejar_sola', 'segunda_dosis']);
 const clasificacion = z.enum(['responde', 'no_responde', 'respira_normal', 'respira_anormal', 'no_respira', 'acepta_transporte', 'rechaza_transporte']);
-const condicion = z.enum(['intervalo_dosis_cumplido', 'quedan_dispositivos', 'sin_dispositivos', 'falta_intervalo', 'sin_911', 'con_911', 'no_responde', 'sin_naloxona', 'dosis_extra_si_respira', 'dosis_extra_indicada', 'via_aerea_abierta',
-  'signos_criticos', 'no_respira_o_jadea', 'pulso_si_hace_falta', 'de_lado', 'boca_arriba', 'rcp_permitida']);
+const condicion = z.enum(['intervalo_dosis_cumplido', 'quedan_dispositivos', 'sin_dispositivos', 'falta_intervalo', 'sin_911', 'con_911', 'no_responde', 'sin_naloxona', 'naloxona_perdida', 'dosis_extra_si_respira', 'dosis_extra_indicada', 'via_aerea_abierta',
+  'signos_criticos', 'no_respira_o_jadea', 'pulso_si_hace_falta', 'de_lado', 'boca_arriba', 'menor_de_edad', 'rcp_permitida']);
 
 export const EsquemaOpcion = z.object({
   id,
@@ -52,6 +52,7 @@ export const EsquemaNodo = z.object({
   routes: z.partialRecord(clasificacion, id).optional(),
   omitirSi: condicion.optional(),
   omitirA: id.optional(),
+  saltos: z.array(z.object({ si: z.array(condicion).min(1), a: id }).strict()).optional(),
   requiere911: z.boolean().optional(),
   esPrimeraDosis: z.boolean().optional(),
   requiereRevisionClinica: z.boolean().optional(),
@@ -62,7 +63,7 @@ export const EsquemaArbol = z.object({
   inicio: id,
   nodes: z.array(EsquemaNodo).min(1),
   interrupciones: z.partialRecord(z.enum(['arrest', 'rosc', 'vomit', 'awake', 'ems', 'death', 'timeout', 'arcadas']), id),
-  reglas: z.object({ posicion: z.boolean().optional(), senalesVomito: z.boolean().optional(), efectosNaloxona: z.boolean().optional(), pulso: z.boolean().optional() }).strict().optional(),
+  reglas: z.object({ posicion: z.boolean().optional(), senalesVomito: z.boolean().optional(), efectosNaloxona: z.boolean().optional(), pulso: z.boolean().optional(), viaAerea: z.boolean().optional() }).strict().optional(),
 }).strict();
 
 export const EsquemaCaso = z.object({
@@ -80,6 +81,7 @@ export const EsquemaCaso = z.object({
   arbol: z.enum(['v1', 'v2']).optional(),
   signosCriticos: z.array(id).min(1).optional(),
   superficieFirme: z.boolean().optional(),
+  menorDeEdad: z.boolean().optional(),
 });
 
 const texto = z.string().min(1);

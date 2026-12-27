@@ -17,6 +17,9 @@ export const CLINICA: ClinicalConfig = {
       'Persona a cargo del proyecto (23 de diciembre de 2026): el pulso se verifica antes del CPR; si no respira o jadea pero tiene pulso, no se hace CPR, sino respiraciones de rescate',
       'AHA 2025, soporte vital básico en adultos: el personal de salud verifica el pulso durante no más de 10 segundos y, si no lo siente con claridad, empieza la RCP. A quien no es personal de salud no se lo pide',
       'Persona a cargo del proyecto (23 de diciembre de 2026): para estandarizar, la respiración y el pulso se verifican siempre, aunque la persona no sea personal de salud',
+      'Persona a cargo del proyecto (27 de diciembre de 2026): las vías aéreas se abren antes de la naloxona en todas las rutas; el pulso decide si se da CPR',
+      'MedlinePlus, "Naloxone Nasal Spray": boca arriba, con la cabeza hacia atrás; después, de lado; otra dosis en la otra fosa nasal',
+      'MedlinePlus, "CPR - adult and child after onset of puberty": sin oxígeno, el daño cerebral permanente empieza a los 4 minutos',
     ],
   },
 
@@ -39,6 +42,9 @@ export const CLINICA: ClinicalConfig = {
   // falta mucho oxígeno (engine.js, derived). Es solo lo que se describe: la ruta es la misma que si respira muy lento.
   jadeoMaxRpm: 2,
 
+  // Oxígeno (%) por debajo del cual se ven morados los labios y también las uñas: el mismo umbral de los signos de la v2.
+  oxigenoMorado: 75,
+
   // Segundos simulados de cada acción: los mismos de la v2, salvo los nuevos marcados.
   tiempos: {
     seguridadEscena: 5, // nuevo: el protocolo DSPR no incluye este paso. REQUIERE REVISIÓN CLÍNICA
@@ -52,6 +58,7 @@ export const CLINICA: ClinicalConfig = {
     respiracionesRescate: 60,
     // Nuevos del árbol v2 (fase 2, caso 1). REQUIEREN REVISIÓN CLÍNICA.
     mirarColor: 5, // mirar labios y uñas: lo mismo que mirar las pupilas
+    corregirViaAerea: 10, // la persona del 9-1-1 pide abrir las vías aéreas primero: tiempo perdido
     ponerBocaArriba: 10, // volver a ponerla boca arriba en el piso para la RCP
     explicarRiesgo: 30, // explicar con calma por qué se recomienda la evaluación médica
     respuestaIncorrectaTransporte: 10, // presionar, amenazar o sujetar: tiempo perdido

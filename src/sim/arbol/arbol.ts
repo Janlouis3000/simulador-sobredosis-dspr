@@ -98,7 +98,7 @@ const nodos: DecisionNode[] = [
     id: 'rcp', type: 'cpr_practice', promptKey: 'nodo.rcp.prompt',
     options: [
       // La RCP 30:2 incluye abrir la vía aérea para las 2 respiraciones: queda registrada sin otra pantalla que
-      // interrumpa la RCP. Las compresiones guiadas no la abren (ver "Pendiente de decisión clínica" en CLAUDE.md).
+      // interrumpa la RCP. Las compresiones guiadas no la abren: en el v2 se abre al dar la naloxona (rcp.naloxona).
       op('rcp', 'rcp_30_2', 'reevaluar', 'correcta', { perfiles: ['cpr_trained'], effects: { elapsedSeconds: T.rcp, accionMotor: 'cpr', abrirViaAerea: true, requiredActions: ['rcp', 'abrir_via_aerea'] } }),
       op('rcp', 'compresiones_guiadas', 'reevaluar', 'correcta', { perfiles: ['basic_responder', 'unsure'], effects: { elapsedSeconds: T.rcp, accionMotor: CLINICA.rutaBasica.accionMotorCompresionesGuiadas, requiredActions: ['rcp'] } }),
       // Todavía sin naloxona: darla rápido y volver a la RCP (si hay otra persona, que la dé ella).

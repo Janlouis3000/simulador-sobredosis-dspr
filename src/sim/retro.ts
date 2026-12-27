@@ -1,12 +1,13 @@
 // Retroalimentación final: distingue acciones críticas completadas, acciones a reforzar y lo que se practicó.
 // No es una puntuación. Todo sale de la partida (registro, acciones y estado del motor).
 import { outcome } from '../engine';
+import { explicarDano } from './dano';
 import type { AccionCritica, CaseDefinition, FeedbackItem, Partida, SimulationResult } from './tipos';
 
 /** Algunas acciones críticas solo aplican si la situación se dio. */
 function aplica(a: AccionCritica, p: Partida): boolean {
   switch (a) {
-    case 'posicion_lateral': return p.flags.includes('llego_lateral') || p.flags.includes('vomito_de_lado') || p.sim.vomitAt !== null;
+    case 'posicion_lateral': return p.flags.includes('llego_lateral') || p.acciones.includes(a) || p.flags.includes('vomito_de_lado') || p.sim.vomitAt !== null;
     case 'apoyo_respiratorio': return p.flags.includes('hubo_respiracion_anormal');
     case 'rcp': return p.flags.includes('hubo_paro');
     // Solo si no respiraba o jadeaba (o entró en paro).
@@ -17,7 +18,8 @@ function aplica(a: AccionCritica, p: Partida): boolean {
 
 function hecha(a: AccionCritica, p: Partida): boolean {
   if (a === 'posicion_lateral') return p.acciones.includes(a) || p.flags.includes('vomito_de_lado');
-  if (a === 'no_dejar_sola') return p.acciones.includes(a) && !['irse', 'dejar'].includes(p.fin ?? '');
+  // Se quedó, aunque el caso termine antes de escoger "quedarse": antes el informe podía decirle que no la dejara sola.
+  if (a === 'no_dejar_sola') return !['irse', 'dejar'].includes(p.fin ?? '');
   if (a === 'llamar_911') return p.sim.called911 !== null;
   return p.acciones.includes(a);
 }
@@ -39,7 +41,9 @@ export function calcularResultado(caso: CaseDefinition, p: Partida): SimulationR
   const reforzar: FeedbackItem[] = [];
   for (const a of caso.accionesCriticas) {
     if (!aplica(a, p)) continue;
-    if (hecha(a, p)) completadas.push({ id: a, textKey: `retro.hecho.${a}` });
+    // Sin capacitación, el apoyo es mantener abiertas las vías aéreas y seguir al personal del 9-1-1: no son respiraciones.
+    const guiado = a === 'apoyo_respiratorio' && p.perfil !== 'cpr_trained';
+    if (hecha(a, p)) completadas.push({ id: a, textKey: guiado ? 'retro.hecho.apoyo_guiado' : `retro.hecho.${a}` });
     else reforzar.push({ id: a, textKey: `retro.falta.${a}` });
   }
   // Decisiones incorrectas del árbol (sin repetir) y errores de técnica.
@@ -77,5 +81,7 @@ export function calcularResultado(caso: CaseDefinition, p: Partida): SimulationR
     transporte: p.flags.includes('declino_transporte_informada') ? 'declined_transport_after_informed_persuasion' : null,
     recordarKeys: caso.arbol === 'v2' && p.sim.doses.some((d) => d.f > 0)
       ? ['resultado.recordar.abstinencia', 'resultado.recordar.otras', 'resultado.recordar.duracion'] : [],
+    // Lo que faltó cuenta si tiene que ver con el oxígeno: ponerla de lado y no dejarla sola no alargan ese tiempo.
+    dano: desenlace === 'dano' ? explicarDano(p, reforzar.some((x) => x.textKey.startsWith('retro.falta.') && !['posicion_lateral', 'no_dejar_sola'].includes(x.id))) : null,
   };
 }

@@ -28,6 +28,7 @@ function destinos(n: DecisionNode): string[] {
   return [
     ...(n.next ? [n.next] : []),
     ...(n.omitirA ? [n.omitirA] : []),
+    ...(n.saltos ?? []).map((s) => s.a),
     ...(n.options ?? []).map((o) => o.next),
     ...Object.values(n.routes ?? {}).filter((x): x is string => Boolean(x)),
   ];

@@ -32,7 +32,9 @@ El foco va al título de cada pantalla menos en `sim` y `repaso`, que ponen el f
   - Vómito estando de lado: se resuelve solo y sigue al destino normal.
 - **Fin**: un nodo `outcome` pone `terminada = true` y `fin` (`ems`, `muerte`, `tiempo` o el que ya tenía).
 - **Diálogo al despertar**: `p.dialogo` se crea al entrar a un nodo `dialogue` y avanza con `responderDialogo` y `seguirDialogo`.
-- **Pendiente conocido, sin cambiar** (ver CLAUDE.md, hallazgos de la auditoría): si una dosis se desperdicia y queda otro dispositivo, `practicarNaloxona` devuelve la partida sin correr el motor. Los segundos de esa práctica (`sec`) no pasan en el reloj. Corregirlo cambia tiempos y desenlaces, así que necesita una decisión clínica.
+- **Dosis perdida**: si se desperdicia y queda otro dispositivo, `practicarNaloxona` corre el motor los segundos de esa práctica y se queda en el mismo nodo; un evento en esos segundos lleva al suyo. Sin dispositivos, se sigue sin naloxona (`naloxona_perdida`).
+- **Vías aéreas** (`reglas.viaAerea`, árbol v2): `practicarNaloxona` lanza un error si están cerradas. El árbol las abre antes en todas las rutas.
+- **Saltos** (`DecisionNode.saltos`): además de `omitirSi`, un nodo puede saltar a otro según varias condiciones; se usa el primero que se cumple.
 
 ### 1.3 Pantalla de la simulación (`src/arbol/componentes/Simulacion.tsx`)
 
@@ -94,7 +96,7 @@ El foco va al título de cada pantalla menos en `sim` y `repaso`, que ponen el f
 | `camGoal` | `null` / `{ pos, target, tiempo }` | `irA`, que usan `setView`, `entrada`, `checkPupils`, `mirarAyuda`, `darNaloxona` y la arcada; se borra al llegar o cuando la persona mueve la cámara | La cámara va con un resorte (`resorte`, `src/movimiento.js`): arranca y frena suave, igual con cualquier cantidad de cuadros por segundo. |
 | toma de entrada | sí / no | `Escena3D` llama a `entrada()` al quitar la cortina | Unos 4 segundos, del cuarto a la vista general. No sale con movimiento reducido, si la persona ya movió la cámara o si ya hay otra vista. |
 | `siguientes` (a dónde va después) | `[]` / lista de `{ t, va }` | `checkPupils` (del ojo a la cara a los 5 segundos) y `mirarUnas` (de la cara a la mano y de vuelta); `seguirMirando()` los cumple en `loop` | Se vacía con cualquier otro cambio de vista o si la persona mueve la cámara. Junto al ojo la cámara puede acercarse a 16 cm; en lo demás, a 30 cm. |
-| `turnos.vista` | `wide` / `chest` / `face` / `talk` | `setView()` | La última vista con nombre. `talk` (conversación) se acerca cuando la persona ya está sentada. La general depende de la posición y del caso (`vistaFija`). |
+| `turnos.vista` | `wide` / `chest` / `face` / `legs` (solo caso 3) / `talk` | `setView()` | La última vista con nombre. `talk` (conversación) se acerca cuando la persona ya está sentada. La general depende de la posición y del caso (`vistaFija`). |
 | `porCompilar` / `compilacion` | sin pendientes → por compilar → compilando → sin pendientes | `compilarDespues()` al poner escenario, persona, reloj, saliva o mano; `compilando()` en `loop` empieza `compileAsync` (también los del posproceso) | Mientras compila no se dibuja (la cortina tapa el lienzo) y la página responde. Sin `KHR_parallel_shader_compile` se dibuja como antes. Si no termina en 15 s, se vuelve a dibujar igual. La promesa de `init()` espera a que termine y a que se midan los `contactos` (`compilado()`). |
 
 Boca arriba, una dosis no puede empezar durante la arcada: el vómito lleva a su propio nodo. De lado sí (la segunda dosis, si se decide rápido): la cámara pasa de la boca a la mano y después vuelve a la vista de antes. Los botones de la cámara cancelan ese regreso (`turnos.mover`).

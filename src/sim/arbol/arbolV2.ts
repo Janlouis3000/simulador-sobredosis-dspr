@@ -12,6 +12,9 @@
 // - Después de la naloxona: posición de rescate, esperar 3 minutos a su lado y, si no reacciona, otra dosis.
 // - Antes del CPR se verifica el pulso: no respira o jadea, pero tiene pulso → respiraciones de rescate; sin pulso → CPR
 //   (indicación de la persona a cargo, 23 de diciembre de 2026).
+// - Las vías aéreas se abren antes de la naloxona en todas las rutas, también durante el CPR (persona a cargo, 27 de diciembre de
+//   2026; protocolo DSPR, paso 3 antes de los pasos 4 a 6; MedlinePlus, "Naloxone Nasal Spray": boca arriba y con la cabeza hacia
+//   atrás, https://medlineplus.gov/druginfo/meds/a616003.html).
 // Desde el 30 de noviembre de 2026 lo usan los cuatro casos.
 import { CLINICA } from '../config/clinica';
 import type { DecisionNode, DecisionOption, DecisionTree } from '../tipos';
@@ -86,9 +89,16 @@ const evalInicial: DecisionNode = {
 const operador = de('operador', {
   promptKeyPorPerfil: { cpr_trained: 'nodo.operador_v2.cpr_trained', basic_responder: 'nodo.operador_v2.basic_responder', unsure: 'nodo.operador_v2.unsure' },
 });
+// Sin abrir las vías aéreas no se sigue a la naloxona: el personal del 9-1-1, que escucha en altavoz, pide abrirlas primero.
 const viaAerea = de('via_aerea', {
   omitirA: 'ventilar_antes',
-  options: [opDe('via_aerea', 'abrir', { next: 'ventilar_antes' }), opDe('via_aerea', 'sin_abrir', { next: 'ventilar_antes' })],
+  options: [
+    opDe('via_aerea', 'abrir', { next: 'ventilar_antes' }),
+    opDe('via_aerea', 'sin_abrir', {
+      next: 'via_aerea', ocultarSiFlags: ['via_aerea_corregida'],
+      effects: { elapsedSeconds: T.corregirViaAerea, flags: ['via_aerea_corregida'], observacionKey: 'obs.via_aerea.cerrada', clinicalSafety: -1 },
+    }),
+  ],
 });
 const ventilarAntes: DecisionNode = {
   id: 'ventilar_antes', type: 'choice', promptKey: 'nodo.ventilar_antes.prompt',
@@ -115,6 +125,9 @@ const ventilarAntes: DecisionNode = {
 const recuperacion: DecisionNode = {
   id: 'recuperacion', type: 'choice', promptKey: 'nodo.recuperacion.prompt',
   omitirSi: 'sin_naloxona', omitirA: 'ventilar_antes',
+  // Ya está de lado (por las arcadas, o mientras se vigila): no se vuelve a preguntar cómo ponerla. Sigue la otra dosis, la espera que
+  // falta o, si no quedan dispositivos, vigilar.
+  saltos: [{ si: ['de_lado', 'sin_dispositivos'], a: 'vigilar' }, { si: ['de_lado'], a: 'respira_dormida' }],
   options: [
     op('recuperacion', 'de_lado', 'esperar_dosis', 'correcta', {
       effects: { elapsedSeconds: T.posicionLateral, posicion: 'lado', requiredActions: ['posicion_lateral'] },
@@ -124,6 +137,8 @@ const recuperacion: DecisionNode = {
 };
 const esperarDosis: DecisionNode = {
   id: 'esperar_dosis', type: 'choice', promptKey: 'nodo.esperar_dosis.prompt',
+  // Se perdieron los dos dispositivos: no hay efecto que esperar, solo vigilar hasta que llegue la ambulancia.
+  omitirSi: 'naloxona_perdida', omitirA: 'vigilar',
   options: [
     op('esperar_dosis', 'esperar', 'eval_dosis', 'correcta', {
       // Hasta completar los 3 minutos desde la última dosis (si un evento, como vomitar de lado, corta la espera, se
@@ -192,7 +207,14 @@ const llamarParo = de('llamar_paro', {
   omitirSi: 'con_911', omitirA: 'rcp',
   options: [
     opDe('llamar_paro', 'altavoz_rcp'), opDe('llamar_paro', 'altavoz_compresiones'),
-    opDe('llamar_paro', 'naloxona_primero', { requiere: ['sin_naloxona'] }),
+    // El error es dar la naloxona antes de empezar el CPR; las vías aéreas se abren igual antes de darla.
+    opDe('llamar_paro', 'naloxona_primero', {
+      requiere: ['sin_naloxona'],
+      effects: {
+        elapsedSeconds: T.llamar911 + T.abrirViaAerea, llamar911: true, abrirViaAerea: true, posicion: 'espalda',
+        requiredActions: ['llamar_911', 'abrir_via_aerea'], clinicalSafety: -1,
+      },
+    }),
   ],
 });
 
@@ -205,8 +227,16 @@ const rcp = de('rcp', {
     }),
     opDe('rcp', 'rcp_30_2', { requiere: ['rcp_permitida'] }),
     opDe('rcp', 'compresiones_guiadas', { requiere: ['rcp_permitida'] }),
-    // La naloxona no detiene la RCP: se da rápido y se vuelve a la RCP (la práctica regresa a "apoyo").
-    opDe('rcp', 'naloxona', { requiere: ['sin_naloxona', 'boca_arriba'] }),
+    // La naloxona no detiene la RCP: se da rápido y se vuelve a la RCP (la práctica regresa a "apoyo"). Las compresiones guiadas no
+    // abren las vías aéreas, así que se abren aquí: la persona ya está boca arriba, y no se suma otra pausa (la RCP no se demora por
+    // la naloxona, AHA 2025).
+    opDe('rcp', 'naloxona', { requiere: ['sin_naloxona', 'boca_arriba'], effects: { abrirViaAerea: true, requiredActions: ['abrir_via_aerea'] } }),
+    // Otra dosis durante la RCP, con el mismo criterio de siempre: 3 minutos y un dispositivo nuevo. Antes solo se podía dar cuando ya
+    // respiraba, y si la primera entró a medias no había cómo completarla.
+    op('rcp', 'segunda_dosis', 'rcp', 'correcta', {
+      requiere: ['boca_arriba', 'intervalo_dosis_cumplido', 'quedan_dispositivos'],
+      effects: { elapsedSeconds: T.administrarNaloxona, dosisNueva: true, abrirViaAerea: true, requiredActions: ['segunda_dosis', 'abrir_via_aerea'] },
+    }),
     opDe('rcp', 'de_lado', { requiere: ['boca_arriba'] }),
   ],
 });
@@ -236,8 +266,11 @@ const evalTransporte: DecisionNode = {
   id: 'eval_transporte', type: 'assessment', promptKey: 'nodo.eval_transporte.prompt', evalua: 'transporte',
   routes: { acepta_transporte: 'esperar', rechaza_transporte: 'transporte' },
 };
+// En una menor de edad no se pregunta (caso 2): "la decisión es de la persona" puede no aplicar igual, y eso lo tiene que confirmar Asuntos
+// Legales. Se queda a su lado y se espera la ambulancia.
 const transporte: DecisionNode = {
   id: 'transporte', type: 'choice', promptKey: 'nodo.transporte.prompt',
+  omitirSi: 'menor_de_edad', omitirA: 'esperar',
   options: [
     op('transporte', 'explicar', 'esperar', 'correcta', {
       effects: { elapsedSeconds: T.explicarRiesgo, flags: ['declino_transporte_informada'], observacionKey: 'obs.transporte.declina', requiredActions: ['vigilar', 'no_dejar_sola'] },
@@ -263,7 +296,8 @@ const nodos: DecisionNode[] = [
   de('lateral'), de('vigilar'), de('eval_vigilar', { routes: { no_respira: 'rcp', respira_anormal: 'recuperacion', respira_normal: 'vigilar' } }),
   arcadas, vomito, paro, de('pulso'),
   de('despierta', { next: 'eval_transporte' }), evalTransporte, transporte,
-  de('esperar'), de('resultado'),
+  // Ya despertó: quedarse sigue siendo una decisión (protocolo DSPR, paso 7: no dejarla sola).
+  de('esperar', { options: [...(v1.get('esperar')?.options ?? []).map((o) => structuredClone(o)), opDe('vigilar', 'irse')] }), de('resultado'),
 ];
 
 export const ARBOL_V2: DecisionTree = {
@@ -271,5 +305,5 @@ export const ARBOL_V2: DecisionTree = {
   inicio: 'aviso',
   nodes: nodos,
   interrupciones: { ...ARBOL.interrupciones, arcadas: 'arcadas' },
-  reglas: { posicion: true, senalesVomito: true, efectosNaloxona: true, pulso: true },
+  reglas: { posicion: true, senalesVomito: true, efectosNaloxona: true, pulso: true, viaAerea: true },
 };

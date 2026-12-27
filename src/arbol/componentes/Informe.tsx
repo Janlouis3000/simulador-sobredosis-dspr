@@ -1,7 +1,7 @@
 // Informe final: acciones críticas completadas, acciones a reforzar, perfil y habilidades practicadas, tiempos,
 // mensaje central, recursos de ayuda, fecha de revisión clínica y aviso. No es una puntuación.
 import { useEffect, useRef } from 'react';
-import { CONTACTOS } from '../../content/recursos';
+import { CONTACTOS, FUENTES_DANO } from '../../content/recursos';
 import type { SimulationResult } from '../../sim/tipos';
 import { mmss, useT } from '../idioma';
 import { ICONOS_TRIADA } from './IconosTriada';
@@ -117,6 +117,20 @@ export function Informe({ resultado: r, segundosReales, lecciones, decisiones, o
         {r.transporte === 'declined_transport_after_informed_persuasion' && <p>{t('resultado.transporte_declinado')}</p>}
       </div>
 
+      {/* Por qué puede haber daño cerebral aunque se haya actuado bien (persona a cargo, 27 de diciembre de 2026). */}
+      {r.dano && (
+        <section className="panel" aria-labelledby="inf-dano">
+          <h3 id="inf-dano">{t('resultado.dano.titulo')}</h3>
+          <p><b>{t(r.dano.inicioKey)}</b></p>
+          <ul className="lessons">{r.dano.causas.map((x) => <li key={x.id}>{t(x.textKey, x.vars)}</li>)}</ul>
+          <p>{t('resultado.dano.cierre')} {t('resultado.dano.posible')}</p>
+          <p className="fuentes-dano">
+            {t('resultado.dano.fuentes')}{' '}
+            {FUENTES_DANO.map((f, i) => <span key={f.id}>{i > 0 && ' · '}<a href={f.href} target="_blank" rel="noopener noreferrer">{t(`resultado.dano.fuente.${f.id}`)}</a></span>)}
+          </p>
+        </section>
+      )}
+
       <div className="two">
         <section className="panel" aria-labelledby="inf-criticas">
           <h3 id="inf-criticas">{t('resultado.criticas')}</h3>
@@ -142,8 +156,8 @@ export function Informe({ resultado: r, segundosReales, lecciones, decisiones, o
           <h3 id="inf-tiempos">{t('resultado.tiempos')}</h3>
           <dl className="tiempos">
             <dt>{t('resultado.t_llamada')}</dt><dd>{tiempo(r.tiempos.llamada)}</dd>
-            <dt>{t('resultado.t_dosis')}</dt><dd>{tiempo(r.tiempos.primeraDosis)}</dd>
             <dt>{t('resultado.t_apoyo')}</dt><dd>{tiempo(r.tiempos.primerApoyo)}</dd>
+            <dt>{t('resultado.t_dosis')}</dt><dd>{tiempo(r.tiempos.primeraDosis)}</dd>
             <dt>{t('resultado.t_total')}</dt><dd>{mmss(r.tiempos.total)}</dd>
           </dl>
           <p><b>{t('resultado.t_real')}:</b> {mmss(segundosReales)}</p>

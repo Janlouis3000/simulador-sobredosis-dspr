@@ -5,7 +5,9 @@ import es from '../../content/locales/es-PR.json';
 import { DIALOGOS } from '../../arbol/contexto';
 import { CASOS_ARBOL, FENTANILO, PASTILLAS, TARDIO, XILAZINA } from '../casos/casos';
 import { CLINICA } from '../config/clinica';
-import { cumple, crearPartida, elegir, nodo, opcionesDisponibles, perfilDialogo, responderDialogo, seguirDialogo } from '../interprete';
+import {
+  cumple, crearPartida, elegir, nodo, opcionesDisponibles, perfilDialogo, practicarNaloxona, responderDialogo, seguirDialogo,
+} from '../interprete';
 import { alAzar, ctxDe, jugar, mejor, semilla } from '../prueba-util';
 import { calcularResultado } from '../retro';
 import { faltaParaDosis } from '../observaciones';
@@ -192,6 +194,93 @@ describe('respiraciones de rescate antes de la naloxona (persona a cargo, 30 de 
   });
 });
 
+describe('vías aéreas abiertas antes de la naloxona, en todas las rutas (persona a cargo, 27 de diciembre de 2026)', () => {
+  const abierta = (p: Partida) => p.sim.airwayOpen || p.sim.position === 'lado';
+  it('800 partidas al azar: nunca se da la primera dosis, ni otra a quien no ha despertado, con las vías aéreas cerradas', () => {
+    const casos = [FENTANILO, PASTILLAS, XILAZINA, TARDIO];
+    let dosis = 0;
+    for (let i = 0; i < 800; i++) {
+      const c = ctxDe(casos[i % 4]!, { azar: semilla(i) }), pol = alAzar(semilla(9000 + i));
+      let p = crearPartida(c, PERFILES[i % 3] as Partida['perfil']);
+      for (let k = 0; k < 400 && !p.terminada; k++) {
+        const antes = p;
+        if (p.nodo === 'naloxona') expect(abierta(p), `partida ${i}`).toBe(true);
+        p = pol(c, p);
+        if (p.sim.doses.length > antes.sim.doses.length && antes.nodo !== 'despierta') { dosis++; expect(abierta(p), `partida ${i}, ${antes.nodo}`).toBe(true); }
+      }
+    }
+    expect(dosis).toBeGreaterThan(400);
+  });
+  it('si escoge dejarla como está, el personal del 9-1-1 pide abrirlas primero: no llega a la naloxona sin abrirlas', () => {
+    const antes = hasta('via_aerea');
+    const p = elegir(ctx, antes, 'sin_abrir');
+    expect(p.nodo).toBe('via_aerea');
+    expect(p.sim.airwayOpen).toBe(false);
+    expect(p.sim.t - antes.sim.t).toBe(CLINICA.tiempos.corregirViaAerea);
+    expect(p.observaciones.at(-1)?.clave).toBe('obs.via_aerea.cerrada');
+    expect(ids(p)).toEqual(['abrir']);
+    const q = elegir(ctx, p, 'abrir');
+    expect(q.sim.airwayOpen).toBe(true);
+    expect(q.nodo).toBe('ventilar_antes');
+    const r = calcularResultado(FENTANILO, jugar(ctx, 'cpr_trained', mejor, undefined, q).p);
+    expect(r.reforzar.map((x) => x.textKey)).toContain('fb.via_aerea.sin_abrir');
+  });
+  it('durante el CPR, dar la naloxona abre las vías aéreas aunque solo se hayan hecho compresiones, sin sumar otra pausa', () => {
+    for (const perfil of PERFILES) {
+      const c = ctxDe(TARDIO);
+      const antes = jugar(c, perfil, mejor, (q) => q.nodo === 'rcp').p; // antes del primer ciclo
+      expect(antes.sim.airwayOpen).toBe(false);
+      const p = elegir(c, antes, 'naloxona');
+      expect(p.nodo).toBe('naloxona');
+      expect(p.sim.airwayOpen).toBe(true);
+      expect(p.acciones).toContain('abrir_via_aerea');
+      expect(p.sim.t).toBe(antes.sim.t);
+    }
+  });
+  it('dar la naloxona antes del CPR sigue siendo incorrecto, y también abre antes las vías aéreas', () => {
+    const c = ctxDe(TARDIO);
+    const p = elegir(c, jugar(c, 'cpr_trained', mejor, (q) => q.nodo === 'llamar_paro').p, 'naloxona_primero');
+    expect(p.registro.at(-1)?.calidad).toBe('incorrecta');
+    expect(p.sim.airwayOpen).toBe(true);
+  });
+  it('el intérprete no deja darla con las vías aéreas cerradas', () => {
+    const p = structuredClone(hasta('naloxona'));
+    p.sim.airwayOpen = false;
+    expect(() => practicarNaloxona(ctx, p, [0, 0, 0])).toThrow(/vías aéreas/);
+  });
+});
+
+describe('dosis perdidas y otra dosis durante el CPR', () => {
+  it('si la primera dosis entró a medias, durante el CPR se puede dar otra a los 3 minutos con un dispositivo nuevo', () => {
+    const c = ctxDe(TARDIO);
+    let p = practicarNaloxona(c, jugar(c, 'cpr_trained', mejor, (q) => q.nodo === 'naloxona').p, [0, 0, 1]);
+    expect(p.nodo).toBe('rcp');
+    expect(opcionesDisponibles(c, p).map((o) => o.id)).not.toContain('segunda_dosis'); // todavía no pasan los 3 minutos
+    while (faltaParaDosis(p.sim) > 0) p = elegir(c, p, 'rcp_30_2');
+    expect(opcionesDisponibles(c, p).map((o) => o.id)).toContain('segunda_dosis');
+    p = elegir(c, p, 'segunda_dosis');
+    expect(p.nodo).toBe('rcp');
+    expect(p.sim.doses).toHaveLength(2);
+    expect(jugar(c, 'cpr_trained', mejor, undefined, p).p.sim.rosc).not.toBeNull();
+  });
+  it('los segundos de una práctica con el dispositivo perdido cuentan, y se intenta de nuevo con otro', () => {
+    const antes = hasta('naloxona');
+    const p = practicarNaloxona(ctx, antes, [1, 1]); // lo sostuvo al revés (5 s) y lo probó al aire
+    expect(p.sim.t - antes.sim.t).toBe(5);
+    expect(p.nodo).toBe('naloxona');
+    expect(cumple(ctx, p, 'sin_naloxona')).toBe(true);
+  });
+  it('si se pierden los dos, no se esperan 3 minutos por un efecto que no va a llegar: se vigila de lado', () => {
+    let p = practicarNaloxona(ctx, practicarNaloxona(ctx, hasta('naloxona'), [0, 1]), [0, 1]);
+    expect(cumple(ctx, p, 'naloxona_perdida')).toBe(true);
+    expect(p.nodo).toBe('recuperacion');
+    p = elegir(ctx, p, 'de_lado');
+    expect(p.nodo).toBe('vigilar');
+    // Ya está de lado: al volver a revisarla no se pregunta otra vez cómo ponerla.
+    expect(pasos(jugar(ctx, 'cpr_trained', mejor, undefined, p).p).filter((x) => x === 'recuperacion.de_lado')).toHaveLength(1);
+  });
+});
+
 describe('después de la naloxona: 3 minutos de lado y, si no reacciona, otra dosis', () => {
   it('con las mejores respuestas, la segunda dosis llega a los 3 minutos de la primera y se da de lado', () => {
     for (const perfil of PERFILES) {
@@ -344,6 +433,26 @@ describe('11. transporte declinado después de una explicación respetuosa', () 
     expect(p.dialogo?.fin).toBe('calma');
     expect(pasos(p).some((x) => x.startsWith('transporte.'))).toBe(false);
     expect(calcularResultado(FENTANILO, p).transporte).toBeNull();
+  });
+  it('en la menor de edad (caso 2) no se pregunta por el transporte: se queda a su lado hasta que llegue la ambulancia', () => {
+    const p = { ...despiertaDeMalaGana(), nodo: 'despierta' };
+    const c = ctxDe(PASTILLAS);
+    expect(cumple(c, p, 'menor_de_edad')).toBe(true);
+    expect(cumple(ctx, p, 'menor_de_edad')).toBe(false);
+    const joven = jugar(c, 'cpr_trained', (cc, q) => {
+      if (q.nodo !== 'despierta' || q.dialogo?.ultima) return mejor(cc, q);
+      const o = perfilDialogo(cc).turnos[q.dialogo!.turno]!.o;
+      const media = q.dialogo!.orden.find((i) => o[i]!.ok !== 'ok' && !o[i]!.accion) ?? q.dialogo!.orden[0]!;
+      return responderDialogo(cc, q, q.dialogo!.turno === 2 ? media : q.dialogo!.orden.find((i) => o[i]!.ok !== 'no' && !o[i]!.accion) ?? media);
+    }).p;
+    expect(joven.dialogo).not.toBeNull();
+    expect(pasos(joven).some((x) => x.startsWith('transporte.'))).toBe(false);
+  });
+  it('al esperar la ambulancia, irse es una opción, y es incorrecta', () => {
+    const p = jugar(ctx, 'cpr_trained', mejor, (q) => q.nodo === 'esperar').p;
+    expect(opcionesDisponibles(ctx, p).map((o) => [o.id, o.calidad])).toEqual([['quedarse', 'correcta'], ['irse', 'incorrecta']]);
+    const r = calcularResultado(FENTANILO, elegir(ctx, p, 'irse'));
+    expect(r.reforzar.map((x) => x.id)).toContain('no_dejar_sola');
   });
   it('irse porque no quiere ayuda deja a la persona en riesgo', () => {
     const p = jugar(ctx, 'cpr_trained', mejor, undefined, elegir(ctx, despiertaDeMalaGana(), 'dejar')).p;

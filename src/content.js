@@ -4,7 +4,7 @@ const CASE_INFO = {
   fentanilo: {
     lessons: [
       'El fentanilo es muy potente: puede hacer falta más de una dosis de naloxona. Espere 3 minutos antes de dar la segunda.',
-      'Mientras la naloxona hace efecto, abrir la vía aérea y dar respiraciones de rescate es lo que lleva oxígeno al cerebro.',
+      'Mientras la naloxona hace efecto, abrir las vías aéreas y dar respiraciones de rescate es lo que lleva oxígeno al cerebro.',
       'Cuando despierte puede sentirse mal y querer irse. No la deje sola: la naloxona dura de 20 a 90 minutos y el fentanilo puede durar más.'
     ]
   },
@@ -15,7 +15,7 @@ const CASE_INFO = {
     lessons: [
       'Las pastillas que se compran en la calle o por redes sociales pueden tener fentanilo, aunque parezcan de farmacia. En una persona joven que no usa opioides, una sola puede causar una sobredosis.',
       'Si ve la tríada, dé naloxona aunque no sepa qué tomó. Si no era una sobredosis por opioides, la naloxona no le hace daño.',
-      'Roncar fuerte o hacer ruido de gárgara no es dormir: la vía aérea está bloqueada y la respiración está fallando.',
+      'Roncar fuerte o hacer ruido de gárgara no es dormir: las vías aéreas están bloqueadas y la respiración está fallando.',
       'Aunque le pidan que no llame, llame al 9-1-1: la vida de la persona va primero. El Narcan se compra en la farmacia sin receta, sin límite de edad y sin identificación.'
     ]
   },

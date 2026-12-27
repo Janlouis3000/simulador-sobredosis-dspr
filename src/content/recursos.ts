@@ -30,6 +30,12 @@ export const FOLLETO: { id: string; parrafos: number }[] = [
 export const PASOS_RCP = ['seguridad', 'comprobar', 'llamar', 'pulso', 'posicion', 'manos', 'compresiones', 'respiraciones', 'repetir',
   'dea', 'naloxona', 'seguir'];
 
+/** De dónde sale la explicación del daño cerebral en el informe (sim/dano.ts). */
+export const FUENTES_DANO = [
+  { id: 'medlineplus', href: 'https://medlineplus.gov/ency/article/000013.htm' },
+  { id: 'cdc', href: 'https://www.cdc.gov/overdose-prevention/reversing-overdose/about-naloxone.html' },
+];
+
 export const FUENTES_RCP = [
   { id: 'cruz_roja', href: 'https://www.redcross.org/take-a-class/cpr/performing-cpr/cpr-steps' },
   { id: 'aha_bls', href: 'https://cpr.heart.org/en/resuscitation-science/cpr-and-ecc-guidelines/adult-basic-life-support' },

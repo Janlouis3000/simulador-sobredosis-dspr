@@ -52,12 +52,19 @@ export function quedanDispositivos(s: Sim): boolean {
   return s.doses.length < CLINICA.dispositivosEnKit;
 }
 
+/** ¿Ya le entró alguna dosis de naloxona? */
+export function leEntroNaloxona(s: Sim): boolean {
+  return s.doses.some((d) => d.f > 0);
+}
+
 export function cumple(ctx: Contexto, p: Partida, c: Condicion): boolean {
   switch (c) {
-    case 'sin_naloxona': return p.sim.doses.length === 0;
+    // Una dosis perdida en el aire no es naloxona dada: si un evento corta la práctica, se puede dar con el otro dispositivo.
+    case 'sin_naloxona': return !leEntroNaloxona(p.sim) && quedanDispositivos(p.sim);
+    case 'naloxona_perdida': return !leEntroNaloxona(p.sim) && !quedanDispositivos(p.sim);
     case 'dosis_extra_si_respira': return ctx.caso.dosisExtraSiRespira;
     case 'dosis_extra_indicada': return ctx.caso.dosisExtraSiRespira || clasificarRespiracion(p.sim, true) !== 'respira_normal';
-    case 'intervalo_dosis_cumplido': return p.sim.doses.length > 0 && faltaParaDosis(p.sim) === 0;
+    case 'intervalo_dosis_cumplido': return leEntroNaloxona(p.sim) && faltaParaDosis(p.sim) === 0;
     case 'quedan_dispositivos': return quedanDispositivos(p.sim);
     case 'sin_dispositivos': return !quedanDispositivos(p.sim);
     case 'falta_intervalo': return p.sim.doses.length > 0 && faltaParaDosis(p.sim) > 0;
@@ -71,6 +78,7 @@ export function cumple(ctx: Contexto, p: Partida, c: Condicion): boolean {
     case 'pulso_si_hace_falta': return !p.flags.includes('pulso_requerido') || p.flags.includes('pulse_checked');
     case 'de_lado': return p.sim.position === 'lado';
     case 'boca_arriba': return p.sim.position === 'espalda';
+    case 'menor_de_edad': return ctx.caso.menorDeEdad ?? false;
     case 'rcp_permitida': return rcpPermitida({
       position: posicionCorporal(p.sim), surfaceIsFirm: ctx.caso.superficieFirme ?? true, breathingState: estadoRespiratorio(p.sim),
     });
@@ -175,7 +183,9 @@ function irA(ctx: Contexto, p: Partida, destino: string, evento: EventoArbol | n
     const n = nodo(ctx, id);
     // Un paso que ya se hizo no se repite (por ejemplo, abrir la vía aérea si ya está abierta).
     if (n.omitirSi && n.omitirA && cumple(ctx, p, n.omitirSi)) { id = n.omitirA; continue; }
-    if (id === 'lateral') sumar(p.flags, 'llego_lateral');
+    const salto = n.saltos?.find((s) => s.si.every((c) => cumple(ctx, p, c)));
+    if (salto) { id = salto.a; continue; }
+    if (id === 'lateral' || id === 'recuperacion') sumar(p.flags, 'llego_lateral');
     if (n.type === 'assessment') {
       const clas = clasificar(p, n);
       // En la evaluación inicial y en el transporte, lo observado ya se anotó al escoger cada opción.
@@ -296,6 +306,9 @@ export function practicarNaloxona(ctx: Contexto, p0: Partida, respuestas: number
   const n = nodo(ctx, p0.nodo);
   if (n.type !== 'naloxone_practice' || !n.next) throw new Error(`El nodo ${n.id} no es de práctica de naloxona`);
   if (!quedanDispositivos(p0.sim)) throw new Error('No quedan dispositivos');
+  // Protocolo DSPR (paso 3 antes de los pasos 4 a 6) y persona a cargo (27 de diciembre de 2026): las vías aéreas se abren antes de la
+  // naloxona en todas las rutas. El árbol las abre antes de llegar aquí; esto lo garantiza, como la regla de posición del CPR.
+  if (ctx.arbol.reglas?.viaAerea && !cumple(ctx, p0, 'via_aerea_abierta')) throw new Error('Naloxona con las vías aéreas cerradas');
   const p = clonar(p0);
   let f = 1, sec = 0, perdida = false;
   respuestas.forEach((r, i) => {
@@ -312,10 +325,9 @@ export function practicarNaloxona(ctx: Contexto, p0: Partida, respuestas: number
     darDosis(p, 0);
     sumar(p.flags, 'dosis_perdida');
     p.observaciones.push({ t: p.sim.t, clave: 'obs.naloxona.perdida' });
-    // Con otro dispositivo se puede intentar de nuevo; sin dispositivos, se sigue sin naloxona.
-    if (quedanDispositivos(p.sim)) { p.ultimoEvento = null; return p; }
+    // Con otro dispositivo se puede intentar de nuevo; sin dispositivos, se sigue sin naloxona. Los segundos que se perdieron cuentan igual.
     const ev = correr(ctx, p, sec, 'none');
-    return continuar(ctx, p, ev, n.next);
+    return continuar(ctx, p, ev, quedanDispositivos(p.sim) ? n.id : n.next);
   }
   darDosis(p, f);
   sumar<AccionCritica>(p.acciones, 'naloxona');

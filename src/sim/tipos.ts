@@ -46,8 +46,10 @@ export type Condicion =
   | 'sin_911'
   | 'con_911'
   | 'no_responde'
-  /** Todavía no se ha usado ningún dispositivo de naloxona. */
+  /** Todavía no le ha entrado ninguna dosis de naloxona y queda algún dispositivo (el que se perdió en el aire no cuenta). */
   | 'sin_naloxona'
+  /** Se perdieron todos los dispositivos sin que entrara ninguna dosis: no hay nada que esperar. */
+  | 'naloxona_perdida'
   /** El caso permite otra dosis a quien ya respira por su cuenta pero no despierta (no en xilazina). */
   | 'dosis_extra_si_respira'
   /**
@@ -66,6 +68,8 @@ export type Condicion =
   /** La persona está de lado / boca arriba (posición del motor). */
   | 'de_lado'
   | 'boca_arriba'
+  /** La persona es menor de edad (CaseDefinition.menorDeEdad). */
+  | 'menor_de_edad'
   /** Compresiones permitidas: boca arriba, superficie firme y no respira y no tiene pulso (sim/posicion.ts). */
   | 'rcp_permitida';
 
@@ -138,6 +142,8 @@ export interface DecisionNode {
   /** Si se cumple esta condición al llegar, el paso no se muestra y se sigue a `omitirA` (no se repite lo ya hecho). */
   omitirSi?: Condicion;
   omitirA?: string;
+  /** Más motivos para saltarlo, en orden: si se cumplen todas las condiciones de `si`, se sigue a `a`. */
+  saltos?: { si: Condicion[]; a: string }[];
   /** Las opciones de este nodo que terminan el caso exigen haber llamado al 9-1-1 (lo revisa el validador). */
   requiere911?: boolean;
   /** Nodo de dosis: el validador revisa que las dosis adicionales cumplan el criterio. */
@@ -154,9 +160,9 @@ export interface DecisionTree {
   /**
    * Reglas que solo usa el árbol v2 (prueba vertical del caso 1). posicion: la posición sale de sim/posicion.ts.
    * senalesVomito: las señales de vómito interrumpen antes del vómito. pulso: si no respira o jadea, el pulso se verifica
-   * antes del CPR.
+   * antes del CPR. viaAerea: no se da naloxona con las vías aéreas cerradas (persona a cargo, 27 de diciembre de 2026).
    */
-  reglas?: { posicion?: boolean; senalesVomito?: boolean; efectosNaloxona?: boolean; pulso?: boolean };
+  reglas?: { posicion?: boolean; senalesVomito?: boolean; efectosNaloxona?: boolean; pulso?: boolean; viaAerea?: boolean };
 }
 
 export interface LearningObjective { id: string; textKey: string }
@@ -188,6 +194,8 @@ export interface CaseDefinition {
   arbol?: 'v1' | 'v2';
   /** Flags de la evaluación inicial que hay que tener para actuar (árbol v2). */
   signosCriticos?: string[];
+  /** Menor de edad: no se pregunta por el transporte (lo que dice el simulador sobre declinarlo es para personas adultas). */
+  menorDeEdad?: boolean;
   /** ¿La persona está en una superficie firme (piso)? Sin valor, sí. Las compresiones lo exigen. */
   superficieFirme?: boolean;
 }
@@ -200,6 +208,7 @@ export interface ClinicalConfig {
   respiracionMuyLentaRpm: number;
   respiracionPropiaMinRpm: number;
   jadeoMaxRpm: number;
+  oxigenoMorado: number;
   tiempos: {
     seguridadEscena: number;
     comprobarRespuesta: number;
@@ -211,6 +220,7 @@ export interface ClinicalConfig {
     abrirViaAerea: number;
     respiracionesRescate: number;
     mirarColor: number;
+    corregirViaAerea: number;
     ponerBocaArriba: number;
     explicarRiesgo: number;
     respuestaIncorrectaTransporte: number;
@@ -316,6 +326,9 @@ export interface FeedbackItem {
   vars?: Record<string, string | number>;
 }
 
+/** Por qué quedó con posible daño cerebral: lo que pasó en esta partida, no un texto fijo (sim/dano.ts). */
+export interface ExplicacionDano { inicioKey: string; causas: FeedbackItem[] }
+
 export interface SimulationResult {
   desenlace: Desenlace | 'riesgo';
   perfil: TrainingProfile;
@@ -329,4 +342,6 @@ export interface SimulationResult {
   transporte: 'declined_transport_after_informed_persuasion' | null;
   /** Árbol v2: "Después de la naloxona" (efectos, otras sustancias, duración). Vacío si no aplica. */
   recordarKeys: string[];
+  /** Solo si el desenlace es "posible daño cerebral". */
+  dano: ExplicacionDano | null;
 }

@@ -16,7 +16,7 @@ export function crearTurnos() {
   let vista = 'wide', movida = false, turno = null, antes = null, charla = false;
   const dePersona = () => { turno = antes = null; charla = false; };
   return {
-    /** La última vista con nombre que se pidió: 'wide', 'chest', 'face' o 'talk'. */
+    /** La última vista con nombre que se pidió: 'wide', 'chest', 'face', 'legs' o 'talk'. */
     get vista() { return vista; },
     /** La persona la movió desde entonces. */
     get movida() { return movida; },

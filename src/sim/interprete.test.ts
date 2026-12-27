@@ -471,12 +471,14 @@ describe('vía aérea antes de la naloxona', () => {
     expect(p.acciones.indexOf('llamar_911')).toBeLessThan(p.acciones.indexOf('rcp'));
   });
 
-  it('hallazgo tardío con compresiones guiadas: tampoco se interrumpe la RCP (vía aérea pendiente de decisión del DSPR)', () => {
+  it('hallazgo tardío con compresiones guiadas: sin otra pantalla; las vías aéreas se abren al dar la naloxona (persona a cargo, 27 de diciembre de 2026)', () => {
     const p = jugar(ctxT, 'basic_responder', mejor, (q) => q.sim.doses.length > 0).p;
     const r = pasos(p);
     expect(r.some((x) => x.startsWith('via_aerea.'))).toBe(false);
     expect(r.indexOf('rcp.compresiones_guiadas')).toBeLessThan(primeraDosis(p));
-    expect(p.acciones).not.toContain('abrir_via_aerea');
+    expect(p.acciones.indexOf('abrir_via_aerea')).toBeGreaterThanOrEqual(0);
+    expect(p.acciones.indexOf('abrir_via_aerea')).toBeLessThan(p.acciones.indexOf('naloxona'));
+    expect(p.sim.airwayOpen).toBe(true);
   });
 });
 describe('vómito en el árbol: después de la dosis', () => {
