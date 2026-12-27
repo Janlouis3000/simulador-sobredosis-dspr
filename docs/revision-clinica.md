@@ -27,7 +27,7 @@ Son decisiones que se tomaron para completar el producto. Conviene que el equipo
 | Segundos de una práctica con el dispositivo perdido | Cuentan en el tiempo del caso | Se perdían del reloj: era un error |
 | Los dos dispositivos perdidos | Se vigila de lado; ya no se esperan 3 minutos por un efecto que no va a llegar | Ninguna dosis entró |
 | Volver a preguntar cómo ponerla cuando ya está de lado | Ya no se pregunta | Era un error |
-| Transporte de una menor de edad (caso 2) | No se pregunta: quien ayuda se queda con ella hasta que llega la ambulancia | "La decisión es de la persona" puede no aplicar igual a una menor. No se escribió contenido legal. Se cambia con `menorDeEdad` en `casos.ts` |
+| Transporte de una menor de edad (caso 2) | No se pregunta: quien ayuda se queda con ella hasta que llega la ambulancia | "La decisión es de la persona" puede no aplicar igual a una menor. No se escribió contenido legal. **Confirmado por la persona a cargo el 27 de diciembre de 2026.** Se cambia con `menorDeEdad` en `casos.ts` |
 | "No dejarla sola" en el informe | Cuenta como hecho si no se fue | El informe podía decir lo contrario |
 | "Ponerla de lado" en los casos 3 y 4 | Cuenta si se hizo | No aparecía |
 | Apoyo sin capacitación en CPR | "Le mantuvo abiertas las vías aéreas y siguió las instrucciones del personal del 9-1-1", en vez de "ayudó a respirar" | Es lo que se hizo |
@@ -44,7 +44,7 @@ Son decisiones que se tomaron para completar el producto. Conviene que el equipo
 | En la página del CPR, el 9-1-1 va antes del pulso; en la simulación, si no respira, el pulso va antes de la llamada | Las dos cosas toman segundos y se pueden hacer a la vez con el teléfono en altavoz. Cambiar el orden pide una decisión del equipo. |
 | Nadie comprime mientras se practican los pasos de la naloxona | El texto ya dice que, si hay otra persona, la dé ella |
 | El efecto de la naloxona no se pasa con el tiempo | Hay que cambiar el motor y su calibración. El informe ya dice que dura de 20 a 90 minutos |
-| Verificar el pulso sin ser personal de salud | Decidido por la persona a cargo el 23 de diciembre de 2026. Se aparta de lo que la AHA recomienda al público |
+| Verificar el pulso sin ser personal de salud | Lo verifican todas las personas. Decidido por la persona a cargo el 23 de diciembre de 2026 y confirmado el 27. Se aparta de lo que la AHA recomienda al público |
 
 ## 4. Falta confirmar: lo que se ve en la escena
 
@@ -62,7 +62,7 @@ También cambió cuándo se nota la cianosis: los labios y las uñas se ven mora
 
 Además:
 
-- **Asuntos Legales:** el transporte de una menor de edad que no quiere ir al hospital, y las páginas de privacidad y términos.
+- **Asuntos Legales:** las páginas de privacidad y términos.
 - **Respira muy lento, pero no jadea, después de la naloxona:** en los casos 1 y 2 respira 3 o 4 veces por minuto al terminar la naloxona y se pone de lado (decisión de la persona a cargo, 30 de noviembre de 2026). La recomendación de la AHA habla de depresión respiratoria, no solo de jadeo. Hay que confirmar desde cuántas respiraciones por minuto se pone de lado.
 - **Sin capacitación en CPR (caso 3):** decidir si el resultado debe seguir siendo "posible daño cerebral" con las mejores respuestas. Hoy enseña el valor de las respiraciones de rescate.
 
