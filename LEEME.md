@@ -5,8 +5,10 @@ Archivos del proyecto que no forman parte del simulador. Copia del 27 de diciemb
 
 | Carpeta o archivo | Qué es |
 |---|---|
-| `compartir/Guia-para-evaluar-el-simulador.docx` | Guía para el equipo que evalúa el simulador |
-| `guia-word/` | Lo que genera esa guía: `node guia-word/crear.mjs guia.docx`. Los textos están en `contenido.mjs` |
+| `compartir/Lo-que-el-equipo-debe-confirmar.docx` | **Guía vigente para el equipo:** solo lo que falta confirmar |
+| `guia-word-confirmar/` | Lo que genera esa guía: `node guia-word-confirmar/crear.mjs guia.docx`. Los textos están en `contenido.mjs`. La letra es Poppins, con licencia SIL Open Font License 1.1 (https://openfontlicense.org) |
+| `compartir/Guia-para-evaluar-el-simulador.docx` | Guía anterior, más larga, con puntuación del 1 al 5 |
+| `guia-word/` | Lo que genera la guía anterior: `node guia-word/crear.mjs guia.docx`. Los textos están en `contenido.mjs` |
 | `cine/` | Película del caso 1 (`pelicula.mp4`) y fotos en 4K, con un personaje sintético |
 | `compartir/comparacion-visual/` | Pruebas de calidad de imagen de noviembre de 2026 |
 | `compartir/para-publicar-en-salud-pr-gov.md` | Nota de noviembre para publicar en el portal. La versión al día es `docs/despliegue.md`, en `main` |
