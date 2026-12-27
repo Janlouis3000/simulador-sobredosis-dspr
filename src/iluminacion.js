@@ -16,11 +16,12 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 // ventana: pared ('x' izquierda, 'z' fondo), en (dónde está) y hueco [a0, a1, y0, y1]; a es z en la izquierda y x en el fondo.
 // sol, cielo, relleno: fuerza = irradiancia / pi. sombra: qué queda de la luz del piso donde el cuerpo tapa el sol (medido en
 // el horneado: sombra / sol, por canal). ent: cuánto ilumina el propio cuarto (entornoDe). bruma: el rayo de luz en el aire.
+// En el callejón (xilazina) el sol llega hasta los pies: con las canillas en la sombra casi no se veían las úlceras.
 // tapa: mueble (caja en metros, de generar_escenarios.py) que le quita el sol a un pedazo de piso donde cae la sombra del cuerpo.
 export const LUZ = {
   fentanilo: { ventana: { pared: 'x', en: -1.45, hueco: [-1.42, -0.42, 1.42, 2.22] }, sol: { hacia: [0.05, 0.1, -0.28], color: [1, 0.86, 0.68], fuerza: 2.4 }, cielo: { color: [0.66, 0.82, 1], fuerza: 0.2 }, relleno: { color: [1, 0.95, 0.9], fuerza: 0.17, cerca: 0.48 }, hemi: [0xb9cfe6, 0x8d8a84, 0.06], sombra: [0.09, 0.12, 0.17], ent: 1, exposicion: 1.6, bruma: 0.08 },
   pastillas: { ventana: { pared: 'x', en: -1.45, hueco: [0.05, 1.15, 1.0, 2.05] }, sol: { hacia: [0.05, 0.1, -0.3], color: [1, 0.83, 0.62], fuerza: 2.4 }, cielo: { color: [0.84, 0.9, 1], fuerza: 0.18 }, relleno: { color: [0.92, 0.95, 1], fuerza: 0.18, cerca: 0.45 }, hemi: [0xd5dcea, 0x8a6f55, 0.06], sombra: [0.12, 0.13, 0.17], ent: 1, exposicion: 1.6, bruma: 0.05 },
-  xilazina: { ventana: { pared: 'x', en: 3.4, hueco: [-1.68, -0.28, 2.26, 3.56] }, sol: { hacia: [0.1, 0.1, -0.2], color: [1, 0.87, 0.7], fuerza: 2.4 }, cielo: { color: [0.7, 0.84, 1], fuerza: 0.16 }, relleno: { color: [0.95, 0.97, 1], fuerza: 0.32, cerca: 0.45 }, hemi: [0xa9c2ea, 0x77736c, 0.14], sombra: [0.12, 0.16, 0.24], ent: 1, exposicion: 1.5, bruma: 0.01 },
+  xilazina: { ventana: { pared: 'x', en: 3.4, hueco: [-1.68, 0.3, 2.26, 3.56] }, sol: { hacia: [0.1, 0.1, 0.09], color: [1, 0.87, 0.7], fuerza: 2.4 }, cielo: { color: [0.7, 0.84, 1], fuerza: 0.16 }, relleno: { color: [0.95, 0.97, 1], fuerza: 0.32, cerca: 0.45 }, hemi: [0xa9c2ea, 0x77736c, 0.14], sombra: [0.12, 0.16, 0.24], ent: 1, exposicion: 1.5, bruma: 0.01 },
   tardio: { ventana: { pared: 'z', en: -1.75, hueco: [0.32, 1.02, 1.25, 2.2] }, sol: { hacia: [0.02, 0.1, -0.25], color: [1, 0.83, 0.64], fuerza: 2.4 }, cielo: { color: [0.76, 0.87, 1], fuerza: 0.18 }, relleno: { color: [0.93, 0.96, 1], fuerza: 0.18, cerca: 0.45 }, hemi: [0xc3d2e4, 0x84694f, 0.06], sombra: [0.12, 0.14, 0.18], tapa: [[-1.45, 0.14, -1.75], [-0.32, 0.55, 0.23]], ent: 1, exposicion: 1.6, bruma: 0.05 },
 };
 const LI = Math.PI; // desde r155 las luces de three son físicas
@@ -113,12 +114,12 @@ const ARRIBA = { color: [1, 0.96, 0.9], fuerza: 0.62 };
 /** Cuánto se acercó la cámara (0 a 1). La leen los materiales horneados: esa luz también levanta las sombras del piso. */
 export const CERCA = { value: 0 };
 export function acercarLuz(L, cam, mira) {
-  const E = LUZ[L.caso], dist = cam.position.distanceTo(mira), k = 1 - THREE.MathUtils.smoothstep(dist, 0.75, 2);
-  const sentada = THREE.MathUtils.smoothstep(mira.y, 0.35, 0.7);
+  const E = LUZ[L.caso], dist = cam.position.distanceTo(mira), sentada = THREE.MathUtils.smoothstep(mira.y, 0.35, 0.7);
+  const k = 1 - THREE.MathUtils.smoothstep(dist, 0.75 + 0.55 * sentada, 2 + 0.8 * sentada); // sentada, también en el plano medio de la conversación
   CERCA.value = k;
   _d.copy(cam.position).sub(mira).setY(0).normalize();
   L.fill.intensity = (E.relleno.fuerza + (E.relleno.cerca - E.relleno.fuerza) * k) * LI;
-  L.fill.position.set(2.2 + (_d.x * 2.6 - 2.2) * k, 2.4 + 0.6 * k, 2.2 + (_d.z * 2.6 - 2.2) * k);
+  L.fill.position.set(2.2 + (_d.x * 2.6 - 2.2) * k, 2.4 + (0.6 - 1.7 * sentada) * k, 2.2 + (_d.z * 2.6 - 2.2) * k); // sentada, más de frente: que llegue a la cara aunque la baje
   L.rim.intensity = (E.cielo.fuerza + (ARRIBA.fuerza - E.cielo.fuerza) * k) * LI;
   color(E.cielo.color, L.rim.color).lerp(color(ARRIBA.color, _c), k);
   const { x, z } = _d, lado = Math.sign(z * L.key.position.x - x * L.key.position.z) || 1, c = Math.cos(0.9), s = Math.sin(0.9) * lado;

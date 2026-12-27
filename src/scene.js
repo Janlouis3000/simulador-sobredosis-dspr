@@ -9,13 +9,16 @@ import { ESCENARIOS, buildSet, contactShadow, vomitPuddle } from './ambiente.js'
 import { apoyarMaterial, marcarApoyo } from './apoyo.js';
 import { crearVigia, NIVELES, nivelPedido, siguiente } from './calidad.js';
 import { LUZ, acercarLuz, cambiarSombra, crearLuces, entornoDe, entornoGenerico, iluminar, ponerSol } from './iluminacion.js';
+import { caerPelo, pesoDelPelo } from './pelo.js';
 import { aLoLargo, colorPromedio, emparejarPesos, escogerPiezas, fosasNasales, marcarBoca, marcarParpados, marcarRaizPelo, normalesDePelo, pegarPelo, peinarOrejas, redondear, rellenarNegro, separarCapas, suavizar as suavizarMalla, verticesBase } from './malla.js';
 import { crearPosproceso } from './posproceso.js';
 import { crearSombraContacto, oscurecerHorneado } from './sombraContacto.js';
+import { arrastro, crearTurnos, DESDE_LA_CABEZA, ENTRADA, vistaFija } from './camara.js';
 import { avanceParte, compresion, duracionCambio, jadeo, minimoTiron, parpadeo, resorte, respiracion, respiracionDeRescate, tipoDeCambio } from './movimiento.js';
 import { cabello, cabelloSimple, cejas, desvanecer, detalleFino, granoFino, hilosDeSaliva, oscuroDePelo, pielViva, pliegues, ponerRevelado, porEncima, tipoDeGrano } from './detalle.js';
 import { colocar, crearMano, enMomento, medirContactos } from './manos.js';
 import { crearMascarilla } from './mascarilla.js';
+import { agregarControles, CONTROLES, crearMirada, girarOjos, moverCara, pesosDe } from './cara.js';
 import { medirUlceras, ULCERAS_DECL, ULCERAS_COLOR } from './ulceras.js';
 
 // Calidad de la imagen: alta, media o baja (calidad.js). Se empieza en alta y baja sola si el equipo no llega;
@@ -33,8 +36,7 @@ export const Scene3D = (() => {
   let escenarioGLB = false; // el escenario a la vista es el horneado (true) o el procedural de respaldo (false)
   let camGoal = null; // { pos, target, tiempo } a donde va la cámara; tiempo: segundos del resorte (movimiento.js)
   const velCam = [new THREE.Vector3(), new THREE.Vector3()]; // con qué velocidad van la posición y el punto al que mira
-  let tocada = false; // la persona usuaria movió la cámara desde la última vista
-  let view = 'wide';
+  const turnos = crearTurnos(); // quién tiene la cámara: la persona usuaria o lo que se está viendo de cerca (camara.js)
   const state = { pose: 'supine', anim: 'none', rr: 0, arrest: false, cyan: 0, cons: 0, vomit: false, phone: false, dosesUsed: 0, dosisAplicadas: 0, t: 0, pupil: 3.8, agit: 0, emocion: null };
   const D = Math.PI / 180, _uno = new THREE.Quaternion();
   let envMap = null; // luz de entorno a la vista: la del cuarto (entornoDe) o, mientras carga, la genérica
@@ -150,11 +152,11 @@ export const Scene3D = (() => {
     if (MANOS_RCP_GLB) {
       // 5 mm más abajo: medirPecho toma lo más alto del esternón y la palma, más ancha, quedaba unos 7 mm sobre la
       // piel (medido con raycast en v1). Así se apoya sin hundirse.
-      const poner = (m) => { const c = m.clone(); c.position.z = -0.005; hands.add(c); simple.visible = false; };
+      const poner = (m) => { m.userData.rango?.set(0.72, 0.98); const c = m.clone(); c.position.z = -0.005; hands.add(c); simple.visible = false; }; // los brazos se desvanecen fuera del cuadro
       if (listos[MANOS_RCP_GLB]) poner(listos[MANOS_RCP_GLB]);
       else {
         const sceneNow = scene;
-        cargar(MANOS_RCP_GLB, prepararMano(new THREE.Vector3(0, 0, 1))).then((m) => {
+        cargar(MANOS_RCP_GLB, prepararRCP).then((m) => {
           if (scene !== sceneNow || !hands.parent) return;
           poner(m); compilarDespues();
         }, (e) => console.warn('No se pudieron cargar las manos de la RCP; se usan las manos simples.', e));
@@ -233,8 +235,25 @@ export const Scene3D = (() => {
         g = loader.parseAsync(buf.buffer, '');
       } else g = loader.loadAsync(url);
       cargados[url] = g.then((r) => (listos[url] = preparar(r.scene)));
+      cargados[url].catch(() => { delete cargados[url]; }); // si falló la red, el próximo caso lo vuelve a pedir
     }
     return cargados[url];
+  }
+
+  // Controles de la cara (cara.js): van en su propio archivo y se agregan antes de suavizar la malla, así que la persona los
+  // espera, pero tres segundos como mucho. Si no llegan, entra sin expresión y todo lo demás sigue igual; en el próximo caso se
+  // piden otra vez.
+  const CARA_GLB = Object.values(import.meta.glob('../modelos/cara.glb', { query: '?url', import: 'default', eager: true }))[0];
+  const ESPERA_CARA = 3000;
+  let pedida, cara;
+  function cargarPersona(url) {
+    const g = CARA_GLB && cargar(CARA_GLB, (m) => m);
+    if (g !== pedida) {
+      pedida = g;
+      const llega = g.catch((e) => console.warn('No se pudieron cargar los controles de la cara; la persona queda sin expresión.', e));
+      cara = Promise.race([llega, new Promise((sigue) => { setTimeout(sigue, ESPERA_CARA); })]);
+    }
+    return Promise.all([cargar(url), cara]).then(([m]) => m);
   }
 
   // ---------- Escenarios horneados (modelos/escenario_*.glb, generados con blender/generar_escenarios.py) ----------
@@ -274,7 +293,7 @@ export const Scene3D = (() => {
   }
   function ponerEscenario(id) {
     compilarDespues();
-    if (setGroup) scene.remove(setGroup);
+    if (setGroup) { scene.remove(setGroup); soltar(setGroup); }
     setGroup = new THREE.Group(); scene.add(setGroup);
     const url = escenaURL(id), listo = url && listos[url];
     escenarioGLB = Boolean(listo);
@@ -344,6 +363,7 @@ export const Scene3D = (() => {
     // Mangas, ruedos, zapatos y cabello sin orillas a planos (malla.js). La piel de la cabeza y las manos se suaviza al
     // armar la persona (buildPersonGLB), cuando ya tiene marcada la raíz del pelo.
     model.traverse((o) => { if (o.isSkinnedMesh && /^Ropa/.test(o.material.name)) { emparejarPesos(o); rellenarNegro(o); } });
+    if (CALIDAD.malla) model.traverse((o) => { if (o.isSkinnedMesh && o.material.name === 'Piel') model.traverse((r) => { if (r.isSkinnedMesh && /^Ropa/.test(r.material.name)) separarCapas(o, metrosPorUnidad(o), { hunde: 0.003, sobre: r }); }); });
     if (CALIDAD.malla) model.traverse((o) => {
       if (!o.isSkinnedMesh || !/^(Ropa|Zapatos|Pelo|Ojos)/.test(o.material.name)) return;
       if (/^Ropa/.test(o.material.name)) separarCapas(o, metrosPorUnidad(o));
@@ -356,28 +376,36 @@ export const Scene3D = (() => {
   // hacia un morado grisáceo; los dedos se enfrían con un tinte azulado más leve. Solo el material de la piel la lleva.
   // ulc (opcional, de medirUlceras): úlceras por xilazina en las piernas (ulceras.js). Van después de la cianosis,
   // que no las tiñe, y cambian también la aspereza (fondo húmedo, escara seca) y la normal (hundidas o en relieve).
-  function cyanosisShader(m, ulc = null) {
-    const u = { uCyan: { value: 0 }, uCy: { value: new THREE.Vector3(0.5, 0.36, 0.5) } }; // proporción de rojo, verde y azul
+  // El labio en la textura de la piel, en el mismo lugar en las nueve personas: u hacia la barbilla y v hacia los lados. La máscara del
+  // modelo llega unos milímetros más afuera, y el morado se veía como un borde pintado alrededor de una boca todavía rosada. En las
+  // pieles de adultos mayores el labio de abajo es más fino.
+  const LABIO = { u: 0.9095, v: 0.517, ancho: 0.0225, arriba: 0.0125, abajo: 0.0147, fino: 0.0085 };
+  function cyanosisShader(m, ulc = null, mayor = false) {
+    const u = { uCyan: { value: 0 }, uCy: { value: new THREE.Vector3(0.42, 0.275, 0.45) }, // proporción de rojo, verde y azul
+      uLabio: { value: new THREE.Vector2(LABIO.arriba, mayor ? LABIO.fino : LABIO.abajo) } };
     if (ulc) Object.assign(u, { uUlcC: { value: ulc.centro }, uUlcA: { value: ulc.eje }, uUlcN: { value: ulc.normal } });
     m.vertexColors = false;
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, u);
       sh.vertexShader = 'attribute vec3 cyMask;\nattribute float dentroBoca;\nvarying vec3 vCy;\nvarying float vDentro;\n' + (ulc ? 'varying vec3 vReposo;\n' : '') +
         sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vCy = cyMask; vDentro = dentroBoca;' + (ulc ? '\n  vReposo = position;' : ''));
-      let fs = 'uniform float uCyan;\nuniform vec3 uCy;\nvarying vec3 vCy;\nvarying float vDentro;\n' + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+      let fs = 'uniform float uCyan;\nuniform vec3 uCy;\nuniform vec2 uLabio;\nvarying vec3 vCy;\nvarying float vDentro;\n' + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
   float cyL = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
   diffuseColor.rgb = mix(vec3(cyL), diffuseColor.rgb, 0.78); // las pieles de MakeHuman son anaranjadas
   // Morado con la misma claridad que tenía la piel en ese punto: se siguen viendo los pliegues del labio y la forma de la
   // uña. Con un color parejo los labios parecían pintados. Es más intenso hacia adentro y se pierde en el borde, como
   // sangre sin oxígeno bajo la piel; alrededor de la boca queda apenas un tono frío.
   vec3 morado = cyL * uCy + vec3(0.008, 0.006, 0.014);
-  diffuseColor.rgb = mix(diffuseColor.rgb, morado, clamp(uCyan, 0.0, 1.0) * (0.2 * smoothstep(0.02, 0.6, vCy.r) + 0.62 * smoothstep(0.35, 1.0, vCy.r)));
-  diffuseColor.rgb = mix(diffuseColor.rgb, morado * 0.72, clamp(uCyan * vCy.g, 0.0, 1.0) * 0.62);
+  vec2 cyP = vec2(vMapUv.x - ${LABIO.u}, (vMapUv.y - ${LABIO.v}) / ${LABIO.ancho}); cyP.x /= cyP.x < 0.0 ? uLabio.x : uLabio.y;
+  float labio = 1.0 - smoothstep(0.6, 1.3, dot(cyP, cyP));
+  diffuseColor.rgb = mix(diffuseColor.rgb, morado, 0.1 * uCyan * smoothstep(0.02, 0.6, vCy.r) + 0.8 * smoothstep(0.0, 0.85, uCyan) * labio);
+  diffuseColor.rgb = mix(diffuseColor.rgb, morado * 0.7, 0.8 * smoothstep(0.45, 0.8, uCyan) * vCy.g); // las uñas, cuando el texto ya las nombra
   diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.76, 0.83, 1.1), clamp(uCyan * vCy.b, 0.0, 1.0) * 0.6);
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.03, 0.009, 0.009), vDentro); // el fondo de la boca (marcarBoca, malla.js)` + (ulc ? ULCERAS_COLOR : ''));
       if (ulc) {
         fs = `#define ULC_N ${ulc.n}\n${ULCERAS_DECL}\n${fs}`
           .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = mix(roughnessFactor, ulcRough, ulcRM);')
+          .replace('vec3 totalSpecular =', '{ float seca = 1.0 - 0.85 * ulcSeca; reflectedLight.directSpecular *= seca; reflectedLight.indirectSpecular *= seca; }\n  vec3 totalSpecular =')
           .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n  normal = ulcRelieve(-vViewPosition, normal, vec2(dFdx(ulcH), dFdy(ulcH)), faceDirection);');
       }
       sh.fragmentShader = fs;
@@ -385,6 +413,8 @@ export const Scene3D = (() => {
     m.customProgramCacheKey = () => (ulc ? 'cianosis-ulceras-' + ulc.n : 'cianosis');
     return u.uCyan;
   }
+
+  let seVe = null; // la cianosis que se ve ahora: sigue a state.cyan poco a poco (null: al empezar el caso, de una vez)
 
   // Tinte multiplicado sobre la textura de piel cuando falta oxígeno (gris azulado).
   const TINT = new THREE.Color(1, 1, 1), TINT_CY = new THREE.Color(0.74, 0.8, 1.05);
@@ -627,7 +657,6 @@ export const Scene3D = (() => {
     camGoal = { pos, target: boca };
   }
   const suavizar = (a) => { a = Math.max(0, Math.min(1, a)); return a * a * (3 - 2 * a); }, _inv = new THREE.Matrix4();
-  const camaraEnBoca = () => Boolean(arcada?.mira && !arcada.volvio && ARCADA_FIJA === null);
   // Boca, saliva, charco y cámara en el segundo ta de la secuencia (ta < 0: no hay vómito).
   function animarArcada(ta, dt) {
     const p = person, quieto = movimientoReducido();
@@ -668,8 +697,8 @@ export const Scene3D = (() => {
       }
     }
     if (arcada && !quieto && p.glb) {
-      if (!arcada.mira) { arcada.mira = true; arcada.vista = vistaAyuda ?? guardarVista(); vistaAyuda = null; vistaBoca(); }
-      if (camaraEnBoca() && (arcada.tReal ?? ta) >= ARCADA.vuelve) { arcada.volvio = true; volverAVista(arcada.vista); }
+      if (!arcada.mira) { arcada.mira = true; prestar('boca'); vistaBoca(); }
+      if (ARCADA_FIJA === null && (arcada.tReal ?? ta) >= ARCADA.vuelve) devolver('boca');
     }
   }
 
@@ -692,10 +721,11 @@ export const Scene3D = (() => {
     return crudo > 0 ? o.getVertexPosition(0, a).distanceTo(o.getVertexPosition(n, b)) / crudo : 1;
   }
 
-  function buildPersonGLB(template, { reloj: conReloj = false, ulceras = false } = {}) {
+  function buildPersonGLB(template, { reloj: conReloj = false, ulceras = false, mayor = false } = {}) {
+    if (listos[CARA_GLB]) agregarControles(template, listos[CARA_GLB], metrosPorUnidad);
     const root = new THREE.Group(), model = cloneSkinned(template);
     root.add(model); root.updateMatrixWorld(true);
-    const J = {}, M = {}, blink = [], jaw = [], ropa = [], pelos = [];
+    const J = {}, M = {}, blink = [], jaw = [], ropa = [], pelos = [], cara = [];
     let pielMesh = null;
     const reposo = {}; // matriz de cada hueso en reposo (para esqueleto())
     model.traverse((o) => {
@@ -723,6 +753,7 @@ export const Scene3D = (() => {
       if (/^Ropa/.test(name) || /^Ropa/.test(o.name)) ropa.push(o);
       if (o.morphTargetDictionary && 'eyeBlinkLeft' in o.morphTargetDictionary) blink.push(o);
       if (o.morphTargetDictionary && 'jawOpen' in o.morphTargetDictionary) jaw.push(o);
+      if (o.morphTargetDictionary && CONTROLES[0] in o.morphTargetDictionary) cara.push(o);
       // Dientes y lengua quedan dentro de la boca: no proyectan sombra (como los ojos).
       // Adentro llega poca luz: con todo su brillo, los dientes parecían de plástico blanco y la lengua, pintada.
       if (name === 'Dientes' || name === 'Lengua') { o.castShadow = false; m.color.setRGB(...(name === 'Dientes' ? [0.42, 0.37, 0.3] : [0.23, 0.25, 0.26])); m.envMapIntensity = 0.35; m.specularIntensity = 0.6; }
@@ -731,7 +762,8 @@ export const Scene3D = (() => {
     // Úlceras: se ubican en la piel en reposo una vez por modelo (la geometría es la misma en todas las copias).
     if (ulceras && pielMesh && !ulcerasPorModelo.has(template)) ulcerasPorModelo.set(template, medirUlceras(THREE, pielMesh));
     const ulc = ulceras ? ulcerasPorModelo.get(template) : null;
-    const lips = cyanosisShader(M.skin, ulc), pupil = M.eyes ? pupilShader(M.eyes) : null;
+    const uMirada = { value: new THREE.Vector2() }; // hacia dónde giran los ojos (animarCara)
+    const lips = cyanosisShader(M.skin, ulc, mayor), pupil = M.eyes ? pupilShader(M.eyes, uMirada) : null;
     if (pielMesh && !pielMesh.geometry.attributes.dentroBoca) { pielMesh.skeleton.update(); marcarBoca(pielMesh); }
     // El pelo se peina por detrás de la oreja una vez por modelo; en alta y media también se marca su raíz en la piel.
     const peinar = pielMesh && pelos.length && !pielMesh.geometry.userData.peinada, ojos = peinar && model.getObjectByName('Ojos');
@@ -795,7 +827,7 @@ export const Scene3D = (() => {
     // Manos sueltas: MakeHuman deja los dedos rectos y abiertos. Una mano sin fuerza (o en descanso) queda medio cerrada,
     // más hacia el meñique. Cada falange gira sobre la línea de los nudillos, hacia la palma. dedosPlanos: la mano que se
     // apoya en el piso (posición de rescate), con los dedos casi extendidos.
-    const dedos = {}, dedosPlanos = {};
+    const dedos = {}, derecha = {}; // derecha: cada falange de esa mano, según cuánto se cierra (1: suelta)
     for (const l of ['l', 'r']) {
       const en = (n) => wp(J[n]).applyQuaternion(Cw.get(J[n]) || _uno);
       if (!J['index_01_' + l] || !J['pinky_01_' + l] || !J['thumb_03_' + l]) continue;
@@ -810,7 +842,7 @@ export const Scene3D = (() => {
           const juntar = i ? _uno : new THREE.Quaternion().setFromAxisAngle(palma, (nudillos.clone().cross(largo).dot(palma) > 0 ? -1 : 1) * junta * D);
           const doblar = (cuanto) => toLocal(k, new THREE.Quaternion().setFromAxisAngle(nudillos, signo * g * f * cuanto * D).multiply(juntar));
           dedos[k] = doblar(1);
-          if (l === 'r') dedosPlanos[k] = doblar(0.3);
+          if (l === 'r') derecha[k] = doblar;
         });
       }
       // El pulgar de MakeHuman queda abierto, como pidiendo un aventón. Suelto, descansa hacia el índice y un poco doblado.
@@ -823,6 +855,7 @@ export const Scene3D = (() => {
       }
     }
     for (const k of ['hand_l', 'hand_r']) if (J[k]) dedos[k] = toLocal(k, _uno); // las poses que orientan la mano la cambian (fijos)
+    const cerrar = (cuanto) => Object.fromEntries(Object.entries(derecha).map(([k, doblar]) => [k, doblar(cuanto)]));
 
     // Respiración: chest y spine_01 (la barriga) se escalan en el ancho y la profundidad del cuerpo. Se busca qué eje local
     // del hueso corresponde a cada eje del cuerpo. Lo que cuelga de ellos no se escala (ver sinEscalaDelPadre).
@@ -840,6 +873,7 @@ export const Scene3D = (() => {
     // Centro del ojo derecho (el que se abre al revisar las pupilas), en ejes del hueso head.
     const cajaOjos = eyes && new THREE.Box3().setFromObject(eyes);
     const ojoDer = cajaOjos && J.head.worldToLocal(new THREE.Vector3(cajaOjos.min.x + 0.013, (cajaOjos.min.y + cajaOjos.max.y) / 2, cajaOjos.max.z));
+    const entreOjos = cajaOjos && J.head.worldToLocal(cajaOjos.getCenter(new THREE.Vector3()));
     const fosas = pielMesh ? fosasNasales(pielMesh) : null; // a dónde va la boquilla de la naloxona, en ejes del hueso head
     if (fosas) for (const k of Object.values(fosas)) J.head.worldToLocal(k);
     const headInv = wq(J.head).invert();
@@ -849,7 +883,8 @@ export const Scene3D = (() => {
     if (!pechoPorModelo.has(template)) pechoPorModelo.set(template, medirPecho(root, J));
     const p = { glb: true, modelo: template, root, J, M, hands: rescuerHands(root), pecho: pechoPorModelo.get(template), toLocal, blink, jaw, lips,
       pupil, faceUp, headFwd, headUp, ojoDer, fosas, eyeOpen: EYE_REST, eyeRight: EYE_REST, pupilCheck: -Infinity,
-      chestAxes, barriga, dedos, dedosPlanos, reposo, tint: TINT, tintCy: TINT_CY };
+      cara, uMirada, entreOjos, mirada: crearMirada(), usted: { lado: 0, alto: 0 }, expresion: {}, pesos: {}, viva: 0,
+      chestAxes, barriga, dedos, dedosPlanos: cerrar(0.3), cerrar, reposo, tint: TINT, tintCy: TINT_CY };
     // El reloj se mide en reposo (antes de groundPoses, que deja al personaje en otra pose), una vez por modelo.
     if (conReloj && RELOJ_GLB) {
       if (!relojPorModelo.has(template)) relojPorModelo.set(template, ajusteReloj(model, J));
@@ -862,6 +897,8 @@ export const Scene3D = (() => {
     // vértices con el esqueleto en cuatro poses) y no en cada caso.
     if (!sueloPorModelo.has(template)) sueloPorModelo.set(template, groundPoses(p));
     p.ground = sueloPorModelo.get(template);
+    p.pelos = pelos.filter((o) => o.geometry.userData.cae !== undefined);
+    for (const o of p.pelos) { (o.morphTargetDictionary ??= {}).cae = o.geometry.userData.cae; (o.morphTargetInfluences ??= [])[o.geometry.userData.cae] = 0; }
     return p;
   }
 
@@ -882,12 +919,12 @@ export const Scene3D = (() => {
   // El iris real mide unos 11.7 mm, así que el radio en la textura es mm / 11.7 × 0.114.
   const OJO = { c: [[0.708, 0.298], [0.290, 0.708]], rp: 0.037, ri: 0.114, irisMM: 11.7 };
   const pupilRadius = (mm) => Math.min(OJO.ri * 0.8, Math.max(0.006, mm / OJO.irisMM * OJO.ri));
-  function pupilShader(o) {
-    const m = o.material, u = { value: OJO.rp }, f = (x) => x.toFixed(4);
+  function pupilShader(o, uMirada) {
+    const m = o.material, u = { value: OJO.rp }, f = (x) => x.toFixed(4), gira = girarOjos(o.geometry, uMirada);
     // Altura en el ojo: 0 en el centro, 1 arriba.
     const caja = new THREE.Box3().setFromBufferAttribute(o.geometry.attributes.position), alto = { value: new THREE.Vector2((caja.min.y + caja.max.y) / 2, 2 / (caja.max.y - caja.min.y)) };
     m.onBeforeCompile = (sh) => {
-      sh.uniforms.uPupil = u;
+      sh.uniforms.uPupil = u; Object.assign(sh.uniforms, gira.uniforms);
       sh.fragmentShader = `uniform float uPupil;
 vec2 pupila(vec2 uv, vec2 c) {
   vec2 d = uv - c; float r = length(d);
@@ -907,7 +944,9 @@ vec2 pupila(vec2 uv, vec2 c) {
   roughnessFactor = mix(0.07, 0.42, smoothstep(0.95, 1.15, ojR)); // la córnea es lisa: un punto de luz y la pupila negra, no gris`);
       sh.uniforms.uOjY = alto;
       sh.fragmentShader = 'varying float vOjY;\n' + sh.fragmentShader;
-      sh.vertexShader = 'uniform vec2 uOjY;\nvarying float vOjY;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vOjY = (position.y - uOjY.x) * uOjY.y;');
+      sh.vertexShader = `uniform vec2 uOjY;\nvarying float vOjY;\n${gira.glsl}` + sh.vertexShader
+        .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>\n  ${gira.normal}`)
+        .replace('#include <begin_vertex>', `#include <begin_vertex>\n  ${gira.posicion}\n  vOjY = (transformed.y - uOjY.x) * uOjY.y; // la sombra del párpado no gira con el ojo`);
     };
     m.customProgramCacheKey = () => 'pupila';
     return u;
@@ -1036,7 +1075,7 @@ vec2 pupila(vec2 uv, vec2 c) {
   // El pelo puede quedar hasta PELO_BAJO bajo el piso (el pelo largo se reparte en el piso).
   // HUNDIDO: la carne y la ropa se aplanan contra el piso. La malla no se deforma, pero si baja un poco el piso tapa lo
   // que sobra y la zona de apoyo se ve ancha, no una línea.
-  const HUNDIDO = 0.012, PELO_BAJO = 0.03, ACOSTADA = new Set(['supine', 'open']);
+  const HUNDIDO = 0.012, PELO_BAJO = 0.03, ALFOMBRA = 0.012, ACOSTADA = new Set(['supine', 'open']);
   const LIMITES = { inclina: [-4, 12], cadera: [-6, 20], brazoL: [-8, 24], brazoR: [-8, 24], cabeza: [-62, 40] };
   // Giro total para apoyar la cabeza, repartido en orden: primero el cuello (nuca); si llega a su límite, la cabeza cede un
   // poco hacia atrás (alza), y en último caso la espalda alta (dorso).
@@ -1072,23 +1111,41 @@ vec2 pupila(vec2 uv, vec2 c) {
   function brazosEnRodillas(p) {
     const out = {};
     for (const [l, k, x] of [['L', 'kneeL', 1], ['R', 'kneeR', -1]]) {
-      const K = p.J[k].getWorldPosition(new THREE.Vector3());
-      Object.assign(out, doblarBrazo(p, l, new THREE.Vector3(K.x - 0.015 * x, K.y + 0.075, K.z + 0.055), new THREE.Vector3(1.1 * x, -0.75, -0.2),
-        new THREE.Vector3(-0.16 * x, -0.62, 0.78), new THREE.Vector3(-0.1 * x, -0.78, -0.62)));
+      const K = en(p.J[k]), e = en(p.J['el' + l]).distanceTo(en(p.J['hand_' + l.toLowerCase()])) / 0.27; // según el largo del antebrazo
+      Object.assign(out, doblarBrazo(p, l, new THREE.Vector3(K.x - 0.02 * x, K.y + 0.02 + 0.046 * e, K.z + 0.115 * e - 0.01 * (1 - e) / 0.3), new THREE.Vector3(x, -0.3, 0),
+        new THREE.Vector3(-0.45 * x, -0.45, 0.77).normalize(), new THREE.Vector3(-0.1 * x, -0.85, -0.5).normalize()));
     }
     return out;
   }
   // Mano derecha a la mejilla (vergüenza, miedo), a la boca (asco) o a la nariz (efectos de la naloxona). Se calcula una vez
   // por modelo desde la cara de cada persona, con la cabeza ya inclinada. Con giros fijos la mano llegaba a la frente.
   // baja: cuánto se inclina la cabeza (grados). en: punto de la cara, desde el centro de la boca. toca: la parte de la mano
-  // que llega ahí. dedos y palma: hacia dónde van. Los vectores están en los ejes de la cara: izquierda de la persona,
-  // arriba y al frente.
+  // que llega ahí. dedos y palma: hacia dónde van. cierra: cuánto se cierran los dedos (1: mano suelta). Los vectores están en
+  // los ejes de la cara: izquierda de la persona, arriba y al frente.
   const GESTOS = {
-    cara: { baja: 14, en: [-0.058, 0.035, -0.03], toca: 'middle_02_r', dedos: [0.12, 0.95, -0.28], palma: [0.86, 0.02, -0.5] },
-    boca: { baja: 8, en: [-0.004, 0.004, 0], toca: 'middle_02_r', dedos: [0.72, 0.66, -0.2], palma: [0.12, 0.12, -1] },
-    nariz: { baja: 10, en: [-0.006, 0.026, 0], toca: 'index_03_r', dedos: [0.38, 0.86, -0.34], palma: [0.34, 0.12, -0.93] },
+    cara: { baja: 14, en: [-0.058, 0.035, -0.03], toca: 'middle_02_r', dedos: [0.12, 0.95, -0.28], palma: [0.86, 0.02, -0.5], cierra: 0.3 },
+    boca: { baja: 8, en: [0.024, -0.024, 0], toca: 'middle_02_r', dedos: [0.82, 0.42, 0.26], palma: [0.3, 0.05, -1], cierra: 0.6 },
+    nariz: { baja: 10, en: [0.004, 0.026, 0.004], toca: 'index_02_r', dedos: [0.92, 0.25, -0.1], palma: [0, -0.4, -0.9], cierra: 1.5 },
   };
-  const HUESOS_GESTO = ['shR', 'elR', 'hand_r'];
+  const HUESOS_GESTO = ['shR', 'elR', 'hand_r', ...['index', 'middle', 'ring', 'pinky'].flatMap((d) => [1, 2, 3].map((i) => `${d}_0${i}_r`))];
+  // Cuánto entran los dedos de la mano derecha en la cara (metros). Mira uno de cada dos puntos: alcanza y tarda la cuarta parte.
+  function entraEnCara(piel, head) {
+    const g = piel.geometry, { skinIndex: si, skinWeight: sw, normal } = g.attributes, b = piel.skeleton.bones, h = b.indexOf(head), v = new THREE.Vector3(), M = new THREE.Matrix4();
+    const partes = g.userData.dedosYCara ??= (() => {
+      const dedos = [], cara = [], n = verticesBase(piel), yema = b.map((x) => /^((index|middle|ring)_0[23]|thumb_03)_r$/.test(x.name));
+      for (let i = 0; i < n; i += 2) { const k = [0, 1, 2, 3].reduce((m, j) => (sw.getComponent(i, j) > sw.getComponent(i, m) ? j : m), 0), x = si.getComponent(i, k); if (yema[x]) dedos.push(i); else if (x === h && sw.getComponent(i, k) > 0.9) cara.push(i); }
+      return { dedos, cara };
+    })();
+    piel.skeleton.update(); M.copy(head.matrixWorld).multiply(piel.skeleton.boneInverses[h]).multiply(piel.bindMatrix);
+    const P = partes.cara.map((i) => v.fromBufferAttribute(g.attributes.position, i).applyMatrix4(M).toArray()); let entra = 0;
+    for (const i of partes.dedos) {
+      piel.getVertexPosition(i, v).applyMatrix4(piel.matrixWorld);
+      let d = 0.03 ** 2, m = -1; for (let k = 0; k < P.length; k++) { const q = P[k], e = (q[0] - v.x) ** 2 + (q[1] - v.y) ** 2 + (q[2] - v.z) ** 2; if (e < d) { d = e; m = k; } }
+      if (m >= 0) { const q = P[m]; v.x -= q[0]; v.y -= q[1]; v.z -= q[2]; entra = Math.max(entra, -v.dot(_giroN.fromBufferAttribute(normal, partes.cara[m]).transformDirection(M))); }
+    }
+    return entra;
+  }
+  const _giroN = new THREE.Vector3();
   function gestosDeMano(p, piel) {
     if (!p.boca || !piel || !p.J.index_03_r) return null;
     const J = p.J, out = {}, en = (k) => J[k].getWorldPosition(new THREE.Vector3()), v = new THREE.Vector3();
@@ -1100,7 +1157,8 @@ vec2 pupila(vec2 uv, vec2 c) {
       const hq = J.head.getWorldQuaternion(new THREE.Quaternion()), arriba = p.headUp.clone().applyQuaternion(hq), frente = p.headFwd.clone().applyQuaternion(hq);
       const lado = new THREE.Vector3().crossVectors(arriba, frente);
       const cara = ([x, y, z]) => lado.clone().multiplyScalar(x).addScaledVector(arriba, y).addScaledVector(frente, z);
-      const dedos = cara(g.dedos).normalize(), palma = cara(g.palma).normalize();
+      const dedos = cara(g.dedos).normalize(), palma = cara(g.palma).normalize(), cerrada = p.cerrar(g.cierra);
+      for (const k in cerrada) J[k].quaternion.copy(cerrada[k]);
       const punto = new THREE.Vector3().setFromMatrixPosition(p.boca).applyMatrix4(J.head.matrixWorld).add(cara(g.en));
       // La piel más salida en ese punto, y de ahí la mitad del grueso de un dedo.
       let sale = -Infinity;
@@ -1111,10 +1169,9 @@ vec2 pupila(vec2 uv, vec2 c) {
       }
       if (sale > -Infinity) punto.addScaledVector(palma, -sale - 0.01);
       const T = punto.clone().addScaledVector(dedos, -0.13);
-      for (let k = 0; k < 3; k++) {
-        out[cual] = doblarBrazo(p, 'R', T.clone(), new THREE.Vector3(-0.5, -1, 0.1), dedos, palma);
-        T.add(punto).sub(en(g.toca));
-      }
+      const llevar = () => { out[cual] = { ...cerrada, ...doblarBrazo(p, 'R', T.clone(), new THREE.Vector3(-0.5, -1, 0.1), dedos, palma) }; };
+      for (let k = 0; k < 3; k++) { llevar(); T.add(punto).sub(en(g.toca)); }
+      for (let k = 0; k < 2; k++) { const entra = entraEnCara(piel, J.head); if (entra > 0.0015) { T.addScaledVector(palma, -entra); llevar(); } } // las yemas se apoyan, no entran
       for (const k in antes) J[k].quaternion.copy(antes[k]);
     }
     p.root.updateMatrixWorld(true);
@@ -1256,6 +1313,7 @@ vec2 pupila(vec2 uv, vec2 c) {
         arriba: new THREE.Vector3(0, 1, 0).applyQuaternion(p.J[k].getWorldQuaternion(new THREE.Quaternion()).invert()) }));
       // Para diagnóstico: a qué altura del piso queda cada zona (cm).
       if (zonas) out[name].zonas = Object.fromEntries(Object.entries(zonas).map(([k, w]) => [k, +((w.y - T._rootP.y + out[name].y) * 100).toFixed(1)]));
+      if (name === 'side') for (const o of pelo) caerPelo(o, cuerpo, p.reposo, T._rootP.y - out.side.y + ALFOMBRA);
     }
     return out;
   }
@@ -1269,7 +1327,7 @@ vec2 pupila(vec2 uv, vec2 c) {
     contacto.mallas(m);
   }
   function setPerson(p) {
-    if (person) scene.remove(person.root);
+    if (person) { scene.remove(person.root); soltar(person.root); }
     conducta.base = null; // los giros guardados eran de la persona anterior
     person = p; scene.add(p.root); compilarDespues();
     const name = targets ? targets._name : 'supine';
@@ -1331,7 +1389,7 @@ vec2 pupila(vec2 uv, vec2 c) {
     return out;
   }
   let targets = null;
-  let fase = 0, rcpDesde = null; // fase de la respiración (0 a 1) y cuándo empezó la RCP
+  let fase = 0, rcpDesde = null, brazos = 0; // fase de la respiración (0 a 1), cuándo empezó la RCP y cuánto han bajado los brazos (0 a 1)
 
   // ---------- Cambio de posición ----------
   // Cada parte del cuerpo se mueve en su momento (movimiento.js), con la curva de un movimiento humano. Antes todas
@@ -1350,7 +1408,9 @@ vec2 pupila(vec2 uv, vec2 c) {
       shL: [40, 0, 20], shR: [40, 0, -20], elL: [-14, 0, 0], elR: [-14, 0, 0] },
   };
   function empezarCambio(de) {
-    const desde = {}, paso = {}, tipo = tipoDeCambio(de, targets._name), J = person.J;
+    const desde = {}, paso = {}, nuevo = tipoDeCambio(de, targets._name), J = person.J;
+    // Si todavía venía de lado, sigue siendo ese giro: abrirle las vías aéreas no lo convierte en solo acomodar la cabeza.
+    const tipo = nuevo === 'acomodar' && cambio?.tipo === 'volver' ? 'volver' : nuevo;
     for (const k of Object.keys(targets)) if (J[k]) desde[k] = J[k].quaternion.clone();
     for (const [k, r] of Object.entries(PASOS[tipo] ?? {})) {
       const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(r[0] * D, r[1] * D, r[2] * D));
@@ -1396,22 +1456,29 @@ vec2 pupila(vec2 uv, vec2 c) {
     return min;
   }
   // Si al moverse una mano o un codo queda bajo el piso, el hombro sube lo justo: la mano se apoya en vez de atravesarlo.
-  // Antes se levantaba el cuerpo entero y las nalgas quedaban en el aire.
+  // Antes se levantaba el cuerpo entero y las nalgas quedaban en el aire. Los dedos se levantan desde la muñeca: la palma queda
+  // plana sobre el piso.
   const _giro = new THREE.Quaternion(), _h = new THREE.Vector3(), _m = new THREE.Vector3(), _ejeBrazo = new THREE.Vector3();
+  function subirDesde(gira, k, alto, peso, minimo) {
+    const J = person.J;
+    J[gira].getWorldPosition(_h); J[k].getWorldPosition(_m);
+    const falta = alto - _m.y;
+    if (falta <= 0) return;
+    _m.sub(_h); const largo = Math.hypot(_m.x, _m.z); if (largo < minimo) return;
+    const giro = Math.asin(Math.min(1, (_m.y + falta) / _m.length())) - Math.atan2(_m.y, largo);
+    _ejeBrazo.set(-_m.z, 0, _m.x).normalize(); // sube la punta sin moverla hacia los lados
+    _giro.setFromAxisAngle(_ejeBrazo, giro * peso);
+    J[gira].parent.getWorldQuaternion(_qa); _qb.copy(_qa).invert().multiply(_giro).multiply(_qa);
+    J[gira].quaternion.premultiply(_qb); J[gira].updateMatrixWorld(true);
+  }
+  const YEMAS = ['l', 'r'].map((l) => ['middle', 'index', 'pinky', 'thumb'].map((d) => `${d}_03_${l}`));
   function manosSobrePiso(peso) {
     person.root.updateMatrixWorld(true);
-    for (const [sh, el, mano, dedos] of [['shL', 'elL', 'hand_l', 'middle_01_l'], ['shR', 'elR', 'hand_r', 'middle_01_r']]) {
-      const J = person.J; if (!J[dedos]) continue;
-      for (let v = 0; v < 2; v++) for (const [k, alto] of [[dedos, 0.018], [mano, 0.034], [el, 0.045]]) {
-        J[sh].getWorldPosition(_h); J[k].getWorldPosition(_m);
-        const falta = alto - _m.y;
-        if (falta <= 0) continue;
-        _m.sub(_h); const largo = Math.hypot(_m.x, _m.z); if (largo < 0.05) continue;
-        const giro = Math.asin(Math.min(1, (_m.y + falta) / _m.length())) - Math.atan2(_m.y, largo);
-        _ejeBrazo.set(-_m.z, 0, _m.x).normalize(); // sube la punta sin moverla hacia los lados
-        _giro.setFromAxisAngle(_ejeBrazo, giro * peso);
-        J[sh].parent.getWorldQuaternion(_qa); _qb.copy(_qa).invert().multiply(_giro).multiply(_qa);
-        J[sh].quaternion.premultiply(_qb); J[sh].updateMatrixWorld(true);
+    for (const [i, [sh, el, mano, dedos]] of [['shL', 'elL', 'hand_l', 'middle_01_l'], ['shR', 'elR', 'hand_r', 'middle_01_r']].entries()) {
+      if (!person.J[dedos]) continue;
+      for (let v = 0; v < 2; v++) {
+        for (const [k, alto] of [[mano, 0.034], [el, 0.045]]) subirDesde(sh, k, alto, peso, 0.05);
+        for (const k of YEMAS[i]) subirDesde(mano, k, 0.009, peso, 0.004);
       }
     }
   }
@@ -1464,13 +1531,13 @@ vec2 pupila(vec2 uv, vec2 c) {
       cambio = null; applyPoseInstant();
       // La cara y el pecho ya están en su lugar. La vista general sube si la persona se sentó, salvo que quien usa el
       // simulador haya movido la cámara.
-      if ((view !== 'wide' || !tocada) && !nalox && !camaraEnBoca() && !vistaAyuda) setView(view);
+      if ((turnos.vista === 'face' || turnos.vista === 'chest' || !turnos.movida) && (!turnos.turno || turnos.turno === 'revisar')) setView(turnos.vista);
       return;
     }
     for (const k of Object.keys(desde)) enCamino(person.J[k].quaternion, desde[k], paso[k], targets[k], avanceParte(tipo, k, u));
     const a = avanceParte(tipo, 'raiz', u)[1];
     person.root.quaternion.slerpQuaternions(cambio.rootQ, targets._rootQ, a);
-    person.root.position.lerpVectors(cambio.rootP, targets._rootP, a);
+    person.root.position.lerpVectors(cambio.rootP, targets._rootP, a); pesarPelo(person);
     if (muslos) {
       person.root.updateMatrixWorld(true);
       for (const k of ['hipL', 'hipR']) {
@@ -1484,7 +1551,7 @@ vec2 pupila(vec2 uv, vec2 c) {
       if (Number.isFinite(min)) person.root.position.y += (-0.006 - min) * Math.min(1, 8 * u, 8 * (1 - u));
       if (cambio.pies) piesEnPiso(tipo, u);
       if (tipo === 'sentarse') apoyarManos(Math.min(1, Math.max(0, (u - 0.12) / 0.2)) * Math.min(1, Math.max(0, (0.92 - u) / 0.2)));
-      else manosSobrePiso(Math.min(1, 8 * u, 8 * (1 - u)));
+      manosSobrePiso(Math.min(1, 8 * u, 8 * (1 - u)));
     }
   }
   // Giro pequeño (grados, en los ejes del cuerpo) sobre la pose de una articulación, solo por este cuadro.
@@ -1519,7 +1586,9 @@ vec2 pupila(vec2 uv, vec2 c) {
   // y suda (abstinencia de golpe). Sin temblor: el equipo de prevención pidió quitarlo (23 de diciembre de 2026). Se suma a los bloques de la emoción. Solo cambia lo que se ve.
   const NARIZ = 25, SUDOR = 0.45;
   const MANO_IDS = { manoCara: 'cara', manoBoca: 'boca', manoNariz: 'nariz' };
-  const conducta = { id: 'quieta', hasta: 0, yaw: 0, pitch: 0, mecer: 0, mano: 0, gy: 0, gp: 0, base: null };
+  // haciaY, haciaP: cuánto se voltea la cabeza para mirar a quien ayuda. Los ojos llegan primero y ponen el resto (animarCara).
+  const conducta = { id: 'quieta', hasta: 0, yaw: 0, pitch: 0, mecer: 0, mano: 0, gy: 0, gp: 0, haciaY: 0, haciaP: 0, base: null };
+  const HACIA = { lado: 0.6, alto: 0.4, max: 32, deja: 85 }; // parte del giro que hace la cabeza, tope, y desde dónde ya no voltea (grados)
   function nuevaConducta(a) {
     const tabla = { ...(EMOCIONES[state.emocion] || EMOCIONES._) };
     if (state.efectos) tabla.manoNariz = NARIZ;
@@ -1531,7 +1600,7 @@ vec2 pupila(vec2 uv, vec2 c) {
     const lado = Math.random() < 0.5 ? -1 : 1, amp = 0.6 + 0.6 * a;
     conducta.gy = conducta.id === 'mirar' ? lado * (20 + 20 * Math.random()) * amp
       : conducta.id === 'apartar' ? lado * 38 : 0;
-    conducta.gp = conducta.id === 'cabizbaja' ? 22 : conducta.id === 'mirar' ? -4 : conducta.id === 'apartar' ? -10
+    conducta.gp = conducta.id === 'cabizbaja' ? 15 : conducta.id === 'mirar' ? -4 : conducta.id === 'apartar' ? -10
       : GESTOS[MANO_IDS[conducta.id]]?.baja ?? 0;
   }
   const JC = ['chest', 'neck', 'head', ...HUESOS_GESTO];
@@ -1541,12 +1610,17 @@ vec2 pupila(vec2 uv, vec2 c) {
     conducta.base = null;
   }
   function ponerConducta(dt) {
-    if (targets._name !== 'sitting' || state.cons < 3) { conducta.yaw = conducta.pitch = conducta.mecer = conducta.mano = 0; return; }
-    const a = state.agit;
-    if (state.t > conducta.hasta) nuevaConducta(a);
-    const s = 1 - Math.exp(-dt * 4);
+    if (targets._name !== 'sitting' || state.cons < 3) { conducta.yaw = conducta.pitch = conducta.mecer = conducta.mano = conducta.haciaY = conducta.haciaP = 0; return; }
+    const a = state.agit, quieto = movimientoReducido(), { usted, mirada } = person;
+    // Con movimiento reducido no hay gestos: mira a quien ayuda y la emoción se ve en la cara.
+    if (quieto) { conducta.id = 'quieta'; conducta.gy = conducta.gp = 0; } else if (state.t > conducta.hasta) nuevaConducta(a);
+    const s = 1 - Math.exp(-dt * 4), tranquila = conducta.id !== 'mirar' && conducta.id !== 'apartar' && conducta.id !== 'cabizbaja' && !(conducta.id in MANO_IDS);
     conducta.yaw += (conducta.gy - conducta.yaw) * s;
     conducta.pitch += (conducta.gp - conducta.pitch) * s;
+    const total = usted ? usted.lado + conducta.yaw + conducta.haciaY : 0, voltea = usted && tranquila && (quieto || mirada.hacia === 'usted') && Math.abs(total) < HACIA.deja;
+    const lleva = quieto ? 1 : 1 - Math.exp(-dt * 2.6), tope = (x) => Math.max(-HACIA.max, Math.min(HACIA.max, x));
+    conducta.haciaY += ((voltea ? tope(total * HACIA.lado) : tranquila ? conducta.haciaY * 0.75 : 0) - conducta.haciaY) * lleva;
+    conducta.haciaP += ((voltea ? -tope((usted.alto - conducta.pitch - conducta.haciaP) * HACIA.alto) : 0) - conducta.haciaP) * lleva;
     conducta.mecer += ((conducta.id === 'mecer' ? 1 : 0) - conducta.mecer) * s;
     const quiereMano = conducta.id in MANO_IDS;
     conducta.mano += ((quiereMano ? 1 : 0) - conducta.mano) * (1 - Math.exp(-dt * 3));
@@ -1560,8 +1634,8 @@ vec2 pupila(vec2 uv, vec2 c) {
     const cual = conducta.cualMano || 'cara', M = MANO[cual], m = conducta.mano, gesto = person.ground?.sitting.ajuste.gestos?.[cual];
     const off = {
       chest: [3 * conducta.mecer * Math.sin(state.t * 2.6), 0, 0], // poco: los antebrazos están sobre las rodillas
-      neck: [conducta.pitch * 0.4 + asentir * 0.4, (conducta.yaw + negar) * 0.35, 0],
-      head: [conducta.pitch * 0.6 + asentir * 0.6, (conducta.yaw + negar) * 0.65, 0],
+      neck: [(conducta.pitch + conducta.haciaP) * 0.4 + asentir * 0.4, (conducta.yaw + conducta.haciaY + negar) * 0.35, 0],
+      head: [(conducta.pitch + conducta.haciaP) * 0.6 + asentir * 0.6, (conducta.yaw + conducta.haciaY + negar) * 0.65, 0],
       shR: [M.shR[0] * m, limpiar, M.shR[2] * m],
       elR: [M.elR[0] * m, 0, 0],
     };
@@ -1580,6 +1654,34 @@ vec2 pupila(vec2 uv, vec2 c) {
       person.J.shR.parent.getWorldQuaternion(_qa); _qb.copy(_qa).invert().multiply(_giro).multiply(_qa);
       person.J.shR.quaternion.premultiply(_qb);
     }
+  }
+
+  // Cara y mirada (cara.js). Sin responder, la cara queda floja y los ojos quietos: lo que hay que mirar entonces son los labios,
+  // las pupilas y la respiración. Al despertar, la expresión sigue la emoción de la conversación y los ojos buscan a quien ayuda.
+  const _hacia = new THREE.Vector3(), _ladoCara = new THREE.Vector3(), _gestoCabeza = { id: '', quiere: 0, va: 0 };
+  function animarCara(dt, abiertos) {
+    const p = person; if (!p.entreOjos) return;
+    const despierta = state.cons === 3 && !state.arrest, quieto = movimientoReducido(), { expresion, pesos, usted } = p;
+    p.viva += ((despierta ? 1 : 0) - p.viva) * (1 - Math.exp(-dt * 1.6));
+    // Dónde queda la cámara para esta cabeza, en grados: a su izquierda y hacia arriba.
+    p.J.head.updateWorldMatrix(true, false); p.J.head.worldToLocal(_hacia.copy(cam.position)).sub(p.entreOjos);
+    const frente = _hacia.dot(p.headFwd), alto = _hacia.dot(p.headUp), lado = _hacia.dot(_ladoCara.crossVectors(p.headUp, p.headFwd));
+    usted.lado = Math.atan2(lado, frente) / D; usted.alto = Math.atan2(alto, Math.hypot(lado, frente)) / D;
+    let ve = null; // sin responder, o mientras se le revisan las pupilas, los ojos quedan de frente
+    if (despierta && state.t >= p.pupilCheck) {
+      _gestoCabeza.id = conducta.id; _gestoCabeza.quiere = conducta.gy; _gestoCabeza.va = conducta.yaw;
+      ve = quieto ? p.mirada.fija(usted) : p.mirada.paso(dt, state.t, { emocion: state.emocion ?? '_', usted, gesto: _gestoCabeza });
+    }
+    p.uMirada.value.set((ve?.lado ?? 0) * D * p.viva, (ve?.alto ?? 0) * D * p.viva);
+    if (!p.cara.length) return;
+    if (despierta) pesosDe(state.emocion, state.agit, quieto ? 0 : state.t, pesos);
+    const k = 1 - Math.exp(-dt * 2.4), boca = 1 - Math.min(1, (p.bocaAbierta ?? 0) / ARCADA.boca); // con la boca abierta no aprieta los labios
+    for (const c of CONTROLES) expresion[c] = (expresion[c] ?? 0) + ((despierta ? pesos[c] : 0) - (expresion[c] ?? 0)) * k;
+    // El párpado de arriba baja con la mirada, pero no más de lo que ya lo cierra el parpadeo.
+    const baja = Math.max(0, Math.min(1, -(ve?.alto ?? 0) / 22)) * p.viva * abiertos;
+    for (const c of CONTROLES) pesos[c] = expresion[c] * (c.startsWith('boca') ? boca : 1);
+    pesos.miraAbajo = baja;
+    moverCara(p.cara, pesos);
   }
 
   // ---------- Utilería ----------
@@ -1756,7 +1858,7 @@ vec2 pupila(vec2 uv, vec2 c) {
       o.castShadow = true; o.receiveShadow = false;
       const metros = o.isSkinnedMesh ? metrosPorUnidad(o) : o.matrixWorld.getMaxScaleOnAxis();
       if (CALIDAD.malla) { if (o.material.name === 'Guante') redondear(o, 0.0012 / metros, 0.055 / metros); suavizarMalla(o); }
-      if (o.material.name === 'Manga') { if (CALIDAD.detalle) detalleFino(o.material, 'tela', metros); model.userData.rango = desvanecer(o, aLoLargo(o.geometry, codo)); }
+      if (o.material.name === 'Manga') { o.material.color.multiplyScalar(0.62); if (CALIDAD.detalle) detalleFino(o.material, 'manga', metros, codo); model.userData.rango = desvanecer(o, aLoLargo(o.geometry, codo)); }
       else if (o.material.name === 'Guante') {
         o.material.color.multiplyScalar(0.55); o.material.roughness = 0.46;
         if (CALIDAD.detalle) detalleFino(o.material, 'guante', metros);
@@ -1764,6 +1866,7 @@ vec2 pupila(vec2 uv, vec2 c) {
     });
     return model;
   };
+  const prepararNalox = prepararMano(new THREE.Vector3(0, 0.63, -0.78)), prepararRCP = prepararMano(new THREE.Vector3(0, 0, 1));
   function dispositivoEnMano() {
     const raiz = new THREE.Group(), g = new THREE.Group();
     raiz.add(g);
@@ -1772,7 +1875,7 @@ vec2 pupila(vec2 uv, vec2 c) {
     raiz.userData.simple = g;
     if (MANO_GLB) {
       const sceneNow = scene;
-      cargar(MANO_GLB, prepararMano(new THREE.Vector3(0, 0.63, -0.78))).then((m) => {
+      cargar(MANO_GLB, prepararNalox).then((m) => {
         if (scene !== sceneNow) return;
         const mano = m.clone(); raiz.add(mano); g.visible = false;
         raiz.userData.pulgar = []; mano.traverse((o) => { if (o.morphTargetInfluences) raiz.userData.pulgar.push(o); });
@@ -1826,11 +1929,8 @@ vec2 pupila(vec2 uv, vec2 c) {
     naloxEspera = null;
     // Fosa nasal según las dosis que entraron (dosisAplicadas): una dosis perdida en el aire no se anima ni cuenta.
     const deLado = targets._name === 'side', lado = deLado || (state.dosisAplicadas ?? state.dosesUsed) >= 2 ? -1 : 1;
-    // Si acaba de vomitar y la cámara sigue junto a la boca, pasa a la mano: antes volvía a la vista general a mitad de la dosis.
-    const deBoca = camaraEnBoca();
-    nalox = { t0: state.t, dur: 4.5, lado, agarre: AGARRE[deLado ? 'lado' : 'arriba'][lado], vista: nalox ? nalox.vista : deBoca ? arcada.vista : vistaAyuda ?? guardarVista(), fijo };
-    vistaAyuda = null;
-    if (deBoca) arcada.volvio = true;
+    nalox = { t0: state.t, dur: 4.5, lado, agarre: AGARRE[deLado ? 'lado' : 'arriba'][lado], fijo };
+    prestar('dosis'); // si acaba de vomitar y la cámara sigue junto a la boca, pasa a la mano
     // Cámara de cerca y de perfil, mirando la nariz. La vista 'face' no sirve aquí: en la posición de rescate la mano de la
     // persona queda entre la cámara y la cara.
     const n = nariz(nalox.lado), [vx, vy, vz] = nalox.agarre.ve;
@@ -1840,8 +1940,8 @@ vec2 pupila(vec2 uv, vec2 c) {
     camGoal = { pos, target: n.p.clone() };
   }
   function terminarNaloxona() {
-    const v = nalox.vista;
-    nalox = null; props.mano.visible = false; if (v) volverAVista(v);
+    nalox = null; props.mano.visible = false;
+    if (devolver('dosis') && state.anim === 'cpr' && !cambio) mirarAyuda('rcp'); // la dosis se dio durante las compresiones, que siguen
   }
   function animarNaloxona() {
     const m = props.mano, u = nalox.fijo ?? (state.t - nalox.t0) / nalox.dur;
@@ -1890,21 +1990,21 @@ vec2 pupila(vec2 uv, vec2 c) {
   const RETIRAR = 0.45; // segundos que tarda en irse una mano
   // `?manos=1.4` en la dirección deja la acción quieta en ese segundo (capturas y talleres), como `?arcada=`.
   const MANOS_FIJAS = (() => { try { const v = new URLSearchParams(location.search).get('manos'); return v === null ? null : Number(v); } catch { return null; } })();
-  let manos = null, manosHechas = null; // { der, izq, mascarilla, rango: de dónde a dónde se desvanecen las mangas }; se hacen una vez y pasan de un caso al otro
+  let manos = null, manosHechas = null; // { der, izq, mascarilla }; se hacen una vez y pasan de un caso al otro
   let contactos = null, midiendo = null; // dónde tocan a esta persona (medirContactos) y la medida en curso
   const contactosPorModelo = new WeakMap(), tareas = [];
   let ayudaDesde = 0; // cuándo empezó la última acción
-  let vistaAyuda = null; // la vista que había antes de acercar la cámara a las manos
   let aireDesde = null; // cuándo empieza la primera respiración de rescate, con la mascarilla puesta (null: sin manos)
   const ahora = () => (MANOS_FIJAS === null || !tareas.length ? state.t : Math.min(state.t, ayudaDesde + MANOS_FIJAS));
   function ponerManos() {
-    manos = null; tareas.length = 0; vistaAyuda = aireDesde = null;
+    manos = null; tareas.length = 0; aireDesde = null;
     if (!MANO_AYUDA_GLB) return;
     const sceneNow = scene;
     cargar(MANO_AYUDA_GLB, prepararAyuda).then((m) => {
       if (scene !== sceneNow) return;
       if (!manosHechas) {
-        manosHechas = { der: crearMano(m, 1), izq: crearMano(m, -1), mascarilla: crearMascarilla(), rango: m.userData.rango };
+        manosHechas = { der: crearMano(m, 1), izq: crearMano(m, -1), mascarilla: crearMascarilla() };
+        m.userData.rango.set(0.74, 1); // las mangas se desvanecen de 22 a 29 cm sobre la muñeca: más cortas, de lejos se veían guantes sueltos
         for (const x of [manosHechas.der, manosHechas.izq]) for (const o of x.mallas) o.customDepthMaterial = profundidadPersona(o, o.material);
       }
       manos = manosHechas; for (const x of [manos.der, manos.izq]) scene.add(x.ver(0).raiz);
@@ -1956,11 +2056,8 @@ vec2 pupila(vec2 uv, vec2 c) {
     return t0 - state.t + espera;
   }
   function animarManos() {
-    if (!tareas.length) return;
+    if (!tareas.length) { if (!naloxEspera && state.anim !== 'cpr') devolver('ayuda'); return; } // ya se fueron
     const t = ahora(), u = cambio ? (t - cambio.t0) / cambio.dur : 1;
-    // De lejos, las mangas se desvanecen como en las demás manos, de 10 a 20 cm sobre la muñeca. De cerca, de 22 a 29: salen del cuadro antes.
-    const lejos = suavizar((cam.position.distanceTo(controls.target) - 1.3) / 1.1);
-    manos.rango.set(0.74 - 0.48 * lejos, 1 - 0.34 * lejos);
     for (let i = tareas.length - 1; i >= 0; i--) {
       const x = tareas[i], s = llegada(x, t);
       const v = Math.max(0, Math.min(1, s / 0.2)), trae = x.c === contactos.mascara;
@@ -1968,21 +2065,13 @@ vec2 pupila(vec2 uv, vec2 c) {
       else if (t > x.llega[0]) { x.M.ver(0); tareas.splice(i, 1); }
       if (trae) manos.mascarilla.con(x.M.raiz, contactos.mascarilla.enMano).ver(v); // va en la mano que la trae y se la lleva
     }
-    if (vistaAyuda && !tareas.length && !naloxEspera) { const v = vistaAyuda; vistaAyuda = null; if (!tocada) volverAVista(v); }
   }
-  // Mientras se ven las manos la cámara se acerca, y al irse ellas vuelve a donde estaba. Las vías aéreas se ven de cerca y de
-  // perfil, un poco desde arriba: así se distinguen la inclinación, las dos manos y la cara. El giro, desde el mismo lado que la
-  // vista general y con todo el cuerpo en el cuadro; si quien usa el simulador movió la cámara, desde donde la dejó.
-  // Las respiraciones, con la mascarilla y el pecho en el mismo cuadro: así se ven los labios y cómo sube el pecho, y el antebrazo
-  // que cruza sale por abajo.
-  const VISTA_VIAS = [0.42, 0.56, -0.02], VISTA_AIRE = { pos: [0.46, 0.66, 0], mira: [-0.08, 0.06, 0.12] }, VISTA_LADO = { pos: [1.22, 1.22, 1.08], mira: [0.08, 0.15, 0.14] };
+  // Mientras se ven las manos la cámara se acerca, y al irse ellas vuelve a donde estaba. tipo: 'via', 'lado', 'aire' o 'rcp' (camara.js).
+  // El giro y las compresiones se entienden de lejos: si quien usa el simulador movió la cámara, se ven desde donde la dejó.
   function mirarAyuda(tipo) {
-    if (tipo === 'lado' && view === 'wide' && tocada) return;
-    vistaAyuda = vistaAyuda ?? mirada ?? guardarVista(); mirada = null; tocada = false;
-    if (tipo === 'lado') { irA(new THREE.Vector3(...VISTA_LADO.pos), new THREE.Vector3(...VISTA_LADO.mira)); return; }
-    const h = headWorld();
-    if (tipo === 'aire') { irA(new THREE.Vector3(...VISTA_AIRE.pos).add(h), new THREE.Vector3(...VISTA_AIRE.mira).add(h)); return; }
-    h.y += 0.05; irA(new THREE.Vector3(...VISTA_VIAS).add(h), h);
+    const lejos = tipo === 'lado' || tipo === 'rcp';
+    if (lejos && turnos.vista === 'wide' && turnos.movida) return;
+    prestar('ayuda'); irA(...(lejos ? enMetros(vistaFija(tipo, casoActual)) : desdeCabeza(DESDE_LA_CABEZA[tipo])));
   }
   // Respiraciones de rescate: si la cabeza todavía se está inclinando, la mascarilla llega al terminar.
   function darAire() {
@@ -1995,7 +2084,7 @@ vec2 pupila(vec2 uv, vec2 c) {
   function tomarPulso() {
     if (!ready || !person || !targets) return;
     pedirAyuda('pulso', cambio ? cambio.t0 + cambio.dur : state.t);
-    if (view !== 'face' || tocada || cambio || !contactos?.pulso) return;
+    if (turnos.vista !== 'face' || turnos.movida || cambio || !contactos?.pulso) return;
     const { pos, target } = camaraDeCara(), c = contactos.pulso[targets._name], va = person.J[c.hueso].localToWorld(c.t.clone()).sub(target).multiplyScalar(0.45);
     if (targets._name === 'side') pos.y += 0.24;
     irA(pos.add(va), target.add(va));
@@ -2017,7 +2106,7 @@ vec2 pupila(vec2 uv, vec2 c) {
       controls = new OrbitControls(libre, R.domElement);
       controls.enableDamping = true; controls.dampingFactor = 0.08; controls.minDistance = 0.3; controls.maxDistance = 3.6;
       controls.maxPolarAngle = 1.48; controls.enablePan = false;
-      controls.addEventListener('start', () => { camGoal = null; tocada = true; });
+      escucharArrastre(R.domElement);
       // En el teléfono, deslizar hacia arriba o abajo sobre la escena mueve la página y hacia los lados gira la
       // cámara; con dos dedos se acerca y se inclina. Antes la escena atrapaba el dedo y la página no bajaba.
       R.domElement.style.touchAction = 'pan-y';
@@ -2039,7 +2128,7 @@ vec2 pupila(vec2 uv, vec2 c) {
       contenedor = container;
     }
     R.setAnimationLoop(loop); // vuelve a dibujar (pausar() lo detiene al salir del caso)
-    nalox = null; naloxEspera = null; arcada = null;
+    nalox = null; naloxEspera = null; arcada = null; brazos = 0; seVe = null; siguientes = [];
     scene = new THREE.Scene(); contactos = midiendo = null;
     const E = ESCENARIOS[id];
     R.toneMappingExposure = iluminar(luces, id).exposicion; // luz del caso (iluminacion.js)
@@ -2060,13 +2149,13 @@ vec2 pupila(vec2 uv, vec2 c) {
     const sceneNow = scene;
     // Si el personaje ya se precargó (prepare), entra de una vez. Si no, el maniquí ocupa su lugar mientras carga
     // (la interfaz lo tapa con "Preparando la escena…") y se queda solo si el GLB no carga.
-    const yaListo = listos[url];
-    const opciones = { reloj: Boolean(SET[id].reloj), ulceras: Boolean(SET[id].ulceras) };
+    const yaListo = (!CARA_GLB || listos[CARA_GLB]) && listos[url];
+    const opciones = { reloj: Boolean(SET[id].reloj), ulceras: Boolean(SET[id].ulceras), mayor: SET[id].persona === 'v' };
     const ponerGLB = (m) => { setPerson(buildPersonGLB(m, opciones)); ponerReloj(person); ponerSaliva(person); };
     if (yaListo) ponerGLB(yaListo); else setPerson(buildPerson(SET[id]));
-    const persona = yaListo ? Promise.resolve() : cargar(url).then((m) => { if (scene === sceneNow) ponerGLB(m); });
+    const persona = yaListo ? Promise.resolve() : cargarPersona(url).then((m) => { if (scene === sceneNow) ponerGLB(m); });
     persona.catch((e) => console.warn('No se pudo cargar el personaje GLB; se usa el maniquí.', e));
-    mirada = null; setView('wide', true);
+    turnos.reiniciar(); setView('wide', true);
     resize(container);
     ready = true;
     // Se cumple cuando el personaje y el escenario horneado están en la escena ('glb'), o cuando alguno no cargó y
@@ -2081,8 +2170,10 @@ vec2 pupila(vec2 uv, vec2 c) {
 
   function applyPoseInstant(p = person, T = targets) {
     for (const k of Object.keys(T)) if (p.J[k]) p.J[k].quaternion.copy(T[k]);
-    p.root.quaternion.copy(T._rootQ); p.root.position.copy(T._rootP);
+    p.root.quaternion.copy(T._rootQ); p.root.position.copy(T._rootP); pesarPelo(p);
   }
+  // De lado, el pelo largo cae detrás de la espalda a medida que el cuerpo gira (pelo.js).
+  function pesarPelo(p) { for (const o of p.pelos ?? []) o.morphTargetInfluences[o.geometry.userData.cae] = pesoDelPelo(p.root.quaternion); }
   function resize(container) {
     const w = container.clientWidth, h = container.clientHeight;
     if (!w || !h) return;
@@ -2160,7 +2251,7 @@ vec2 pupila(vec2 uv, vec2 c) {
   const _esf = new THREE.Spherical();
   function moverCamara({ girar = 0, acercar = 1 }) {
     if (!ready) return;
-    tocada = true; soltarCamara();
+    turnos.mover();
     const target = (camGoal?.target ?? controls.target).clone();
     _esf.setFromVector3((camGoal?.pos ?? libre.position).clone().sub(target));
     _esf.theta += girar * D;
@@ -2168,43 +2259,58 @@ vec2 pupila(vec2 uv, vec2 c) {
     irA(new THREE.Vector3().setFromSpherical(_esf).add(target), target, undefined, controls.minDistance);
   }
   const OJO_CERCA = 0.2; // metros de la cámara al ojo al revisar las pupilas
-  let enElOjo = false;
+  // Al revisar las pupilas, o los labios y las uñas, la cámara pasa de una cosa a otra y termina en la cara: lo que falta por ver, cada
+  // cosa a su hora ({ t, va }). Se corta si la persona la mueve o si pasa a otra cosa.
+  let siguientes = [];
+  function seguirMirando() {
+    if (!siguientes.length) return;
+    if (turnos.vista !== 'face' || turnos.movida) { siguientes = []; return; }
+    const [x, ...resto] = siguientes;
+    if (state.t >= x.t) { x.va(); siguientes = resto; }
+  }
   // cerca: hasta dónde deja acercarse (OrbitControls no pasa de ahí).
   function irA(pos, target, instant = movimientoReducido(), cerca = 0.3) {
-    controls.minDistance = cerca; enElOjo = false;
+    controls.minDistance = cerca; siguientes = [];
     if (!instant) { camGoal = { pos, target }; return; }
     libre.position.copy(pos); controls.target.copy(target); controls.update(); seguirCamara(); camGoal = null;
   }
-  // La cámara de una animación (naloxona, boca) vuelve a donde la persona la tenía, no a la vista de fábrica.
-  const guardarVista = () => ({ v: view, tocada, pos: (camGoal?.pos ?? libre.position).clone(), target: (camGoal?.target ?? controls.target).clone() });
-  function volverAVista(g) { if (g.v === 'wide' && g.tocada) { irA(g.pos, g.target); tocada = true; } else setView(g.v); }
-
-  // Revisar algo (la respiración, las pupilas) acerca la cámara; al terminar vuelve a la vista de antes, salvo que la
-  // persona haya movido la cámara o escogido otra vista mientras tanto.
-  let mirada = null;
-  function mirar(v) { mirada ??= vistaAyuda ?? guardarVista(); vistaAyuda = null; setView(v); mirada.v2 = v; }
-  function dejarDeMirar() {
-    soltarManos('pulso');
-    const g = mirada; mirada = null;
-    if (g && person && view === g.v2 && !tocada) volverAVista(g);
+  // Arrastrar o usar la rueda: la cámara pasa a la persona. Tocar la escena no (arrastro, camara.js).
+  function escucharArrastre(el) {
+    const dedos = new Map(), suya = () => { camGoal = null; turnos.mover(); };
+    el.addEventListener('pointerdown', (e) => dedos.set(e.pointerId, [e.clientX, e.clientY]));
+    for (const fin of ['pointerup', 'pointercancel']) el.addEventListener(fin, (e) => dedos.delete(e.pointerId));
+    el.addEventListener('pointermove', (e) => {
+      const d = dedos.get(e.pointerId);
+      if (d && arrastro(e.clientX - d[0], e.clientY - d[1], { tactil: e.pointerType === 'touch', dedos: dedos.size })) suya();
+    });
+    el.addEventListener('wheel', suya, { passive: true });
   }
-  function verVista(v, instant) { soltarCamara(); setView(v, instant); }
-  // Quien usa el simulador escogió una vista o movió la cámara con los botones: la dosis o el vómito que se está viendo ya no
-  // la devuelve a donde estaba.
-  function soltarCamara() { mirada = vistaAyuda = null; if (camaraEnBoca()) arcada.volvio = true; if (nalox) nalox.vista = null; }
+  // La cámara prestada (camara.js): quien la toma la devuelve a donde la persona la tenía, no a la vista de fábrica.
+  function prestar(quien) { turnos.tomar(quien, { pos: (camGoal?.pos ?? libre.position).clone(), target: (camGoal?.target ?? controls.target).clone() }); }
+  function devolver(quien) {
+    const a = turnos.soltar(quien);
+    if (!a || !person) return false;
+    if (a.movida && (a.vista === 'wide' || a.vista === 'talk')) irA(a.pos, a.target); else setView(a.vista);
+    return true;
+  }
+  // Revisar algo (la respiración, las pupilas) la acerca hasta la próxima decisión.
+  function mirar(v) { soltarManos('pulso'); prestar('revisar'); setView(v); }
+  function dejarDeMirar() { soltarManos('pulso'); devolver('revisar'); }
+  /** Los botones de las vistas. */
+  function verVista(v, instant) { turnos.escoger(v); setView(v, instant); }
 
   // Toma de entrada, como la primera de la película: al destaparse la escena se ve el lugar desde abajo y de lejos, y la
-  // cámara llega a la vista general en unos cuatro segundos. Es en vivo; tocar la escena o un botón de la cámara la corta, y
-  // las decisiones siguen disponibles. Con movimiento reducido no hay.
-  const ENTRADA = { pos: [2.3, 0.85, 1.95], mira: [-0.35, 0.5, -0.35], tiempo: 1.5 };
+  // cámara llega a la vista general en unos cuatro segundos. Es en vivo; mover la cámara la corta, y las decisiones siguen
+  // disponibles. Con movimiento reducido no hay.
   function entrada() {
-    if (!ready || !person || movimientoReducido() || view !== 'wide' || tocada || camGoal) return;
+    if (!ready || !person || movimientoReducido() || turnos.vista !== 'wide' || turnos.movida || camGoal) return;
     const meta = { pos: libre.position.clone(), target: controls.target.clone(), tiempo: ENTRADA.tiempo };
-    irA(_a.fromArray(ENTRADA.pos), _b.fromArray(ENTRADA.mira), true);
+    irA(...enMetros(ENTRADA.desde), true);
     camGoal = meta;
   }
 
   function headWorld() { const v = new THREE.Vector3(); person.J.head.getWorldPosition(v); return v; }
+  const enMetros = (v) => v.map((x) => new THREE.Vector3(...x)), desdeCabeza = (v) => enMetros(v).map((x) => x.add(headWorld()));
   function camaraDeCara() {
     const h = headWorld(), hq = new THREE.Quaternion(); person.J.head.getWorldQuaternion(hq);
     const fwd = (person.headFwd || new THREE.Vector3(0, 0, 1)).clone().applyQuaternion(hq);
@@ -2215,36 +2321,47 @@ vec2 pupila(vec2 uv, vec2 c) {
     if (pos.y < 0.12) pos.y = 0.12;
     return { pos, target };
   }
+  // Va a una vista con nombre. 'talk' (la conversación al despertar) se acerca cuando la persona ya está sentada: mientras se sienta se
+  // ve el cuerpo entero.
   function setView(v, instant) {
-    view = v; tocada = false;
+    turnos.ver(v);
     let pos, target;
-    if (v === 'face') ({ pos, target } = camaraDeCara());
+    if (v === 'face' && targets?._name === 'sitting') [pos, target] = desdeCabeza(DESDE_LA_CABEZA.caraSentada);
+    else if (v === 'face') ({ pos, target } = camaraDeCara());
+    else if (v === 'talk' && targets?._name === 'sitting' && !cambio) [pos, target] = desdeCabeza(DESDE_LA_CABEZA.conversa);
     else if (v === 'chest') {
       // De lado y casi al nivel del cuerpo: es donde mejor se ve subir y bajar el pecho y el abdomen.
       target = person.J.chest.getWorldPosition(new THREE.Vector3());
       if (person.J.spine_01) target.lerp(person.J.spine_01.getWorldPosition(new THREE.Vector3()), 0.6);
       pos = target.clone().add(new THREE.Vector3(0.95, 0.27, 0.22));
-    } else if (targets?._name === 'sitting') { target = new THREE.Vector3(-0.02, 0.3, 0); pos = new THREE.Vector3(1.75, 1.55, 1.6); }
-    else { target = new THREE.Vector3(-0.02, 0.08, 0.05); pos = new THREE.Vector3(1.57, 1.57, 1.35); }
+    } else [pos, target] = enMetros(vistaFija(targets?._name, casoActual));
     irA(pos, target, instant || movimientoReducido());
   }
 
+  // Se cumple en cuanto se dibuja un cuadro: Escena3D no quita "Preparando la escena…" antes.
+  const alDibujar = [];
+  const dibujado = () => new Promise((listo) => { alDibujar.push(listo); });
   function loop(timestamp) {
     if (!ready) return;
     clock.update(timestamp);
     const dt = Math.min(0.1, clock.getDelta()); // velocidad real hasta 10 cuadros por segundo; un tropiezo no da un salto
     state.t += dt;
     if (porMedir()) medirManos();
+    seguirMirando();
     // Pose
     quitarConducta();
     moverCuerpo();
     // Respiración
     let amp = 0, sq = 0;
-    if (state.anim === 'cpr') {
+    // Las manos bajan hasta el pecho, comprimen y al terminar se levantan: aparecían y desaparecían de golpe. Si se decide antes
+    // de que termine de girar, esperan: nunca se comprime a una persona que no está boca arriba.
+    const rcp = state.anim === 'cpr' && (!cambio || cambio.tipo === 'acomodar');
+    brazos = movimientoReducido() ? Number(rcp) : Math.max(0, Math.min(1, brazos + dt / (rcp ? 0.55 : -0.35)));
+    person.hands.visible = brazos > 0;
+    if (rcp && brazos === 1) {
       rcpDesde ??= state.t; // empieza con el pecho arriba
       sq = compresion(state.t - rcpDesde);
-      person.hands.visible = true;
-    } else { person.hands.visible = false; rcpDesde = null; }
+    } else rcpDesde = null;
     // En paro el pecho no se mueve. Jadea quien casi no respira pero tiene pulso (obs.respiracion.casi_nada).
     const jadea = !state.arrest && (state.jadea || state.rr < 1.5) && state.cons < 3;
     if (state.anim === 'breaths') amp = AIRE * (aireDesde === null ? respiracionDeRescate(state.t) : respiracionDeRescate(Math.max(0, ahora() - aireDesde)));
@@ -2261,31 +2378,32 @@ vec2 pupila(vec2 uv, vec2 c) {
     else if (amp && jadea) sumarGiro('head', -5 * amp); // el jadeo levanta un poco el mentón
     else if (amp) { sumarGiro('shL', 0, 0, 0.8 * amp); sumarGiro('shR', 0, 0, -0.8 * amp); }
     ponerConducta(dt);
-    if (person.hands.visible) { const c = person.pecho; person.hands.position.set(0, c.y, c.hueso + (c.sup - c.hueso) * sz); }
+    if (person.hands.visible) { const c = person.pecho; person.hands.position.set(0, c.y, c.hueso + (c.sup - c.hueso) * sz + 0.45 * (1 - minimoTiron(brazos))); }
     // Ojos: cerrados si no responde; entreabiertos si está somnolienta; abiertos si despertó
     // Al revisar las pupilas, el rescatista le abre el párpado derecho unos segundos.
     if (person.blink) {
       const want = state.arrest ? EYE_REST * 0.6 : ([EYE_REST, EYE_REST, 0.5, 1][state.cons] ?? EYE_REST);
       person.eyeOpen += (want - person.eyeOpen) * (1 - Math.exp(-dt * 3));
       const der = state.t < person.pupilCheck ? 1 : person.eyeOpen;
-      if (enElOjo && state.t >= person.pupilCheck) { enElOjo = false; if (view === 'face' && !tocada) setView('face'); }
       person.eyeRight += (der - person.eyeRight) * (1 - Math.exp(-dt * 6));
       const cierra = state.cons === 3 && !state.arrest ? 1 - parpadeo(state.t) : 1;
       setLids(person, person.eyeOpen * cierra, person.eyeRight * (state.t < person.pupilCheck ? 1 : cierra));
+      animarCara(dt, person.eyeOpen * cierra);
     }
     if (person.pupil) person.pupil.value += (pupilRadius(state.pupil) - person.pupil.value) * (1 - Math.exp(-dt * 4));
-    // Color (cianosis)
+    // Color (cianosis). Cambia poco a poco: con cada decisión pasan muchos segundos de golpe, y los labios saltaban de un color a otro.
+    seVe = seVe === null || movimientoReducido() ? state.cyan : seVe + (state.cyan - seVe) * (1 - Math.exp(-dt / 2.2));
     if (person.glb) {
-      person.M.skin.color.copy(person.tint).lerp(person.tintCy, state.cyan * 0.55);
-      person.lips.value = state.cyan;
+      person.M.skin.color.copy(person.tint).lerp(person.tintCy, seVe * 0.55);
+      person.lips.value = seVe;
       // Sudor (efectos de la naloxona): la piel brilla más. La aspereza vuelve a la original al quitarse.
       const piel = person.M.skin;
       piel.userData.aspereza ??= piel.roughness;
       person.sudor = (person.sudor ?? 0) + ((state.efectos ? 1 : 0) - (person.sudor ?? 0)) * (1 - Math.exp(-dt * 0.6));
       piel.roughness = piel.userData.aspereza * (1 - SUDOR * person.sudor);
     } else {
-      person.M.skin.color.copy(SKIN).lerp(SKIN_CY, state.cyan * 0.55);
-      person.M.lips.color.copy(LIPS).lerp(LIPS_CY, state.cyan);
+      person.M.skin.color.copy(SKIN).lerp(SKIN_CY, seVe * 0.55);
+      person.M.lips.color.copy(LIPS).lerp(LIPS_CY, seVe);
     }
     // Utilería
     props.phone.visible = state.phone;
@@ -2295,7 +2413,7 @@ vec2 pupila(vec2 uv, vec2 c) {
     // boca se queda abierta con la saliva, sin charco; cuando vomita, la secuencia sigue desde justo antes del charco.
     // Ponerla de lado y el vómito pueden llegar con la misma decisión: primero termina de girar. Si no, la cámara iba a donde
     // estaba la boca y el brazo le pasaba por delante.
-    if (!state.vomit && !state.arcadas) arcada = null;
+    if (!state.vomit && !state.arcadas) { arcada = null; devolver('boca'); }
     else if (!nalox && !naloxEspera && !arcada && !cambio) arcada = { t0: state.t, sostenida: !state.vomit };
     if (arcada?.sostenida && state.vomit && !cambio) { arcada.sostenida = false; arcada.t0 = state.t - (ARCADA.charco - 0.3); }
     if (arcada) arcada.tReal = state.t - arcada.t0;
@@ -2326,6 +2444,7 @@ vec2 pupila(vec2 uv, vec2 c) {
     R.toneMappingExposure = acercarLuz(luces, cam, controls.target);
     if (post && CALIDAD.posproceso) post.dibujar(scene, cam, { nivel: CALIDAD, foco, haz: rayoDeLuz(foco) });
     else R.render(scene, cam);
+    alDibujar.splice(0).forEach((f) => f());
     vigilar(timestamp);
   }
 
@@ -2372,7 +2491,7 @@ vec2 pupila(vec2 uv, vec2 c) {
     const todo = [R.compileAsync(scene, cam)];
     R.setRenderTarget(rt);
     if (conPost) todo.push(post.compilar());
-    if (person?.glb && escenarioGLB) todo.push(contacto.compilar(conSombra()));
+    if (person?.glb && escenarioGLB) todo.push(contacto.compilar());
     compilacion = Promise.race([Promise.all(todo), tope])
       .catch((e) => console.warn('No se pudieron compilar los shaders por adelantado.', e))
       .finally(() => { compilacion = null; });
@@ -2407,20 +2526,22 @@ vec2 pupila(vec2 uv, vec2 c) {
       if (nalox) terminarNaloxona();
       if (want === 'sitting') naloxEspera = null;
       else if (fijo != null) naloxEspera = { fijo }; // en las capturas, la mano vuelve en la posición nueva
-      // Lo mismo si la cámara todavía está junto a la boca.
-      if (camaraEnBoca()) { arcada.volvio = true; volverAVista(arcada.vista); }
+      devolver('boca'); // lo mismo si la cámara todavía está junto a la boca
       if (espera) mirarAyuda(ayuda); // la última: la naloxona y la arcada ya devolvieron la cámara
     }
     if (hace && person) { if (hace === 'breaths') darAire(); else soltarManos('aire'); }
+    if (hace === 'cpr' && person && !movimientoReducido()) mirarAyuda('rcp');
   }
 
   // Al escoger un caso: elige la variante y empieza a cargarla antes de "Comenzar".
   function prepare(id) {
-    cargar(elegir(id)).catch(() => {});
+    cargarPersona(elegir(id)).catch(() => {});
     if (SET[id].reloj && RELOJ_GLB) cargar(RELOJ_GLB, prepararReloj).catch(() => {});
     if (SALIVA_GLB) cargar(SALIVA_GLB, prepararSaliva).catch(() => {});
     if (TELEFONO_GLB) cargar(TELEFONO_GLB, prepararTelefono).catch(() => {});
     if (MANO_AYUDA_GLB) cargar(MANO_AYUDA_GLB, prepararAyuda).catch(() => {});
+    if (MANO_GLB) cargar(MANO_GLB, prepararNalox).catch(() => {});
+    if (MANOS_RCP_GLB) cargar(MANOS_RCP_GLB, prepararRCP).catch(() => {});
     const url = escenaURL(id);
     if (url) cargar(url, prepararEscenario).catch(() => {});
   }
@@ -2431,16 +2552,37 @@ vec2 pupila(vec2 uv, vec2 c) {
   function checkPupils() {
     if (!ready || !person) return;
     person.pupilCheck = state.t + 5;
-    if (view !== 'face' || tocada || !person.ojoDer) return;
+    if (turnos.vista !== 'face' || turnos.movida || !person.ojoDer) return;
     const { pos, target } = camaraDeCara(), ojo = person.J.head.localToWorld(person.ojoDer.clone());
     pos.sub(target).setLength(OJO_CERCA).add(ojo);
     if (pos.y < 0.12) pos.y = 0.12;
-    irA(pos, ojo, undefined, OJO_CERCA * 0.8); enElOjo = true;
+    irA(pos, ojo, undefined, OJO_CERCA * 0.8); siguientes = [{ t: person.pupilCheck, va: () => setView('face') }];
+  }
+  /** Los labios y las uñas: primero la cara y después, de cerca, la mano de este lado. En la vista de la cara las uñas no se ven. */
+  function mirarUnas() {
+    if (!ready || !person?.J.index_03_l || turnos.vista !== 'face' || turnos.movida) return;
+    const mano = () => {
+      const en = (h) => person.J[h].getWorldPosition(new THREE.Vector3()), m = en('thumb_03_l').lerp(en('index_03_l'), 0.5);
+      irA(m.clone().add(new THREE.Vector3(0.15, 0.2, 0.1)), m, undefined, 0.2);
+    };
+    siguientes = [{ t: state.t + 3, va: mano }, { t: state.t + 6.5, va: () => setView('face') }];
   }
 
   // Al salir del caso el lienzo ya no está en la página: sin esto el renderer seguía dibujando (con sombras) en el
-  // menú y en el informe. init() lo vuelve a encender.
-  function pausar() { if (R) R.setAnimationLoop(null); }
+  // menú y en el informe. También suelta la memoria de video: con los cuatro casos seguidos se juntaban 520 MB de texturas.
+  // init() lo vuelve a encender, y three sube otra vez lo que se use. La luz de entorno (textura dibujada) se conserva.
+  function pausar() {
+    if (!R) return;
+    R.setAnimationLoop(null);
+    soltar(scene);
+  }
+  /** Libera la memoria de la tarjeta gráfica que ocupa un objeto con todo lo que cuelga de él. Si se vuelve a mostrar, three la pide otra vez. */
+  function soltar(raiz) {
+    raiz?.traverse((o) => {
+      o.geometry?.dispose(); o.skeleton?.dispose();
+      for (const m of [o.material ?? []].flat()) for (const t of Object.values(m)) if (t?.isTexture && !t.isRenderTargetTexture) t.dispose();
+    });
+  }
 
   // Solo lectura, para pruebas y diagnóstico: boca abierta (0 a 1) y saliva (si está, si se ve, dónde y cuánto mide).
   function boca() {
@@ -2473,5 +2615,5 @@ vec2 pupila(vec2 uv, vec2 c) {
   const reposo = () => Object.fromEntries(Object.entries(person?.reposo ?? {}).map(([k, m]) => [k, [...m.elements]]));
   const utileria = () => ({ mano: props.mano, ...kit(), telefono: props.phone, manosRCP: person?.hands });
 
-  return { init, update, esqueleto, reposo, utileria, setView: verVista, mirar, dejarDeMirar, moverCamara, entrada, prepare, checkPupils, tomarPulso, darNaloxona, charco, boca, ayuda, pausar, get view() { return view; } };
+  return { init, update, dibujado, esqueleto, reposo, utileria, setView: verVista, mirar, dejarDeMirar, moverCamara, entrada, prepare, checkPupils, mirarUnas, tomarPulso, darNaloxona, charco, boca, ayuda, pausar, get view() { return turnos.vista; } };
 })();

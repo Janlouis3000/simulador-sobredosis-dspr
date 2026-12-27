@@ -24,8 +24,16 @@ if (letras) {
 // Dentro de un iframe: avisa a la página que lo contiene la altura del contenido para que ajuste el marco
 // (docs/despliegue.md). Solo envía un número; nada de lo que la persona escoge.
 if (window.self !== window.top) {
-  const avisar = () => window.parent.postMessage({ tipo: 'dspr-simulador-altura', altura: document.documentElement.scrollHeight }, '*');
+  let altura = 0;
+  const avisar = () => {
+    // El alto de la página, no scrollHeight: ese nunca baja del alto del marco, y el marco crecía y ya no se encogía.
+    altura = Math.ceil(document.documentElement.getBoundingClientRect().height);
+    window.parent.postMessage({ tipo: 'dspr-simulador-altura', altura }, '*');
+  };
   new ResizeObserver(avisar).observe(document.body);
+  // Si el marco toma esa altura, la "ventana" es tan alta como la página: las medidas en vh dependían de sí mismas y la escena
+  // cambiaba de tamaño en cada paso. Con esta marca, arbol.css usa medidas fijas y Simulacion.tsx sube la página de afuera.
+  window.addEventListener('resize', () => { if (altura > 0 && Math.abs(window.innerHeight - altura) <= 1) document.documentElement.dataset.marco = 'ajustado'; });
 }
 
 const problemas = Object.values(CASOS_ARBOL).map((caso) =>

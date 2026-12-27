@@ -163,11 +163,12 @@ export function crearSombraContacto(R, { lado = 512 } = {}) {
   return {
     /** Mallas que dan sombra: el cuerpo (piel, ropa, pelo, zapatos), el teléfono y el kit. */
     mallas(lista) { mallas = lista; for (const o of lista) o.layers.enable(CAPA); },
-    /** Compila sus shaders por adelantado (ver compilando() en scene.js). */
-    compilar(raices) {
+    /** Compila sus shaders por adelantado (ver compilando() en scene.js). Solo los de estas mallas: con el cuerpo entero compilaba
+     *  otra vez los ojos, las cejas y las manos, que aquí no se dibujan. */
+    compilar() {
       const rt = R.getRenderTarget();
       R.setRenderTarget(A);
-      try { return conMateriales(() => Promise.all(raices.map((o) => R.compileAsync(o, cam)))); } finally { R.setRenderTarget(rt); }
+      try { return conMateriales(() => Promise.all(mallas.map((o) => R.compileAsync(o, cam)))); } finally { R.setRenderTarget(rt); }
     },
     dibujar(raices, x, z, luz, sombra) {
       U.uCentro.value.set(x, z); U.uLuz.value.copy(luz).normalize(); U.uSombraSol.value.fromArray(sombra);

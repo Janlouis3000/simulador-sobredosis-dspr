@@ -28,12 +28,16 @@ interface Escena {
   /** Gira (grados) y acerca (factor de distancia) la cámara. */
   moverCamara(m: { girar?: number; acercar?: number }): void;
   /** Acerca la cámara a lo que se está revisando, sin perder la vista que tenía la persona usuaria. */
-  mirar(vista: Vista): void;
+  mirar(vista: Revisa['v']): void;
   /** La cámara entra desde lejos hasta la vista general (con movimiento reducido no hace nada). */
   entrada(): void;
+  /** Se cumple en cuanto se dibuja el próximo cuadro. */
+  dibujado(): Promise<void>;
   /** Vuelve a esa vista, si la persona usuaria no movió la cámara mientras tanto. */
   dejarDeMirar(): void;
   checkPupils(): void;
+  /** Después de los labios, enseña de cerca las uñas de la mano y vuelve a la cara. */
+  mirarUnas(): void;
   /** Dos dedos en el cuello, hasta la próxima decisión (con movimiento reducido no hace nada). */
   tomarPulso(): void;
   darNaloxona(fijo?: number): void;
@@ -43,7 +47,8 @@ interface Escena {
 // `?nalox=0.62` en la dirección deja la animación de la naloxona quieta en ese punto (capturas y talleres).
 const naloxFija = Number(new URLSearchParams(location.search).get('nalox')) || undefined;
 
-export interface Revisa { v: 'chest' | 'face'; n: number; pupilas?: boolean; pulso?: boolean }
+/** A dónde se acerca la cámara sola. talk: plano medio mientras se conversa con la persona que despertó. */
+export interface Revisa { v: 'chest' | 'face' | 'talk'; n: number; pupilas?: boolean; pulso?: boolean; unas?: boolean }
 
 interface Props {
   motor: CaseId;
@@ -52,8 +57,8 @@ interface Props {
   /** Descripción en texto de lo que se ve (para lectores de pantalla). */
   descripcion: string;
   /**
-   * Lo que se está revisando en la última decisión: el pecho y el abdomen (respiración) o la cara (los labios, el `pulso`,
-   * con dos dedos en el cuello, o las `pupilas`, con el párpado abierto). La cámara se acerca y, con la próxima decisión, vuelve
+   * Lo que se está revisando en la última decisión: el pecho y el abdomen (respiración) o la cara (los labios y las `unas`,
+   * el `pulso`, con dos dedos en el cuello, o las `pupilas`, con el párpado abierto). La cámara se acerca y, con la próxima decisión, vuelve
    * a donde estaba. `n` cambia cada vez.
    */
   revisa: Revisa | null;
@@ -67,7 +72,7 @@ interface Props {
 const ESPERA_MAXIMA_MS = 12_000;
 /** Lo que dura el fundido de salida de "Preparando la escena…" (igual que la transición en arbol.css). */
 const FUNDIDO_MS = 400;
-const movimientoReducido =() => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+const movimientoReducido = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 
 export function Escena3D({ motor, estado, lugar, descripcion, revisa, haciendo }: Props) {
   const { t } = useT();
@@ -88,7 +93,7 @@ export function Escena3D({ motor, estado, lugar, descripcion, revisa, haciendo }
     let vivo = true;
     let fundido = 0;
     // Se destapa una sola vez: por la espera máxima o cuando terminan los modelos, lo que pase primero.
-    let destapada = false;
+    let destapada = false, vencida = false;
     const destapar = () => {
       if (!vivo || destapada) return;
       destapada = true;
@@ -97,7 +102,9 @@ export function Escena3D({ motor, estado, lugar, descripcion, revisa, haciendo }
       api.current?.entrada();
       fundido = window.setTimeout(() => { if (vivo) setCarga('lista'); }, movimientoReducido() ? 0 : FUNDIDO_MS);
     };
-    const espera = window.setTimeout(destapar, ESPERA_MAXIMA_MS);
+    // Nunca antes de que haya un cuadro dibujado: en un equipo lento, a los 12 segundos todavía se compilan los shaders y se veía negro.
+    const alDibujarse = () => { void api.current?.dibujado().then(destapar); };
+    const espera = window.setTimeout(() => { vencida = true; alDibujarse(); }, ESPERA_MAXIMA_MS);
     import('../../scene.js').then((m) => {
       if (!vivo || !lienzo.current) return;
       try {
@@ -107,8 +114,8 @@ export function Escena3D({ motor, estado, lugar, descripcion, revisa, haciendo }
         escena.update(estadoRef.current);
         api.current = escena;
         setLista(true);
-        // Un cuadro más, para que el personaje ya esté dibujado en su pose cuando se quite la cortina.
-        void modelos.finally(() => requestAnimationFrame(destapar));
+        if (vencida) alDibujarse();
+        void modelos.finally(alDibujarse);
       } catch {
         clearTimeout(espera);
         setFallo(true); // sin WebGL: el simulador sigue con la lista de opciones
@@ -133,11 +140,12 @@ export function Escena3D({ motor, estado, lugar, descripcion, revisa, haciendo }
     api.current?.mirar(revisa.v);
     if (revisa.pupilas) api.current?.checkPupils();
     if (revisa.pulso) api.current?.tomarPulso();
+    if (revisa.unas) api.current?.mirarUnas();
   }, [revisa, lista]);
 
   // Pantalla completa de toda la simulación (la escena y las opciones). El iPhone no la ofrece: ahí no sale el botón.
   const marco = useRef<HTMLDivElement>(null);
-  const [completa, setCompleta] = useState(false);
+  const [completa, setCompleta] = useState(() => document.fullscreenElement !== null); // reiniciar el caso no la quita
   useEffect(() => {
     const mirar = () => setCompleta(document.fullscreenElement !== null);
     document.addEventListener('fullscreenchange', mirar);

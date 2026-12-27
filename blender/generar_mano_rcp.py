@@ -34,26 +34,28 @@ with open(args.glb, "rb") as _f:
                          "Usa la persona tal como sale de generar_personajes_mpfb.py, antes de comprimirla.")
 
 # Posición de cada mano, en coordenadas de three.js (las de la malla exportada).
-#  dedos: hacia dónde apuntan los dedos. antebrazo: de la muñeca hacia el codo. Los brazos van rectos desde los
-#  hombros del rescatista, que quedan sobre el pecho de la persona (AHA): el antebrazo se inclina unos 25° hacia el
-#  rescatista y se abre un poco hacia su hombro (el izquierdo hacia -y, el derecho hacia +y, porque el rescatista
-#  mira hacia -x). La extensión de la muñeca que resulta es de unos 65°.
+#  dedos: hacia dónde apuntan los dedos. antebrazo: de la muñeca hacia el codo. Los brazos van rectos y los hombros quedan
+#  sobre las manos (rcp.paso.manos en es-PR.json): el brazo se inclina solo unos 12° hacia el rescatista y se abre otro
+#  tanto hacia su hombro (el izquierdo hacia -y, el derecho hacia +y, porque el rescatista mira hacia -x). Con 25°, como
+#  estaba, los hombros quedaban unos 27 cm detrás de las manos. La extensión de la muñeca que resulta es de unos 80°.
 #  flex: flexión de los dedos (rad) en la base (desde el plano de la palma), la falange media y la punta. Los de
 #  abajo se levantan del pecho; los de arriba se doblan entre los de abajo, sin llegar al pecho.
 #  pulgar: lo mismo para sus tres huesos (negativo lo aleja de la palma: el de abajo se levanta del pecho).
 #  ABRE: separación de cada dedo, para que los de arriba quepan entre los de abajo.
 GIRO_ARRIBA = math.radians(10)  # la mano de arriba, algo girada sobre la de abajo
 MANOS = {
-    'l': dict(papel="abajo", dedos=Vector((-1, 0, 0)), antebrazo=Vector((0.42, -0.2, 0.88)),
+    'l': dict(papel="abajo", dedos=Vector((-1, 0, 0)), antebrazo=Vector((0.22, -0.2, 0.955)),
               flex=(-0.14, 0.06, 0.04), pulgar=(-0.55, -0.15, 0.0)),
-    'r': dict(papel="arriba", dedos=Vector((-math.cos(GIRO_ARRIBA), math.sin(GIRO_ARRIBA), 0)), antebrazo=Vector((0.4, 0.22, 0.89)),
+    'r': dict(papel="arriba", dedos=Vector((-math.cos(GIRO_ARRIBA), math.sin(GIRO_ARRIBA), 0)), antebrazo=Vector((0.2, 0.22, 0.955)),
               flex=(0.65, 0.5, 0.25), pulgar=(-0.15, 0.15, 0.1)),
 }
 ABRE = {'index': 0.1, 'middle': 0.02, 'ring': -0.06, 'pinky': -0.13}
 PALMA = Vector((0, 0, -1))  # las dos palmas miran al pecho
 GUANTE, MANGA = (0.16, 0.42, 0.72), (0.035, 0.05, 0.14)  # nitrilo azul y azul marino, como generar_mano.py
-PUNO, LARGO_MANGA = 0.03, 0.22  # la manga va de 3 a 22 cm sobre la muñeca
-RADIO_MANGA = 0.04  # radio medio de la manga ceñida al antebrazo (m)
+# La manga va de 3 a 48 cm sobre la muñeca, hasta la mitad del brazo: en la vista de las compresiones sale del cuadro. Con 22 cm
+# los brazos terminaban en el aire y no se veía lo principal: que van rectos.
+PUNO, LARGO_MANGA = 0.03, 0.48
+RADIO_MANGA = (0.04, 0.055)  # radio medio de la manga ceñida, en la muñeca y en el brazo (m)
 
 bpy.ops.wm.read_homefile(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=os.path.abspath(args.glb))
@@ -101,9 +103,14 @@ def ejes_mano(s):
     return D, K, Np
 
 
-# 1. Pose de cada mano: dedos y pulgar en la mano en reposo; después la muñeca, que gira la mano con los dedos.
+# 1. Pose de cada mano: el codo, estirado (MakeHuman lo deja doblado); dedos y pulgar en la mano en reposo; después la muñeca,
+# que gira la mano con los dedos.
 marco = {}
 for s, c in MANOS.items():
+    S = s.upper()
+    va, brazo = (cabeza(f'hand_{s}') - cabeza(f'el{S}')).normalized(), (cabeza(f'el{S}') - cabeza(f'sh{S}')).normalized()
+    print(f"CODO {s}: estaba doblado {math.degrees(va.angle(brazo)):.1f}°")
+    girar(f'el{S}', va.cross(brazo).normalized(), va.angle(brazo))
     D, K, Np = ejes_mano(s)
     pulgar_palma = (cabeza(f'thumb_02_{s}') - cabeza(f'hand_{s}')).dot(Np)
     flexion = D.cross(Np)   # girar +ang alrededor de este eje dobla el dedo hacia la palma
@@ -244,13 +251,13 @@ for s, f in (('l', f_abajo), ('r', f_arriba)):
     muneca = a_blender(f(cabeza(f'hand_{s}')))
     codo = a_blender(f(cabeza(f'el{s.upper()}')))
     dir_brazo = (codo - muneca).normalized()
-    # Manga: la parte de la camisa que sigue al antebrazo, entre el puño (PUNO sobre la muñeca) y LARGO_MANGA, con
-    # cortes rectos. La camisa de MPFB es holgada y, con la muñeca doblada, se tragaba las manos: se ciñe al
-    # antebrazo (radio medio RADIO_MANGA) sin perder sus pliegues, y arriba se tapa.
+    # Manga: la parte de la camisa que sigue al antebrazo y al brazo, entre el puño (PUNO sobre la muñeca) y LARGO_MANGA,
+    # con cortes rectos. La camisa de MPFB es holgada y, con la muñeca doblada, se tragaba las manos: se ciñe al brazo
+    # (radio medio RADIO_MANGA) sin perder sus pliegues, y arriba se tapa.
     bm_m = bmesh.new()
     for o in ropas:
         nom = {g.index: g.name for g in o.vertex_groups}
-        w = [sum(g.weight for g in v.groups if nom[g.group] == f'el{s.upper()}') for v in o.data.vertices]
+        w = [sum(g.weight for g in v.groups if nom[g.group] in (f'el{s.upper()}', f'sh{s.upper()}')) for v in o.data.vertices]
         if sum(1 for x in w if x >= 0.5) < 30:
             continue
         me_o = bpy.data.meshes.new_from_object(o.evaluated_get(dg))
@@ -268,14 +275,21 @@ for s, f in (('l', f_abajo), ('r', f_arriba)):
         bpy.data.meshes.remove(me_tmp)
     if not bm_m.verts:
         raise SystemExit("La persona no tiene camisa de manga larga: hace falta para la manga del rescatista.")
-    radios = []
-    for v in bm_m.verts:
-        d = v.co - muneca
-        radios.append((d - dir_brazo * d.dot(dir_brazo)).length)
-    k = min(1.0, RADIO_MANGA / (sum(radios) / len(radios)))
+    # Cuánto se ciñe en cada tramo de 5 cm: el radio que se quiere entre el que trae. Entre tramos cambia poco a poco.
+    TRAMO = 0.05
+    tramos = [[] for _ in range(int(LARGO_MANGA / TRAMO) + 1)]
     for v in bm_m.verts:
         d = v.co - muneca
         t = d.dot(dir_brazo)
+        tramos[min(len(tramos) - 1, max(0, int(t / TRAMO)))].append((d - dir_brazo * t).length)
+    radios = [sum(r) / len(r) if r else None for r in tramos]
+    quiere = [RADIO_MANGA[0] + (RADIO_MANGA[1] - RADIO_MANGA[0]) * (i + 0.5) / len(tramos) for i in range(len(tramos))]
+    cine = [min(1.0, q / r) if r else 1.0 for q, r in zip(quiere, radios)]
+    for v in bm_m.verts:
+        d = v.co - muneca
+        t = d.dot(dir_brazo)
+        x = min(len(cine) - 1.001, max(0.0, t / TRAMO - 0.5))
+        k = cine[int(x)] + (cine[int(x) + 1] - cine[int(x)]) * (x - int(x))
         v.co = muneca + dir_brazo * t + (d - dir_brazo * t) * k
     arriba = [e for e in bm_m.edges if e.is_boundary and all((v.co - muneca).dot(dir_brazo) > LARGO_MANGA - 0.01 for v in e.verts)]
     if arriba:
@@ -288,9 +302,12 @@ for s, f in (('l', f_abajo), ('r', f_arriba)):
         bmesh.ops.recalc_face_normals(bm_m, faces=bm_m.faces[:])
     for fc in bm_m.faces:
         fc.material_index = 1
-    print(f"MANGA {s}: radio medio {round(sum(radios) / len(radios) * 100, 1)} cm -> {round(sum(radios) / len(radios) * k * 100, 1)} cm")
+    print(f"MANGA {s}: radio en cm, de la muñeca al brazo", [round(r * 100, 1) if r else None for r in radios], "->", [round(r * k * 100, 1) if r else None for r, k in zip(radios, cine)])
     # Guante: mano y muñeca, recortado 2 cm dentro del puño para que no salga piel suelta por la manga.
     bm_g = malla_de(me_pose, [mano[i] + brazo[i] >= 0.5 for i in range(len(mano))], f, "guante")
+    # Un GLB repite los vértices en las costuras de la textura. Sin unirlos, cada lado tenía sus propias normales y en la muñeca y en
+    # la palma se veía una arista quebrada, como una cuña gris.
+    bmesh.ops.remove_doubles(bm_g, verts=bm_g.verts[:], dist=1e-5)
     corte = muneca + dir_brazo * (PUNO + 0.02)
     bmesh.ops.bisect_plane(bm_g, geom=bm_g.verts[:] + bm_g.edges[:] + bm_g.faces[:], dist=1e-5,
                            plane_co=corte, plane_no=dir_brazo, clear_outer=True)

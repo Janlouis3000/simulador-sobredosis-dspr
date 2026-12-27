@@ -99,11 +99,13 @@ varying vec3 vReposo;
 uniform vec4 uUlcC[ULC_N];
 uniform vec4 uUlcA[ULC_N];
 uniform vec4 uUlcN[ULC_N];
-float ulcHash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+// Ruido de valores: las ocho esquinas del cubo se calculan juntas, en dos vec4. De a una, este shader tardaba el doble en compilar.
 float ulcRuido(vec3 x) {
   vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(mix(ulcHash(i), ulcHash(i + vec3(1, 0, 0)), f.x), mix(ulcHash(i + vec3(0, 1, 0)), ulcHash(i + vec3(1, 1, 0)), f.x), f.y),
-             mix(mix(ulcHash(i + vec3(0, 0, 1)), ulcHash(i + vec3(1, 0, 1)), f.x), mix(ulcHash(i + vec3(0, 1, 1)), ulcHash(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+  vec3 a = fract(i * 0.3183099 + 0.1) * 17.0, b = fract((i + 1.0) * 0.3183099 + 0.1) * 17.0;
+  vec4 X = vec4(a.x, b.x, a.x, b.x), Y = vec4(a.y, a.y, b.y, b.y), S = X + Y;
+  vec4 h = mix(fract(X * Y * a.z * (S + a.z)), fract(X * Y * b.z * (S + b.z)), f.z);
+  vec2 g = mix(h.xy, h.zw, f.y); return mix(g.x, g.y, f.x);
 }
 float ulcFbm(vec3 p) { float a = 0.5, s = 0.0; for (int i = 0; i < 4; i++) { s += a * ulcRuido(p); p = p * 2.03 + vec3(1.7, 9.2, 3.1); a *= 0.5; } return s / 0.9375; }
 vec3 ulcLin(vec3 c) { return pow(c, vec3(2.2)); }
@@ -121,20 +123,25 @@ vec3 ulcRelieve(vec3 pos, vec3 n, vec2 dH, float cara) {
 // Cuerpo: después del color de la textura (y de la cianosis). Deja ulcH (altura, m), ulcRough/ulcRM (aspereza y
 // cuánto la reemplaza) para los pasos de aspereza y normal.
 export const ULCERAS_COLOR = /* glsl */ `
-  float ulcH = 0.0, ulcRough = 0.0, ulcRM = 0.0;
+  float ulcH = 0.0, ulcRough = 0.0, ulcRM = 0.0, ulcSeca = 0.0;
   {
     vec3 tinte = vec3(1.0);
     vec3 col = vec3(0.0); float mezcla = 0.0;
+    // En cada punto se dibuja solo la lesión más cercana, medida en radios. Con todas dentro del ciclo, el ruido se repetía seis veces
+    // en el shader y el caso 3 tardaba dos segundos más en abrir; se ve igual. Fuera del alcance de la mancha de alrededor (3 radios,
+    // más el borde irregular) o del otro lado de la pierna no hay ninguna.
+    vec4 uC = vec4(0.0), uA = vec4(0.0), uN = vec4(0.0); float cual = -1.0, cerca = 13.0;
     for (int i = 0; i < ULC_N; i++) {
-      vec3 d = vReposo - uUlcC[i].xyz;
-      float a = uUlcC[i].w, b = uUlcA[i].w;
-      // Fuera del alcance de la mancha de alrededor (3 radios, más el borde irregular) o del otro lado de la pierna.
-      if (dot(d, d) > 13.0 * a * a) continue;
-      vec3 N = uUlcN[i].xyz, A = uUlcA[i].xyz, B = cross(N, A);
-      if (abs(dot(d, N)) > 2.0 * a) continue;
+      vec3 e = vReposo - uUlcC[i].xyz; float lejos = dot(e, e) / (uUlcC[i].w * uUlcC[i].w);
+      if (lejos < cerca && abs(dot(e, uUlcN[i].xyz)) <= 2.0 * uUlcC[i].w) { cerca = lejos; uC = uUlcC[i]; uA = uUlcA[i]; uN = uUlcN[i]; cual = float(i); }
+    }
+    if (cual >= 0.0) {
+      vec3 d = vReposo - uC.xyz;
+      float a = uC.w, b = uA.w;
+      vec3 N = uN.xyz, A = uA.xyz, B = cross(N, A);
       vec2 q = vec2(dot(d, A) / a, dot(d, B) / b);
-      int tipo = int(uUlcN[i].w + 0.5);
-      vec3 p = vReposo + float(i) * 0.37;
+      int tipo = int(uN.w + 0.5);
+      vec3 p = vReposo + cual * 0.37;
       // Borde irregular: el radio se deforma con ruido (más en las grandes).
       float r = length(q) + (ulcFbm(p * 55.0) - 0.5) * (tipo == 3 ? 0.3 : 0.6) + (ulcRuido(p * 170.0) - 0.5) * 0.12;
       // Piel de alrededor: más oscura, marrón violácea y a manchas (hiperpigmentación), y enrojecida junto al borde.
@@ -169,20 +176,21 @@ export const ULCERAS_COLOR = /* glsl */ `
         // Escara: placa seca de tejido muerto, de marrón oscuro a negro, con fibrina y un borde rojo alrededor.
         float rp = r + (ulcFbm(p * 90.0 + 7.0) - 0.5) * 0.3;
         float placa = 1.0 - smoothstep(0.66, 0.78, rp);
-        float grieta = (1.0 - smoothstep(0.0, 0.03, abs(ulcRuido(p * 260.0) - 0.5))) * 0.25;
-        vec3 esc = mix(ulcLin(vec3(0.07, 0.05, 0.04)), ulcLin(vec3(0.2, 0.13, 0.09)), f);
-        esc = mix(esc, ulcLin(vec3(0.16, 0.08, 0.06)), grieta);
+        float grieta = (1.0 - smoothstep(0.0, 0.05, abs(ulcRuido(p * 210.0) - 0.5))) * 0.45;
+        vec3 esc = mix(ulcLin(vec3(0.055, 0.04, 0.035)), ulcLin(vec3(0.17, 0.105, 0.075)), smoothstep(0.35, 0.75, f));
+        esc = mix(esc, ulcLin(vec3(0.2, 0.07, 0.05)), grieta);
         // Alrededor de la placa, fibrina amarillo sucio a parches que deja ver el fondo rojo, y rojo hacia el borde.
         vec3 fibrina = mix(ulcLin(vec3(0.45, 0.33, 0.19)), ulcLin(vec3(0.4, 0.1, 0.09)), smoothstep(0.4, 0.56, ulcFbm(p * 150.0 + 11.0)));
         fibrina = mix(fibrina, ulcLin(vec3(0.42, 0.1, 0.09)), smoothstep(0.74, 0.92, r) * (0.6 + 0.4 * g));
         c = mix(fibrina, esc, placa);
         rough = mix(0.42, 0.8, placa);
-        h = 0.0004 * placa - 0.0003 * grieta * placa - 0.0012 * (1.0 - placa) * dentro;
+        ulcSeca = placa * dentro; // al sol, el brillo de la piel la dejaba gris, como un hueco por el que se veía el piso
+        h = 0.0009 * placa + 0.0005 * (f - 0.5) * placa - 0.0007 * grieta * placa - 0.0012 * (1.0 - placa) * dentro;
       } else if (tipo == 2) {
         // Costra marrón grisácea, algo brillante.
         c = mix(ulcLin(vec3(0.22, 0.12, 0.08)), ulcLin(vec3(0.36, 0.21, 0.14)), ulcFbm(p * 240.0));
         c = mix(c, ulcLin(vec3(0.55, 0.3, 0.27)), orilla * 0.6);
-        rough = 0.62;
+        rough = 0.62; ulcSeca = 0.7 * dentro;
         h = 0.0007 * smoothstep(0.98, 0.65, r) + 0.00025 * (f - 0.5);
       } else {
         // Pequeña y hundida: centro rojo oscuro o marrón, con un anillo algo más claro.
@@ -190,8 +198,8 @@ export const ULCERAS_COLOR = /* glsl */ `
         rough = 0.4;
         h = -0.0016 * smoothstep(1.0, 0.45, r);
       }
-      if (dentro > mezcla) { col = c; mezcla = dentro; ulcRough = rough; ulcRM = dentro; }
-      ulcH += h * max(dentro, orilla);
+      col = c; mezcla = dentro; ulcRough = rough; ulcRM = dentro;
+      ulcH = h * max(dentro, orilla);
     }
     diffuseColor.rgb *= tinte;
     diffuseColor.rgb = mix(diffuseColor.rgb, col, mezcla);

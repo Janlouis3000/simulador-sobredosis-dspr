@@ -109,8 +109,12 @@ test.describe('teléfono', () => {
     await page.getByRole('button', { name: /frotarle el centro/ }).click();
     await revisar();
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
-    await expect.poll(async () => (await page.locator('.escena3d').boundingBox())!.y).toBeLessThan(1);
-    await expect(page.locator('.escena3d')).toBeInViewport({ ratio: 0.5 });
+    // Al bajar quedan fijos el tiempo, arriba, y la escena justo debajo (27 de diciembre de 2026: antes el tiempo se iba con la página).
+    await expect.poll(async () => {
+      const tiempo = (await page.locator('.estado').boundingBox())!, e = (await page.locator('.escena3d').boundingBox())!;
+      return tiempo.y >= 0 && e.y >= tiempo.y + tiempo.height && e.y < 90;
+    }).toBe(true);
+    await expect(page.locator('.escena3d')).toBeInViewport({ ratio: 0.95 });
   });
 });
 

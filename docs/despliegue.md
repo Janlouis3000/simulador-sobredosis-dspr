@@ -4,8 +4,8 @@ Hay dos formas de distribuirlo. Las dos salen del mismo código.
 
 | Build | Comando | Resultado | Para qué |
 |---|---|---|---|
-| Sitio web | `npm run build:web` | `dist-web/` (unos 14.6 MB en 46 archivos) | Publicarlo con un enlace o dentro de otra página (iframe) |
-| Un solo archivo | `npm run build` | `dist/index.html` (unos 19 MB, con la escena 3D y los modelos) | Compartir por correo o abrir con doble clic |
+| Sitio web | `npm run build:web` | `dist-web/` (unos 13.6 MB en 47 archivos) | Publicarlo con un enlace o dentro de otra página (iframe) |
+| Un solo archivo | `npm run build` | `dist/index.html` (unos 18 MB, con la escena 3D y los modelos) | Compartir por correo o abrir con doble clic |
 
 ## Sitio web (`dist-web/`)
 
@@ -16,7 +16,7 @@ Hay dos formas de distribuirlo. Las dos salen del mismo código.
   - `privacidad.html` y `terminos.html`, más `sitemap.xml` y `robots.txt`: ver "Sitio público" abajo.
 - **Tamaños.** Cada página baja solo lo suyo:
   - El simulador: unos 137 KB comprimidos (React, el árbol y los textos) y las cuatro miniaturas de los escenarios (unos 25 KB cada una). La escena 3D (three.js, unos 266 KB comprimidos) y los modelos del caso se bajan al comenzar un escenario. Sin WebGL sigue funcionando con la lista de opciones.
-  - Modelos 3D: un caso baja una persona (0.8 a 1.1 MB) y su escenario (0.6 a 1.3 MB).
+  - Modelos 3D: un caso baja una persona (0.7 a 1 MB) y su escenario (0.6 a 1.1 MB).
 - **Rutas relativas:** funciona en cualquier carpeta del servidor, por ejemplo `https://www.salud.pr.gov/simulador/arbol.html`.
 - **Requisitos del servidor:** es un sitio estático (HTML, JS, CSS, GLB) y no necesita base de datos ni servidor de aplicaciones. Sirve cualquier servidor web, Azure Static Web Apps, GitHub Pages o un bucket de S3.
 - **Tipo de los modelos:** el servidor debe enviar los `.glb` como `model/gltf-binary`. Si no lo hace, la mayoría de los navegadores igual los aceptan.
@@ -86,7 +86,7 @@ Lo que se agregó en diciembre de 2026 para publicarlo en el sitio de Salud, y l
 
 **Lo que no hizo falta:**
 - **Aviso de cookies:** el simulador no usa cookies, almacenamiento local ni analítica. Google Fonts tampoco pone cookies. Si algún día se activa `src/analitica.ts` con un servicio que use cookies o identificadores, entonces sí hará falta el aviso y actualizar la página de privacidad.
-- **Secretos:** el código no tiene claves, tokens ni contraseñas. La única variable de entorno (`VITE_CLASICO`) es una ruta pública. Al ser un sitio estático, todo lo que se construye se descarga al navegador: nunca hay que poner una clave en el código ni en variables `VITE_*`.
+- **Secretos:** el código no tiene claves, tokens ni contraseñas. La única variable de entorno (`SITIO_URL`) es la dirección pública del sitio. Al ser un sitio estático, todo lo que se construye se descarga al navegador: nunca hay que poner una clave en el código ni en variables `VITE_*`.
 - **Validar formularios y protegerlos contra el spam:** no hay formularios que envíen datos. Los botones de opción y las casillas solo cambian el simulador en el navegador, y la CSP tiene `form-action 'none'`. Si se agrega un formulario (por ejemplo, la evaluación de la fase 5), hará falta validarlo en el servidor que lo reciba y protegerlo (límite de envíos o un reto sin cookies), y revisar la privacidad.
 - **Contraste:** axe-core (WCAG 2.2 AA) revisa cada pantalla, ahora también privacidad y términos (`e2e/sitio.spec.ts`). El anillo de foco tiene su propia prueba de 3:1.
 
@@ -96,7 +96,7 @@ Lo que se agregó en diciembre de 2026 para publicarlo en el sitio de Salud, y l
 <iframe
   src="https://www.salud.pr.gov/simulador/arbol.html"
   title="Simulador de respuesta a sobredosis"
-  sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox"
+  sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-modals"
   allow="fullscreen"
   loading="lazy"
   style="width:100%; min-height:720px; border:0">
@@ -107,7 +107,10 @@ Lo que se agregó en diciembre de 2026 para publicarlo en el sitio de Salud, y l
 - `allow-scripts` es necesario: el simulador es una aplicación de JavaScript.
 - `allow-same-origin` es necesario para cargar sus propios archivos.
 - `allow-popups` y `allow-popups-to-escape-sandbox` hacen que los enlaces de recursos (sitio web, correo, teléfono) abran bien fuera del iframe.
+- `allow-modals` deja que el navegador pregunte antes de salir de la página con un caso a medias. Sin él todo funciona, pero sale sin preguntar.
 - No hace falta nada más: el simulador no pide cámara, micrófono, ubicación, almacenamiento ni formularios.
+
+**En teléfonos conviene una altura fija** (por ejemplo, `height: 100vh` o un enlace que abra el simulador en su propia página). Con la altura que se ajusta sola, el iframe crece con el contenido y se mueve la página de afuera: el tiempo y la escena no pueden quedarse fijos arriba mientras se leen las opciones.
 
 **Ajustar la altura sola.** Dentro de un iframe, `arbol.html` le avisa a la página que lo contiene la altura de su contenido. Solo envía un número; nunca lo que la persona escoge.
 

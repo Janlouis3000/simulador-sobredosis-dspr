@@ -60,6 +60,23 @@ const TELA = {
   totalDiffuse *= 1.0 + 0.4 * dtF;`,
 };
 
+// Manga de quien ayuda: viene lisa del generador y, con los brazos en primer plano (compresiones), parecía de plástico. Pliegues
+// que rodean el brazo, más marcados junto al puño y al codo. dtEje: de la mano al codo.
+const MANGA = {
+  ...TELA,
+  uniformes: 'uniform vec3 dtEje;\n',
+  normal: `
+  {
+    float dtT = dot(dtPos, dtEje), dtLejos = 1.0 - smoothstep(0.003, 0.009, dtP);
+    vec3 dtR = dtPos - dtEje * dtT;
+    vec3 dtW = dtR * 18.0 + dtEje * (dtT + (2.0 * dtN(dtPos * 6.0) - 0.4) * (dtR.x + dtR.y + dtR.z)) * 40.0; // en diagonal, no en anillos
+    float dtF = 1.0 - abs(2.0 * dtN(dtW + 2.0 * dtN(dtPos * 17.0 + 9.0)) - 1.0);
+    float dtMas = 0.25 + exp(-pow((dtT - 0.27) / 0.07, 2.0)) + 0.6 * exp(-pow((dtT - 0.06) / 0.035, 2.0));
+    dtMas *= smoothstep(0.2, 0.75, dtN(dtPos * 14.0 + 3.0)); // unas partes quedan lisas
+    normal = dtRelieve(-vViewPosition, normal, dtF * dtF * 0.0042 * dtMas * dtLejos, faceDirection);
+  }${TELA.normal}`,
+};
+
 const GUANTE = {
   aspereza: `
   roughnessFactor = clamp(roughnessFactor * (0.86 + 0.28 * dtN(dtPos * 130.0)), 0.05, 1.0);`,
@@ -72,22 +89,23 @@ const GUANTE = {
   normal = dtRelieve(-vViewPosition, normal, dtPl, faceDirection);`,
   luz: '',
 };
-const DETALLE = { piel: PIEL, tela: TELA, guante: GUANTE };
+const DETALLE = { piel: PIEL, tela: TELA, manga: MANGA, guante: GUANTE };
 
 const poner = (s, a, b) => {
   if (!s.includes(a)) { console.warn('detalle.js: el shader de three cambió, falta ' + a); return s; }
   return s.replace(a, b);
 };
 
-/** Agrega el detalle fino a un material. metros: metros por unidad de la geometría (las mallas vienen cuantizadas). */
-export function detalleFino(m, tipo, metros) {
+/** Agrega el detalle fino a un material. metros: metros por unidad de la geometría (las mallas vienen cuantizadas). eje: hacia dónde va el brazo ('manga'). */
+export function detalleFino(m, tipo, metros, eje) {
   const D = DETALLE[tipo], antes = m.onBeforeCompile, clave = m.customProgramCacheKey;
   const u = { value: metros };
   m.onBeforeCompile = (sh, r) => {
     antes.call(m, sh, r);
     sh.uniforms.dtMetros = u;
+    if (eje) sh.uniforms.dtEje = { value: eje.clone().normalize() };
     sh.vertexShader = 'uniform float dtMetros;\nvarying vec3 dtPos;\n' + poner(sh.vertexShader, '#include <begin_vertex>', '#include <begin_vertex>\n  dtPos = position * dtMetros;');
-    let f = 'varying vec3 dtPos;\n' + poner(sh.fragmentShader, '#include <common>', '#include <common>\n' + RUIDO);
+    let f = (D.uniformes ?? '') + 'varying vec3 dtPos;\n' + poner(sh.fragmentShader, '#include <common>', '#include <common>\n' + RUIDO);
     if (D.color) f = poner(f, '#include <map_fragment>', `#include <map_fragment>${D.color}`);
     f = poner(f, '#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n  float dtP = length(fwidth(dtPos));${D.aspereza}`);
     // Los pliegues de la tela se leen de una copia más pequeña del mapa: con el sol de lado, los bloques de la compresión
@@ -149,7 +167,8 @@ export function pliegues(m) {
  * (opcional): { color, cierra } para que el párpado cerrado tenga el tono de la piel que lo rodea (marcarParpados, malla.js).
  */
 export function pielViva(THREE, m, { raiz = null, metros = 1, parpado = null } = {}) {
-  encadenar(m, 'piel-viva' + (raiz ? '-raiz' : '') + (parpado ? '-parpado' : ''), (sh) => {
+  const canoso = raiz && raiz.g > 0.1;
+  encadenar(m, 'piel-viva' + (raiz ? '-raiz' : '') + (parpado ? '-parpado' : '') + (canoso ? '-canoso' : ''), (sh) => {
     const C = THREE.ShaderChunk;
     const luces = poner(C.lights_physical_pars_fragment, 'reflectedLight.directDiffuse += irradiance * diffuseBRDF * ( 1.0 - F );', `
 	vec3 dvAncho = vec3( 0.15, 0.08, 0.055 );
@@ -166,10 +185,10 @@ export function pielViva(THREE, m, { raiz = null, metros = 1, parpado = null } =
     f = poner(f, '#include <lights_fragment_begin>', inicio);
     if (raiz) {
       // Entre canas se ve la piel. El castaño brilla: con su color de base, la raíz se veía como una raya oscura.
-      const canas = raiz.g > 0.1, castano = canas ? 0 : MathUtils.smoothstep(raiz.g, 0.02, 0.045);
-      // La textura de piel trae pintado pelo negro recién cortado: bajo las canas se cambia por piel con algo de gris.
-      sh.uniforms.dvRaiz = { value: canas && parpado ? parpado.color.clone().lerp(raiz, 0.3).multiplyScalar(1.2) : raiz.clone().multiplyScalar(0.8 * MathUtils.lerp(oscuroDePelo(raiz), 1.5, castano)) };
-      sh.uniforms.dvFuerza = { value: canas ? (parpado ? new Vector3(0.9, 0.95, 0) : new Vector3(0.3, 0.35, 0)) : new Vector3(0.75, 0.95 - 0.1 * castano, 0.85) };
+      const castano = canoso ? 0 : MathUtils.smoothstep(raiz.g, 0.02, 0.045);
+      // La textura de piel trae pintado pelo negro recién cortado: bajo las canas se cambia por piel con muy poco gris.
+      sh.uniforms.dvRaiz = { value: canoso && parpado ? parpado.color.clone().lerp(raiz, 0.1).multiplyScalar(1.05) : raiz.clone().multiplyScalar(0.8 * MathUtils.lerp(oscuroDePelo(raiz), 1.5, castano)) };
+      sh.uniforms.dvFuerza = { value: canoso ? (parpado ? new Vector3(0.9, 0.95, 0) : new Vector3(0.3, 0.35, 0)) : new Vector3(0.75, 0.95 - 0.1 * castano, 0.85) };
       // El hundido va como valor de cada persona: el programa del shader se comparte entre todas.
       sh.uniforms.dvHunde = { value: 0.003 / metros };
       sh.vertexShader = 'attribute float raizPelo;\nuniform float dvHunde;\nvarying float vRaiz;\n' + poner(sh.vertexShader, '#include <begin_vertex>', `#include <begin_vertex>
@@ -183,10 +202,17 @@ export function pielViva(THREE, m, { raiz = null, metros = 1, parpado = null } =
   }`);
     }
     if (parpado) {
+      // La misma textura trae pintado el pelo hasta la frente. Con canas y entradas se veía un parche oscuro en las sienes: ahí se
+      // aclara lo que esté más oscuro que la piel. El cuero cabelludo es esa zona de la textura de MakeHuman, igual en todas.
       sh.uniforms.dvParpado = { value: parpado.color }; sh.uniforms.dvCierra = { value: parpado.cierra };
       sh.vertexShader = 'attribute float parpado;\nattribute vec3 normalCerrado;\nuniform vec2 dvCierra;\nvarying float vParpado;\n' + poner(poner(sh.vertexShader, '#include <begin_vertex>', '#include <begin_vertex>\n  vParpado = parpado;'),
         '#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n  objectNormal = mix( objectNormal, normalCerrado, parpado > 0.0 ? dvCierra.x : dvCierra.y );');
       f = 'uniform vec3 dvParpado;\nuniform vec2 dvCierra;\nvarying float vParpado;\n' + poner(f, '#include <map_fragment>', `#include <map_fragment>
+  ${ canoso ? `{
+    float dvC = step( 0.64, vMapUv.x ) * ( 1.0 - smoothstep( 0.78, 0.815, vMapUv.x ) ) * ( 1.0 - step( 0.79, vMapUv.y ) );
+    float dvO = dot( diffuseColor.rgb, vec3( 0.333 ) ) / max( 0.002, dot( dvParpado, vec3( 0.333 ) ) );
+    diffuseColor.rgb = mix( diffuseColor.rgb, dvParpado, dvC * ( 1.0 - smoothstep( 0.72, 0.98, dvO ) ) );
+  }` : '' }
   { // queda algo de la claridad que traía, para que se sigan viendo los pliegues
     float dvP = vParpado > 0.0 ? vParpado * dvCierra.x : - vParpado * dvCierra.y;
     float dvK = dot( diffuseColor.rgb, vec3( 0.333 ) ) / max( 0.002, dot( dvParpado, vec3( 0.333 ) ) );

@@ -2,7 +2,7 @@
 .saltar { position: absolute; left: 8px; top: -60px; background: var(--gold); color: var(--navy); padding: 10px 14px; border-radius: 6px; font-weight: 600; z-index: 30; }
 .saltar:focus { top: 8px; }
 .arbol-app { display: grid; gap: 18px; padding-block: 22px 40px; }
-.arbol-app h1 { font-size: clamp(1.6rem, 4vw, 2.4rem); }
+.arbol-app h1 { font-size: min(clamp(1.6rem, 4vw, 2.4rem), 9.8vw); } /* con la letra al doble, "cardiopulmonar" cabe entera en el teléfono */
 .arbol-app h2 { font-size: clamp(1.15rem, 2.6vw, 1.5rem); }
 /* El foco va al título de cada paso: el anillo solo se ve si se llegó con teclado (:focus-visible), no después de un clic. */
 .arbol-app h2:focus-visible, .arbol-app h1:focus-visible, .arbol-app h3:focus-visible, .arbol-app h4:focus-visible { outline: 3px solid var(--navy); outline-offset: 4px; border-radius: 4px; }
@@ -21,12 +21,14 @@ fieldset.panel legend { font-weight: 600; color: var(--navy); padding: 0 6px; }
 .opcion-radio small { display: block; color: var(--muted); }
 .opcion-radio:has(input:checked) { border-color: var(--navy); background: var(--sky-soft); }
 
+.barra { margin-bottom: 10px; }
 .estado { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; padding: 8px 14px; background: var(--surface-2); border-radius: 8px; }
 .estado .reloj { font-size: 1.25rem; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--navy); }
 .estado.poco { box-shadow: inset 0 0 0 2px var(--gold); }
 .estado .en-pausa { font-weight: 600; color: var(--navy); }
 .estado .pausar { margin-left: auto; }
 .instrucciones-911 { margin: 0; padding-left: 22px; display: grid; gap: 6px; }
+.escogio { font-size: .9rem; font-weight: 600; color: var(--navy); min-width: 0; }
 .ultimo { display: grid; gap: 10px; }
 .observa ul { margin: 0; padding-left: 20px; }
 .paso { gap: 12px; }
@@ -35,7 +37,7 @@ fieldset.panel legend { font-weight: 600; color: var(--navy); padding: 0 6px; }
 .reiniciar { justify-self: start; }
 
 /* ---------- Menús ---------- */
-.pantalla { display: grid; gap: 16px; max-width: 880px; margin-inline: auto; width: 100%; }
+.pantalla { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; max-width: 880px; margin-inline: auto; width: 100%; }
 .menu-botones { display: flex; flex-wrap: wrap; gap: 10px; }
 .menu .menu-botones { display: grid; gap: 10px; max-width: 420px; }
 .menu .menu-botones .btn { font-size: 1.05rem; padding-block: 12px; }
@@ -45,7 +47,8 @@ fieldset.panel legend { font-weight: 600; color: var(--navy); padding: 0 6px; }
 .menu .hero-text { gap: 14px; }
 .arbol-app .triada-titulo { font-family: var(--font-body); font-size: .76rem; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: var(--navy); margin-bottom: 10px; }
 .arbol-app .division .a h2 { font-size: 1.3rem; }
-.menu .menu-botones { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 520px; }
+/* Dos columnas, o una si la letra está agrandada. */
+.menu .menu-botones { grid-template-columns: repeat(auto-fit, minmax(min(100%, max(9.5rem, 40%)), 1fr)); max-width: 520px; }
 .menu .menu-botones .btn.primary { grid-column: 1 / -1; }
 .division .a .eyebrow { color: var(--sky); }
 .division ul.b { list-style: none; margin: 0; }
@@ -65,7 +68,9 @@ fieldset.panel legend { font-weight: 600; color: var(--navy); padding: 0 6px; }
 .escenario-texto { display: grid; gap: 2px; padding: 10px 14px 12px; }
 .escenario-texto b { color: var(--navy); font-size: 1.05rem; }
 .escenario-texto small { color: var(--muted); }
-.escenario:hover, .escenario:focus-visible { border-color: var(--gold); box-shadow: 0 0 0 3px var(--gold-soft); }
+.escenario:focus-visible { border-color: var(--gold); box-shadow: 0 0 0 3px var(--gold-soft); }
+
+@media (hover: hover) { .escenario:hover { border-color: var(--gold); box-shadow: 0 0 0 3px var(--gold-soft); } }
 
 /* ---------- Escena 3D ---------- */
 /* La escena ocupa la mayor parte del ancho: es lo que la persona mira; las opciones van en una columna al lado. */
@@ -77,8 +82,8 @@ fieldset.panel legend { font-weight: 600; color: var(--navy); padding: 0 6px; }
 .sim-grid > .sim-col:only-child { grid-column: 1 / -1; } /* sin WebGL: solo la columna de texto */
 .sim-col { display: grid; gap: 12px; min-width: 0; }
 .escena-marco { position: sticky; top: 8px; display: grid; gap: 8px; min-width: 0; }
-/* Tan grande como quepa en la columna sin que la barra de la cámara salga de la pantalla. */
-.escena3d { position: relative; aspect-ratio: 16 / 11; max-height: max(300px, calc(100vh - 200px)); width: 100%; border-radius: 14px; overflow: hidden; background: #dfe5ee; border: 1px solid var(--line); box-shadow: 0 10px 30px rgba(23, 32, 63, .16); }
+/* Tan grande como quepa en la columna sin que la barra del tiempo ni la de la cámara salgan de la pantalla. */
+.escena3d { position: relative; aspect-ratio: 16 / 11; max-height: max(300px, calc(100vh - 140px)); width: 100%; border-radius: 14px; overflow: hidden; background: #dfe5ee; border: 1px solid var(--line); box-shadow: 0 10px 30px rgba(23, 32, 63, .16); }
 /* Viñeta suave: oscurece un poco los bordes y lleva la vista al centro de la escena. No tapa los clics. */
 .escena3d::after { content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none; border-radius: inherit; background: radial-gradient(ellipse at 50% 45%, rgba(23, 32, 63, 0) 55%, rgba(23, 32, 63, .2) 100%); }
 .escena3d .chip { z-index: 2; }
@@ -92,17 +97,17 @@ fieldset.panel legend { font-weight: 600; color: var(--navy); padding: 0 6px; }
 @keyframes girar { to { transform: rotate(360deg); } }
 .escena3d canvas { width: 100%; height: 100%; display: block; }
 .escena3d .chip { position: absolute; left: 10px; top: 10px; background: rgba(255, 255, 255, .92); color: var(--navy); font-size: .8rem; font-weight: 600; padding: 4px 10px; border-radius: 999px; }
-.escena3d .chip.haciendo { top: 44px; background: var(--navy); color: #fff; }
+.escena3d .chip.haciendo { top: calc(1.55em + 24px); background: var(--navy); color: #fff; }
 .camaras { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .camaras button { min-height: 44px; min-width: 44px; padding: 4px 16px; border-radius: 999px; border: 1px solid var(--navy); background: #fff; color: var(--navy); font: inherit; font-size: .84rem; font-weight: 600; cursor: pointer; }
-.camaras button:hover { background: var(--sky-soft); }
+@media (hover: hover) { .camaras button:hover { background: var(--sky-soft); } }
 .camaras button[aria-pressed="true"] { background: var(--navy); color: #fff; }
 .camaras .mover { display: flex; gap: 6px; margin-left: auto; }
 .camaras .mover button { padding: 0; display: grid; place-items: center; }
 .camaras svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 /* Pantalla completa: la escena y las opciones, sin el resto de la página. */
 .sim-arbol:fullscreen { width: 100%; margin: 0; padding: 12px 16px; overflow: auto; background: var(--bg); }
-.sim-arbol:fullscreen .escena3d { aspect-ratio: auto; height: calc(100vh - 210px); max-height: none; }
+.sim-arbol:fullscreen .escena3d { aspect-ratio: auto; height: calc(100vh - 160px); max-height: none; }
 .solo-lector { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
 
 .demo { display: grid; gap: 12px; }
@@ -141,12 +146,15 @@ fieldset.panel legend { font-weight: 600; color: var(--navy); padding: 0 6px; }
 .tiempos { display: grid; grid-template-columns: auto auto; gap: 6px 16px; margin: 0; }
 .tiempos dd { margin: 0; font-weight: 600; }
 .acciones-fin { gap: 10px; }
+.contactos, .contactos ul { grid-template-columns: minmax(0, 1fr); }
 .contactos ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .contactos li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; }
-.contactos a { color: var(--navy); font-weight: 600; }
+.contactos li > * { min-width: 0; }
+.contactos a { color: var(--navy); font-weight: 600; overflow-wrap: anywhere; }
 
 @media (max-width: 900px) {
   .sim-grid { grid-template-columns: minmax(0, 1fr); }
+  .escena3d { max-height: max(300px, 36vh); } /* tableta en vertical: las opciones caben debajo */
   .escena-marco { position: relative; top: 0; }
   .sim-arbol:fullscreen .escena3d { height: 56vh; }
 }
@@ -157,7 +165,7 @@ fieldset.panel legend { font-weight: 600; color: var(--navy); padding: 0 6px; }
 @media (max-width: 640px) {
   /* Teléfono: la escena va de borde a borde y el estado ocupa menos alto. */
   .sim-arbol { width: 100%; margin-inline: 0; }
-  .escena3d { width: auto; margin-inline: -24px; aspect-ratio: 5 / 4; border-radius: 0; border-inline: 0; }
+  .escena3d { width: auto; margin-inline: -16px; aspect-ratio: 5 / 4; border-radius: 0; border-inline: 0; }
   .sim-grid { gap: 12px; }
   .estado { padding: 6px 12px; }
   .camaras button { padding-inline: 12px; }
@@ -168,24 +176,48 @@ fieldset.panel legend { font-weight: 600; color: var(--navy); padding: 0 6px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .arbol-app *, .arbol-app *::before, .arbol-app *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
+  .girador { display: none; } /* detenido parecía trabado; el texto ya dice que se está preparando */
 }
-/* Teléfono en vertical: la escena se queda arriba mientras se leen las opciones; antes, al pasar de paso, la página
-   bajaba al título y la escena no se veía. scroll-padding deja el elemento con foco debajo de ella (WCAG 2.4.11). */
-@media (max-width: 640px) and (min-height: 620px) {
+/* Teléfono en vertical: el tiempo y la escena se quedan arriba mientras se leen las opciones, y casi siempre caben todas sin bajar.
+   --barra: la altura de la barra del tiempo (Simulacion.tsx). scroll-padding deja el elemento con foco debajo de la escena (WCAG 2.4.11).
+   380px: dentro de un iframe tan alto como la página, un porcentaje del alto daba una escena de más de mil píxeles.
+   33em son 528px (un iPhone SE con las barras de Safari mide 553), o más si la persona agrandó la letra en su navegador: entonces no
+   queda nada fijo y la página se lee de corrido. */
+@media (max-width: 640px) and (min-height: 33em) { /* igual que VERTICAL en lugar.ts */
+  .barra { position: sticky; top: 0; z-index: 6; margin: 0 -16px; padding-inline: 16px; background: var(--bg); }
+  .barra .estado { flex-wrap: nowrap; padding: 1px 8px; margin-inline: -8px; background: none; }
   .escena-marco { display: contents; }
-  .escena3d { position: sticky; top: 0; z-index: 5; aspect-ratio: auto; height: 38vh; }
-  html:has(.sim-arbol) { scroll-padding-top: calc(38vh + 10px); }
+  .camaras { order: 1; } /* debajo de las opciones: junto a la escena quedaba siempre escondida detrás de ella */
+  .escena3d, .sim-arbol:fullscreen .escena3d { position: sticky; top: var(--barra, 46px); z-index: 5; aspect-ratio: auto; height: min(32vh, 380px); }
+  html:has(.sim-arbol), .sim-arbol:fullscreen { scroll-padding-top: calc(var(--barra, 46px) + min(32vh, 380px) + 10px); }
+  .sim-col, .ultimo { gap: 8px; }
+}
+/* Teléfono, en los dos sentidos, y computadora de pantalla baja: los pasos ocupan menos alto. */
+@media (max-width: 640px) and (min-height: 33em), (min-width: 560px) and (max-width: 1000px) and (max-height: 500px), (min-width: 901px) and (max-height: 760px) {
+  .escogio { font-size: .86rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sim-col .panel { padding: 10px 14px; gap: 8px; }
+  .arbol-app .paso h2 { font-size: 1.1rem; }
+  .btn.opcion { padding: 8px 14px; line-height: 1.4; }
 }
 /* Teléfono acostado: no hay alto para una cosa debajo de la otra. La escena va a la izquierda y se queda a la vista; las
    opciones, a la derecha. 118px: la barra de la cámara en dos filas y los espacios. */
-@media (min-width: 560px) and (max-width: 1000px) and (max-height: 500px) { /* igual que ACOSTADO en Simulacion.tsx */
+@media (min-width: 560px) and (max-width: 1000px) and (max-height: 500px) { /* igual que ACOSTADO en lugar.ts */
   .sim-arbol { width: calc(100vw - 32px); margin-inline: calc((100% - 100vw + 32px) / 2); }
   .sim-grid { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 12px; }
-  html:has(.sim-arbol) { scroll-padding-top: 8px; }
+  html:has(.sim-arbol), .sim-arbol:fullscreen { scroll-padding-top: 8px; }
   .escena-marco { position: sticky; top: 8px; }
+  /* El tiempo va sobre la escena, en su esquina: arriba quedaba fuera de la pantalla. 47.62% es la columna de las opciones. */
+  .barra { position: sticky; top: 8px; z-index: 6; height: 0; margin: 0; }
+  .barra .estado { position: absolute; top: 8px; right: calc(47.62% + 14px); flex-wrap: nowrap; gap: 10px; padding: 0 0 0 14px; border-radius: 999px; background: rgba(255, 255, 255, .94); }
+  .barra [role="timer"] b, .barra .en-pausa { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } /* solo se oyen: el botón ya dice Pausar o Reanudar */
+  .barra .pausar { border-radius: 999px; }
   .escena3d, .sim-arbol:fullscreen .escena3d { width: 100%; margin-inline: 0; aspect-ratio: auto; height: calc(100vh - 118px); height: calc(100svh - 118px); min-height: 150px; max-height: none; border-radius: 14px; border-inline: 1px solid var(--line); }
   .camaras button { padding-inline: 12px; }
 }
+
+/* Dentro de un marco que toma la altura de la página (main.tsx): ahí el alto de la ventana es el de la propia página. */
+@media (max-width: 900px) { html[data-marco] .sim-arbol:not(:fullscreen) .escena3d { max-height: 300px; } }
+@media (max-width: 640px) { html[data-marco] .sim-arbol:not(:fullscreen) .escena3d { height: 240px; } }
 
 /* Menú: con un número impar de botones secundarios, el último ocupa las dos columnas. */
 .menu .menu-botones .btn:last-child:nth-child(even) { grid-column: 1 / -1; }
@@ -197,7 +229,7 @@ fieldset.panel legend { font-weight: 600; color: var(--navy); padding: 0 6px; }
 .avisos b { display: block; text-wrap: balance; }
 
 .instrucciones { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
-.instrucciones .columna { display: grid; gap: 16px; min-width: 0; }
+.instrucciones .columna { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; min-width: 0; }
 @media (max-width: 900px) { .instrucciones { grid-template-columns: minmax(0, 1fr); } }
 .instrucciones .fatal { border-left: 6px solid var(--crit); }
 .signos-lista { margin: 0; display: grid; gap: 10px; }

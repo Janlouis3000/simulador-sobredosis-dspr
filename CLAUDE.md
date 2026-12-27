@@ -161,6 +161,11 @@ Simulador educativo en español para adiestramiento comunitario. Lo desarrolla l
     - Pulso: MedlinePlus, "Pulse" (https://medlineplus.gov/ency/article/003399.htm).
     - De lado: MedlinePlus, "Unconsciousness – first aid" (https://medlineplus.gov/ency/article/000022.htm) y St John Ambulance, "The recovery position" (https://www.sja.org.uk/first-aid-advice/recovery-position/). Ninguna pide una mano en el hombro: así lo pidió el equipo.
     - Mascarilla desde un lado: Building Block Resolutions, "Mouth-to-Mask CPR" (https://buildingblockresolutions.com/mouth-to-mask-cpr/); dónde se apoya: Appropedia, "Pocket Mask Ventilation" (https://www.appropedia.org/Pocket_Mask_Ventilation).
+- **Cara y mirada al despertar (26 de diciembre de 2026; parte de la mejora general que pidió la persona a cargo).** Solo cambia lo que se ve.
+  - `src/cara.js`: diez controles (cejas, párpados, nariz y boca) y una expresión discreta por emoción (`EXPRESIONES`), que la agitación marca más. Sin responder, la cara queda floja y los ojos quietos: ahí se miran los labios, las pupilas y la respiración.
+  - `modelos/cara.glb` (79 KB; `npm run cara` y después `npm run comprimir`): un solo archivo para las nueve personas, con las unidades faciales CC0 de MPFB ("Faceunits 01"). `agregarControles` se lo pasa a cada piel por su lugar en la textura, antes de copiar el modelo y de suavizar su malla. Si no carga, la persona queda sin expresión y todo lo demás sigue igual.
+  - Los ojos giran en su shader (`girarOjos`) y buscan a quien ayuda, que es la cámara. La cabeza los sigue (`HACIA` en `scene.js`).
+  - Con movimiento reducido ya no hay gestos al despertar: mira a quien ayuda y la emoción se ve en la cara.
 - `src/`:
   - `engine.js`: motor fisiológico puro, sin DOM. Es la fuente de verdad clínica del modelo. No cambió en la migración.
   - `escenarios.js`: planes de calibración (los mismos del `test.js` de la v2).

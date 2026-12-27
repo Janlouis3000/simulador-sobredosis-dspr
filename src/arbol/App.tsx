@@ -17,6 +17,7 @@ import { IdiomaContexto, TRADUCTOR } from './idioma';
 import { MINIATURAS, precargarEscena } from './miniaturas';
 import { textoDecision } from './registro';
 import { VARS_TIEMPO } from './temporizador';
+import { useUnSoloToque } from './toque';
 
 type Pantalla = 'menu' | 'pregunta_tutorial' | 'tutorial' | 'instrucciones' | 'rcp' | 'escenarios' | 'perfil' | 'sim' | 'repaso';
 
@@ -70,11 +71,21 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [terminada]);
 
+  // Atrás, recargar o cerrar con el caso empezado: el navegador pregunta antes, con su propio texto. Antes se perdía sin avisar.
+  const aMedias = pantalla === 'sim' && partida !== null && !terminada && partida.registro.length > 0;
+  useEffect(() => {
+    if (!aMedias) return;
+    const preguntar = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener('beforeunload', preguntar);
+    return () => window.removeEventListener('beforeunload', preguntar);
+  }, [aMedias]);
+  const unSoloToque = useUnSoloToque();
+
   const botonMenu = <button type="button" className="btn" onClick={alMenu}>{t('menu.volver')}</button>;
 
   return (
     <IdiomaContexto.Provider value={TRADUCTOR}>
-      <div className="arbol-app">
+      <div className="arbol-app" onClickCapture={unSoloToque}>
         {pantalla === 'menu' && (
           <section className="pantalla menu" aria-labelledby="pantalla-titulo">
             <div className="hero">
@@ -190,7 +201,10 @@ export function App() {
         )}
 
         {pantalla === 'sim' && partida && !partida.terminada && (
-          <Simulacion key={intento} ctx={ctx} partida={partida} setPartida={setPartida} onSegundo={() => setSegundos((x) => x + 1)} onReiniciar={comenzar} onMenu={alMenu} />
+          // Este marco es el que se ve en pantalla completa: al reiniciar el caso sigue siendo el mismo y no se sale de ella.
+          <div className="sim-arbol">
+            <Simulacion key={intento} ctx={ctx} partida={partida} setPartida={setPartida} onSegundo={() => setSegundos((x) => x + 1)} onReiniciar={comenzar} onMenu={alMenu} />
+          </div>
         )}
         {pantalla === 'sim' && partida?.terminada && (
           <Informe

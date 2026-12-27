@@ -220,11 +220,16 @@ export function crearPosproceso(R, { muestras = 4 } = {}) {
       else uf.uHaz.value.set(0, 0, 0);
       pasar(mFinal, null);
     },
-    /** Compila sus shaders por adelantado (ver compilando() en scene.js). */
+    /** Compila sus shaders por adelantado (ver compilando() en scene.js), cada uno con el destino y la geometría con que se dibuja
+     *  (el triángulo de FullScreenQuad): con otros, three arma un programa distinto y el bueno se compilaba en el primer cuadro. */
     compilar() {
-      const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), s = new THREE.Scene(), plano = new THREE.PlaneGeometry(2, 2);
-      for (const m of [mOcl, mSuave, mFondo, mLente, mBrillo, mFinal]) s.add(new THREE.Mesh(plano, m));
-      return R.compileAsync(s, cam);
+      const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), g = new THREE.BufferGeometry(), rt = R.getRenderTarget();
+      g.setAttribute('position', new THREE.Float32BufferAttribute([-1, 3, 0, -1, -1, 0, 3, -1, 0], 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 2, 0, 0, 2, 0], 2));
+      const todo = [[mOcl, ocl], [mSuave, ocl], [mFondo, fondo], [mLente, fondoB], [mBrillo, brilloA], [mFinal, null]]
+        .map(([m, destino]) => { R.setRenderTarget(destino); return R.compileAsync(new THREE.Mesh(g, m), cam); });
+      R.setRenderTarget(rt);
+      return Promise.all(todo);
     },
   };
 }

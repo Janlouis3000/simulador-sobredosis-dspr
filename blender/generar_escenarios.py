@@ -1120,7 +1120,8 @@ CALIDAD = {"resto": 95, "piso": 92, "cerca": 92, "otras": 85}
 # src/iluminacion.js tiene las mismas medidas (ventana, sol.hacia): el sol en vivo sobre la persona y la mancha de sol horneada
 # en el piso tienen que coincidir. Si se cambia una, se cambia la otra.
 #   ventana: pared ("x" izquierda, "z" fondo), hueco (a0, a1, y0, y1; a es z en la izquierda y x en el fondo) y tipo. En el
-#            callejón es el espacio entre dos edificios, fuera de cuadro (en: x donde está; solo da sombra).
+#            callejón es el espacio entre dos edificios, fuera de cuadro (en: x donde está; solo da sombra). El sol llega hasta los
+#            pies: con las canillas en la sombra casi no se veían las úlceras.
 #   sol: del centro de la ventana a "hacia". fuerza: irradiancia / pi, como en three. angulo: qué tan suave es el borde.
 #   cielo: lo que entra por la ventana (vatios) o, al aire libre, la claridad de arriba (fuerza). relleno: del lado de la cámara.
 LUZ = {
@@ -1130,8 +1131,8 @@ LUZ = {
     "pastillas": dict(techo=True, ventana=dict(pared="x", hueco=(0.05, 1.15, 1.0, 2.05), tipo="persianas", cielo="#ffe9cc"),
                       sol=dict(hacia=(0.05, 0.1, -0.3), color=(1.0, 0.76, 0.48), fuerza=2.4, angulo=0.9),
                       cielo=dict(color=(0.84, 0.89, 1.0), vatios=18), relleno=dict(color=(0.80, 0.86, 1.0), vatios=16)),
-    "xilazina": dict(techo=False, ventana=dict(pared="x", en=3.4, hueco=(-1.68, -0.28, 2.26, 3.56), tipo="edificios"),
-                     sol=dict(hacia=(0.1, 0.1, -0.2), color=(1.0, 0.82, 0.60), fuerza=2.4, angulo=0.9),
+    "xilazina": dict(techo=False, ventana=dict(pared="x", en=3.4, hueco=(-1.68, 0.3, 2.26, 3.56), tipo="edificios"),
+                     sol=dict(hacia=(0.1, 0.1, 0.09), color=(1.0, 0.82, 0.60), fuerza=2.4, angulo=0.9),
                      cielo=dict(color=(0.64, 0.78, 1.0), fuerza=0.42), relleno=dict(color=(0.86, 0.92, 1.0), vatios=8)),
     "tardio": dict(techo=True, ventana=dict(pared="z", hueco=(0.32, 1.02, 1.25, 2.2), tipo="rejas", cielo="#ffeeda"),
                    sol=dict(hacia=(0.02, 0.1, -0.25), color=(1.0, 0.76, 0.50), fuerza=2.4, angulo=0.9),

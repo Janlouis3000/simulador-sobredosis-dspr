@@ -132,6 +132,9 @@ DATA = LocationService.get_user_data()
 RELIEVE = {"male_casualsuit01": (1.5, 1024), "male_casualsuit03": (1.3, 1024), "male_casualsuit05": (1.5, 1024),
            "female_casualsuit01": (1.3, 1024), "shoes01": (1.0, 512)}
 OCLUSION = {"male_casualsuit01": 0.85}
+# Prendas cuya textura tiene el fondo mucho más claro que la tela: de lado o de lejos, el fondo se colaba por las costuras
+# como una raya blanca. Se les extiende el color de la orilla (extender_tela). En las demás el fondo se parece a la tela.
+FONDO_CLARO = {"female_casualsuit01"}
 
 
 def textura_de_piel(nombre):
@@ -173,6 +176,40 @@ def quitar_logo(img, u, v_arriba, r):
     box[logo] = box[~logo].mean(axis=0)
     a[cy - rr:cy + rr, cx - rr:cx + rr, :3] = box
     img.pixels.foreach_set(a.ravel())
+    img.pack()
+
+
+def extender_tela(img, malla):
+    """Pinta todo lo que queda fuera de las piezas de la textura con el color de la orilla más cercana.
+
+    Al achicar la textura, el navegador mezcla los texeles vecinos: junto a una costura entraba el gris claro del fondo."""
+    w, h = img.size
+    uv = np.empty(len(malla.loops) * 2, dtype=np.float32); malla.uv_layers.active.data.foreach_get("uv", uv)
+    malla.calc_loop_triangles()
+    tri = np.empty(len(malla.loop_triangles) * 3, dtype=np.int32); malla.loop_triangles.foreach_get("loops", tri)
+    dentro = np.zeros((h, w), dtype=bool)
+    for (x0, y0), (x1, y1), (x2, y2) in uv.reshape(-1, 2)[tri].reshape(-1, 3, 2) * (w, h) - 0.5:
+        d = (y1 - y2) * (x0 - x2) + (x2 - x1) * (y0 - y2)
+        if abs(d) < 1e-9:
+            continue
+        # Un texel de más por lado: ese borde ya trae el color de la tela.
+        ax, bx = max(0, int(min(x0, x1, x2)) - 1), min(w - 1, int(max(x0, x1, x2)) + 2)
+        ay, by = max(0, int(min(y0, y1, y2)) - 1), min(h - 1, int(max(y0, y1, y2)) + 2)
+        X, Y = np.meshgrid(np.arange(ax, bx + 1), np.arange(ay, by + 1))
+        a = ((y1 - y2) * (X - x2) + (x2 - x1) * (Y - y2)) / d
+        b = ((y2 - y0) * (X - x2) + (x0 - x2) * (Y - y2)) / d
+        dentro[ay:by + 1, ax:bx + 1] |= (a >= 0) & (b >= 0) & (a + b <= 1)
+    A = pixeles(img).reshape(h, w, 4)
+    m = dentro.astype(np.float32)[..., None]; C = A[..., :3] * m
+    while (m < 0.5).any():
+        sc, sm = np.zeros_like(C), np.zeros_like(m)
+        for dy in (-1, 0, 1):
+            for dx in (-1, 0, 1):
+                sc += np.roll(C, (dy, dx), (0, 1)); sm += np.roll(m, (dy, dx), (0, 1))
+        nuevo = (m < 0.5) & (sm > 0.5)
+        C = np.where(nuevo, sc / np.maximum(sm, 1e-6), C); m = np.where(nuevo, 1.0, m).astype(np.float32)
+    A[..., :3] = C
+    img.pixels.foreach_set(A.astype(np.float32).ravel())
     img.pack()
 
 
@@ -472,6 +509,8 @@ def crear(v):
                             nd.image.pack()
                         if nombre in LOGOS and "diffuse" in nd.image.name:
                             quitar_logo(nd.image, *LOGOS[nombre])
+                        if nombre in FONDO_CLARO and "diffuse" in nd.image.name:
+                            extender_tela(nd.image, o.data)
                         if v.get("canas") and tipo in ("Pelo", "Cejas") and not re.search(r"normal|_ao|bump", nd.image.name, re.I):
                             canas(nd.image, v["canas"])
     return rig

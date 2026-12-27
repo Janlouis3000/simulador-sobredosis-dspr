@@ -10,5 +10,6 @@ export default defineConfig({
   base: './',
   plugins: [react(), viteSingleFile(), enlacesAlSitio],
   build: { outDir: 'dist', emptyOutDir: true },
-  test: { include: ['src/**/*.test.{js,ts,tsx}'] },
+  // Las 800 partidas al azar tardan unos 3 segundos; con el equipo ocupado pasaban de los 5 que da Vitest.
+  test: { include: ['src/**/*.test.{js,ts,tsx}'], testTimeout: 30_000 },
 });

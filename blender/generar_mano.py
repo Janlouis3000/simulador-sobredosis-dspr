@@ -251,6 +251,8 @@ for v in bm.verts:
     v[capa_p] = presionada[v.index] if presionada else v.co
 quitar = [v for v in bm.verts if peso_mano[v.index] + peso_brazo[v.index] < 0.5]
 bmesh.ops.delete(bm, geom=quitar, context='VERTS')
+# Un GLB repite los vértices en las costuras de la textura. Sin unirlos, cada lado tenía sus propias normales y se veía una arista.
+bmesh.ops.remove_doubles(bm, verts=bm.verts[:], dist=1e-5)
 # Tapa del corte del codo, para que no se vea hueco (solo ese borde: los demás bordes abiertos son de la malla).
 bordes = [e for e in bm.edges if e.is_boundary and all(v[capa] > 0.5 for v in e.verts)]
 if bordes:

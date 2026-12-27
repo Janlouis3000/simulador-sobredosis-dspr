@@ -21,6 +21,7 @@
     "inventario": "node scripts/inventario.js",
     "objetos": "node scripts/blender.js blender/preparar_objetos.py",
     "saliva": "node scripts/blender.js blender/generar_saliva.py",
+    "cara": "node scripts/blender.js blender/generar_cara.py --out modelos/cara.glb",
     "telefono": "node scripts/blender.js blender/generar_telefono.py",
     "ilustraciones": "node scripts/blender.js blender/ilustrar_naloxona.py",
     "botella": "node scripts/blender.js blender/generar_botella.py",

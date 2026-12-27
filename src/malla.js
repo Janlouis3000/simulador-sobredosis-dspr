@@ -160,8 +160,10 @@ export function aLoLargo(g, hacia) {
  * Ropa en capas (la camisa bajo la chaqueta, el pantalón bajo la camisa): al suavizar cada pieza por su lado, la de abajo
  * atravesaba la de arriba y se veía un hueco. Aquí, antes de suavizar, lo que otra pieza cubre se hunde: 5 mm junto a la
  * orilla que se ve y hasta 15 mm más adentro. metros: cuánto mide una unidad de la malla. Devuelve los puntos cubiertos.
+ * sobre: otra malla del mismo esqueleto que cubre a esta (la ropa sobre la piel). Al estirar el brazo, la piel asomaba por la
+ * manga corta. Cada malla viene en sus propias unidades: se pasan por los huesos.
  */
-export function separarCapas(o, metros, hunde = 0.005) {
+export function separarCapas(o, metros, { hunde = 0.005, sobre = null } = {}) {
   const g = o.geometry, ix = g.index, pos = g.attributes.position, nor = g.attributes.normal, n = pos.count;
   if (!ix || !nor || g.userData.base) return 0;
   const P = new Float32Array(n * 3), N = new Float32Array(n * 3), { lugar, dueno, raiz } = piezasDe(g);
@@ -171,16 +173,25 @@ export function separarCapas(o, metros, hunde = 0.005) {
     N[d] += nor.getX(i); N[d + 1] += nor.getY(i); N[d + 2] += nor.getZ(i);
   }
   for (const i of lugar.values()) _p.fromArray(N, i * 3).normalize().toArray(N, i * 3);
-  if (new Set([...lugar.values()].map(raiz)).size < 2) return 0;
+  if (!sobre && new Set([...lugar.values()].map(raiz)).size < 2) return 0;
   // Muestras de cada pieza: sus puntos y el centro de cada triángulo, en una rejilla de 2 cm.
   const lado = 0.022 / metros, reja = new Map(), celda = (x) => Math.floor(x / lado), clave = (x, y, z) => (x * 73856093) ^ (y * 19349663) ^ (z * 83492791);
   const poner = (x, y, z, a, b, c, q) => { const k = clave(celda(x), celda(y), celda(z)); (reja.get(k) ?? reja.set(k, []).get(k)).push([x, y, z, a, b, c, q]); };
-  for (const i of lugar.values()) poner(P[i * 3], P[i * 3 + 1], P[i * 3 + 2], N[i * 3], N[i * 3 + 1], N[i * 3 + 2], raiz(i));
-  for (let t = 0; t < ix.count; t += 3) {
-    const s = [0, 0, 0, 0, 0, 0], v = [0, 1, 2].map((j) => dueno[ix.getX(t + j)]);
-    for (const i of v) for (let j = 0; j < 3; j++) { s[j] += P[i * 3 + j] / 3; s[j + 3] += N[i * 3 + j] / 3; }
-    poner(...s, raiz(v[0]));
-  }
+  const muestras = (ix, P, N, puntos, dueno, raiz) => {
+    for (const i of puntos) poner(P[i * 3], P[i * 3 + 1], P[i * 3 + 2], N[i * 3], N[i * 3 + 1], N[i * 3 + 2], raiz(i));
+    for (let t = 0; t < ix.count; t += 3) {
+      const s = [0, 0, 0, 0, 0, 0], v = [0, 1, 2].map((j) => dueno[ix.getX(t + j)]);
+      for (const i of v) for (let j = 0; j < 3; j++) { s[j] += P[i * 3 + j] / 3; s[j + 3] += N[i * 3 + j] / 3; }
+      poner(...s, raiz(v[0]));
+    }
+  };
+  if (sobre) {
+    const s = sobre.geometry, k = o.skeleton.bones.findIndex((b) => b.name === 'chest'), h = sobre.skeleton.bones.findIndex((b) => b.name === 'chest');
+    const aqui = o.skeleton.boneInverses[k].clone().invert().multiply(sobre.skeleton.boneInverses[h]), gira = new THREE.Matrix3().getNormalMatrix(aqui);
+    const c = s.attributes.position.count, Q = new Float32Array(c * 3), M = new Float32Array(c * 3);
+    for (let i = 0; i < c; i++) { _p.fromBufferAttribute(s.attributes.position, i).applyMatrix4(aqui).toArray(Q, i * 3); _p.fromBufferAttribute(s.attributes.normal, i).applyMatrix3(gira).normalize().toArray(M, i * 3); }
+    muestras(s.index, Q, M, Array(c).keys(), Array.from({ length: c }, (_, i) => i), () => -1);
+  } else muestras(ix, P, N, lugar.values(), dueno, raiz);
   const D = new Float32Array(n); let cuantos = 0;
   for (const i of lugar.values()) {
     const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2], a = N[i * 3], b = N[i * 3 + 1], c = N[i * 3 + 2], q = raiz(i);
