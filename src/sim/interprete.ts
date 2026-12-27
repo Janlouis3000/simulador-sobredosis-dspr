@@ -5,7 +5,7 @@ import { advance, createSim } from '../engine';
 import type { AccionMotor, Sim } from '../engine';
 import { CLINICA } from './config/clinica';
 import {
-  clasificarRespiracion, clasificarRespuesta, esperaHastaDosis, faltaParaDosis, hayQueVerificarPulso, obsColor, obsPulso, obsPupilas, obsRespiracion, obsRespuesta, obsSonido,
+  clasificarRespiracion, clasificarRespuesta, esperaHastaDosis, faltaParaDosis, hayQueVerificarPulso, jadea, obsColor, obsPulso, obsPupilas, obsRespiracion, obsRespuesta, obsSonido,
 } from './observaciones';
 import { estadoRespiratorio, posicionCorporal, posicionMotor, posicionRequerida, rcpPermitida } from './posicion';
 import type {
@@ -76,6 +76,7 @@ export function cumple(ctx: Contexto, p: Partida, c: Condicion): boolean {
     case 'signos_criticos': return (ctx.caso.signosCriticos ?? []).every((f) => p.flags.includes(f));
     case 'no_respira_o_jadea': return p.flags.includes('pulso_requerido');
     case 'pulso_si_hace_falta': return !p.flags.includes('pulso_requerido') || p.flags.includes('pulse_checked');
+    case 'jadea': return jadea(p.sim);
     case 'de_lado': return p.sim.position === 'lado';
     case 'boca_arriba': return p.sim.position === 'espalda';
     case 'menor_de_edad': return ctx.caso.menorDeEdad ?? false;

@@ -25,6 +25,10 @@ describe('getRequiredBodyPosition', () => {
   it('mientras se dan respiraciones de rescate: boca arriba', () => {
     expect(getRequiredBodyPosition({ ...base, breathingState: 'espontanea_deficiente', rescueBreathsInProgress: true })).toBe('supine');
   });
+  it('jadea y tiene pulso: boca arriba (respiraciones de rescate); de lado solo si va a vomitar', () => {
+    expect(getRequiredBodyPosition({ ...base, breathingState: 'jadeo' })).toBe('supine');
+    expect(getRequiredBodyPosition({ ...base, breathingState: 'jadeo', vomitingRisk: true })).toBe('recovery_side');
+  });
   it('despierta y responde: sentada', () => {
     expect(getRequiredBodyPosition({ ...base, responsiveness: 'responde' })).toBe('seated');
   });
@@ -44,6 +48,7 @@ describe('rcpPermitida', () => {
   it('no si respira', () => {
     expect(rcpPermitida({ ...ok, breathingState: 'normal' })).toBe(false);
     expect(rcpPermitida({ ...ok, breathingState: 'espontanea_deficiente' })).toBe(false);
+    expect(rcpPermitida({ ...ok, breathingState: 'jadeo' })).toBe(false);
   });
 });
 

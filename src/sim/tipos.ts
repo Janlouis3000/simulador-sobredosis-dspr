@@ -65,6 +65,8 @@ export type Condicion =
   | 'no_respira_o_jadea'
   /** Si no respira o jadea, ya se verificó el pulso (regla `pulso` del árbol v2). Si respira, siempre se cumple. */
   | 'pulso_si_hace_falta'
+  /** Ahora mismo jadea y tiene pulso: necesita respiraciones de rescate, no la posición de rescate. */
+  | 'jadea'
   /** La persona está de lado / boca arriba (posición del motor). */
   | 'de_lado'
   | 'boca_arriba'

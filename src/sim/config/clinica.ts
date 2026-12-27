@@ -39,7 +39,8 @@ export const CLINICA: ClinicalConfig = {
   // era casi inalcanzable: la persona despierta antes de llegar a 12. REQUIERE REVISIÓN CLÍNICA.
   respiracionPropiaMinRpm: 8,
   // Con pulso y hasta esta frecuencia, lo que se observa es que jadea. 2 por minuto es el mínimo que da el motor cuando
-  // falta mucho oxígeno (engine.js, derived). Es solo lo que se describe: la ruta es la misma que si respira muy lento.
+  // falta mucho oxígeno (engine.js, derived). Decide si se verifica el pulso y, después de la naloxona, si necesita respiraciones de
+  // rescate o ya va de lado (persona a cargo, 23 y 27 de diciembre de 2026). REQUIERE REVISIÓN CLÍNICA.
   jadeoMaxRpm: 2,
 
   // Oxígeno (%) por debajo del cual se ven morados los labios y también las uñas: el mismo umbral de los signos de la v2.

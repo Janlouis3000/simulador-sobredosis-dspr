@@ -10,7 +10,7 @@ import {
 } from '../interprete';
 import { alAzar, ctxDe, jugar, mejor, semilla } from '../prueba-util';
 import { calcularResultado } from '../retro';
-import { faltaParaDosis } from '../observaciones';
+import { faltaParaDosis, jadea } from '../observaciones';
 import { costoDeOpcion } from '../tiempo';
 import { PERFILES } from '../tipos';
 import type { Partida } from '../tipos';
@@ -155,7 +155,7 @@ describe('respiraciones de rescate antes de la naloxona (persona a cargo, 30 de 
     expect(via).toBeLessThan(resp);
     expect(resp).toBeLessThan(nalox);
   });
-  it('después de la naloxona, posición de rescate aunque todavía respire lento; sin respiración, CPR', () => {
+  it('después de la naloxona, posición de rescate aunque todavía respire lento (si no jadea); sin respiración, CPR', () => {
     expect(ARBOL_V2.nodes.find((n) => n.id === 'apoyo')?.routes).toEqual({ no_respira: 'rcp', respira_anormal: 'recuperacion', respira_normal: 'recuperacion' });
     const p = hasta('recuperacion');
     expect(orden(p, /^naloxona\./)).toBeGreaterThanOrEqual(0);
@@ -191,6 +191,68 @@ describe('respiraciones de rescate antes de la naloxona (persona a cargo, 30 de 
   it('los casos con el árbol v1 no tienen este paso', () => {
     expect(ARBOL.nodes.some((n) => n.id === 'ventilar_antes')).toBe(false);
     expect(ARBOL.nodes.find((n) => n.id === 'via_aerea')?.options?.every((o) => o.next === 'naloxona')).toBe(true);
+  });
+});
+
+describe('jadea y tiene pulso después de la naloxona: respiraciones de rescate, no de lado (persona a cargo, 27 de diciembre de 2026)', () => {
+  const x = ctxDe(XILAZINA);
+  const enVentilar = (perfil: Partida['perfil'] = 'cpr_trained') => jugar(x, perfil, mejor, (p) => p.nodo === 'ventilar').p;
+  const opciones = (p: Partida) => opcionesDisponibles(x, p).map((o) => [o.id, o.calidad]);
+  it('caso 3: naloxona, respiraciones de rescate y, cuando ya no jadea, de lado', () => {
+    const p = enVentilar();
+    expect(jadea(p.sim)).toBe(true);
+    // Lo que se ve antes de decidir dice que jadea y que tiene pulso.
+    expect(p.observaciones.slice(-4).map((o) => o.clave)).toEqual(expect.arrayContaining(['obs.respiracion.casi_nada', 'obs.pulso.si']));
+    expect(textos['nodo.ventilar_v2.prompt']).toMatch(/jadea, pero tiene pulso/);
+    expect(opciones(p)).toEqual([['respiraciones', 'correcta'], ['de_lado', 'incorrecta'], ['esperar', 'incorrecta']]);
+    const q = elegir(x, p, 'respiraciones');
+    expect(q.sim.position).toBe('espalda');
+    expect(jadea(q.sim)).toBe(false);
+    expect(q.nodo).toBe('recuperacion');
+    const s = pasos(jugar(x, 'cpr_trained', mejor).p);
+    const i = s.indexOf('ventilar.respiraciones');
+    expect(s[i - 1]).toMatch(/^naloxona\./);
+    expect(s[i + 1]).toBe('recuperacion.de_lado');
+  });
+  it('ponerla de lado mientras jadea es incorrecto, se explica y se puede corregir', () => {
+    const p = elegir(x, enVentilar(), 'de_lado');
+    expect(p.sim.position).toBe('lado');
+    expect(p.nodo).toBe('ventilar');
+    expect(opciones(p).map(([id]) => id)).toEqual(['respiraciones', 'esperar']); // ya está de lado
+    expect(elegir(x, p, 'respiraciones').sim.position).toBe('espalda');
+    expect(calcularResultado(XILAZINA, jugar(x, 'cpr_trained', mejor, undefined, p).p).reforzar.map((r) => r.textKey)).toContain('fb.ventilar.de_lado');
+  });
+  it('sin capacitación: vías aéreas abiertas, boca arriba, y lo que indique el personal del 9-1-1', () => {
+    for (const perfil of ['basic_responder', 'unsure'] as const) {
+      const p = enVentilar(perfil);
+      expect(opciones(p)).toEqual([['operador', 'correcta'], ['de_lado', 'incorrecta'], ['esperar', 'incorrecta']]);
+      const q = elegir(x, elegir(x, p, 'de_lado'), 'operador');
+      expect([q.sim.position, q.sim.airwayOpen]).toEqual(['espalda', true]);
+    }
+  });
+  it('si a los 3 minutos todavía jadea, se ofrece otra dosis y después se le sigue ayudando a respirar', () => {
+    const p = structuredClone(enVentilar());
+    p.sim.doses[0]!.t = p.sim.t - CLINICA.intervaloSegundaDosisS;
+    p.sim.doses[0]!.f = 0.01; // casi no le entró: sigue jadeando
+    expect(opciones(p)).toContainEqual(['segunda_dosis', 'correcta']);
+    const q = elegir(x, p, 'segunda_dosis');
+    expect(q.sim.doses).toHaveLength(2);
+    expect(q.nodo).toBe('ventilar');
+    expect(opciones(q).map(([id]) => id)).not.toContain('segunda_dosis');
+  });
+  it('800 partidas al azar: nunca se le pide ponerla de lado, esperar o vigilar mientras jadea y tiene pulso', () => {
+    const casos = [FENTANILO, PASTILLAS, XILAZINA, TARDIO];
+    let vistas = 0;
+    for (let i = 0; i < 800; i++) {
+      const c = ctxDe(casos[i % 4]!, { azar: semilla(i) }), pol = alAzar(semilla(5000 + i));
+      let p = crearPartida(c, PERFILES[i % 3] as Partida['perfil']);
+      for (let k = 0; k < 400 && !p.terminada; k++) {
+        if (jadea(p.sim)) expect(['recuperacion', 'esperar_dosis', 'respira_dormida', 'otra_dosis', 'vigilar', 'lateral'], `partida ${i}`).not.toContain(p.nodo);
+        if (p.nodo === 'ventilar') { vistas++; expect(jadea(p.sim), `partida ${i}`).toBe(true); }
+        p = pol(c, p);
+      }
+    }
+    expect(vistas).toBeGreaterThan(20); // el recorrido al azar sí pasa por aquí
   });
 });
 

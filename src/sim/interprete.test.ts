@@ -235,8 +235,8 @@ describe('conversación al despertar', () => {
 describe('los cuatro casos con el mismo árbol y el mismo motor', () => {
   // Caso 4: lleva rato en paro cuando lo encuentran. La calibración del motor (engine.test.js, "tardio: RCP
   // inmediata") ya da posible daño aun con la mejor respuesta después de revisar respuesta y respiración.
-  // Caso 3 con el árbol v2, sin capacitación en RCP: no hay respiraciones de rescate y, de lado después de la naloxona
-  // (indicación de la persona a cargo), la xilazina la sigue deprimiendo hasta un paro; con la RCP guiada termina en
+  // Caso 3 con el árbol v2, sin capacitación en RCP: no hay respiraciones de rescate, solo vías aéreas abiertas y lo que
+  // indique el personal del 9-1-1, y la xilazina la sigue deprimiendo hasta un paro; con la RCP guiada termina en
   // posible daño. Con capacitación en RCP sobrevive. Pendiente de revisión del equipo.
   const esperado = (id: string, perfil: string): string[] =>
     id === 'tardio' || (id === 'xilazina' && perfil !== 'cpr_trained') ? ['sobrevive', 'dano'] : ['sobrevive'];

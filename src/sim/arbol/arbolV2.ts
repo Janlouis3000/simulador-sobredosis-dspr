@@ -12,6 +12,8 @@
 // - Después de la naloxona: posición de rescate, esperar 3 minutos a su lado y, si no reacciona, otra dosis.
 // - Antes del CPR se verifica el pulso: no respira o jadea, pero tiene pulso → respiraciones de rescate; sin pulso → CPR
 //   (indicación de la persona a cargo, 23 de diciembre de 2026).
+// - Si jadea y tiene pulso, respiraciones de rescate también después de la naloxona; de lado cuando ya respira por su cuenta (persona a
+//   cargo, 27 de diciembre de 2026; AHA 2025, circunstancias especiales, sobredosis por opioides, recomendación 1).
 // - Las vías aéreas se abren antes de la naloxona en todas las rutas, también durante el CPR (persona a cargo, 27 de diciembre de
 //   2026; protocolo DSPR, paso 3 antes de los pasos 4 a 6; MedlinePlus, "Naloxone Nasal Spray": boca arriba y con la cabeza hacia
 //   atrás, https://medlineplus.gov/druginfo/meds/a616003.html).
@@ -122,12 +124,39 @@ const ventilarAntes: DecisionNode = {
 // indicación de la persona a cargo (30 de noviembre de 2026): después de la naloxona, de lado; si a los 3 minutos no
 // reacciona, otra dosis. Si deja de respirar, la evaluación va a la RCP (boca arriba). Si todavía no se ha dado la
 // naloxona (por ejemplo, volvió a respirar con la RCP), primero las respiraciones y la naloxona (ventilar_antes).
+//
+// Excepción: si jadea y tiene pulso, no va de lado. Necesita respiraciones de rescate, boca arriba (ventilar), hasta que
+// respire por su cuenta (persona a cargo, 27 de diciembre de 2026). Vale para los cuatro casos; con las mejores respuestas
+// solo pasa en el caso 3, donde la xilazina sigue deprimiendo la respiración. AHA 2025, "Adult and Pediatric Special
+// Circumstances of Resuscitation", sobredosis por opioides, recomendación 1: con depresión o paro respiratorio y pulso
+// definido, dar respiraciones.
+// Los pasos de espera vuelven a revisar la respiración (y el pulso) si jadea: así se ve antes de decidir.
+const SI_JADEA: NonNullable<DecisionNode['saltos']>[number] = { si: ['jadea'], a: 'reevaluar' };
+const ventilar = de('ventilar', {
+  promptKey: 'nodo.ventilar_v2.prompt',
+  options: [
+    opDe('ventilar', 'respiraciones'),
+    // Boca arriba, por si estaba de lado: de lado no se le puede ayudar a respirar.
+    opDe('ventilar', 'operador', {
+      effects: { elapsedSeconds: T.vigilar, posicion: 'espalda', abrirViaAerea: true, requiredActions: ['apoyo_respiratorio'] },
+    }),
+    // El mismo criterio de siempre: 3 minutos y un dispositivo nuevo. Después se le sigue ayudando a respirar.
+    opDe('decidir', 'segunda_dosis', {
+      effects: { elapsedSeconds: T.administrarNaloxona, dosisNueva: true, abrirViaAerea: true, requiredActions: ['segunda_dosis'] },
+    }),
+    op('ventilar', 'de_lado', 'reevaluar', 'incorrecta', {
+      labelKey: 'op.recuperacion.de_lado', requiere: ['boca_arriba'],
+      effects: { elapsedSeconds: T.posicionLateral, posicion: 'lado', clinicalSafety: -1 },
+    }),
+    opDe('ventilar', 'esperar'),
+  ],
+});
 const recuperacion: DecisionNode = {
   id: 'recuperacion', type: 'choice', promptKey: 'nodo.recuperacion.prompt',
   omitirSi: 'sin_naloxona', omitirA: 'ventilar_antes',
   // Ya está de lado (por las arcadas, o mientras se vigila): no se vuelve a preguntar cómo ponerla. Sigue la otra dosis, la espera que
   // falta o, si no quedan dispositivos, vigilar.
-  saltos: [{ si: ['de_lado', 'sin_dispositivos'], a: 'vigilar' }, { si: ['de_lado'], a: 'respira_dormida' }],
+  saltos: [{ si: ['jadea'], a: 'ventilar' }, { si: ['de_lado', 'sin_dispositivos'], a: 'vigilar' }, { si: ['de_lado'], a: 'respira_dormida' }],
   options: [
     op('recuperacion', 'de_lado', 'esperar_dosis', 'correcta', {
       effects: { elapsedSeconds: T.posicionLateral, posicion: 'lado', requiredActions: ['posicion_lateral'] },
@@ -138,7 +167,7 @@ const recuperacion: DecisionNode = {
 const esperarDosis: DecisionNode = {
   id: 'esperar_dosis', type: 'choice', promptKey: 'nodo.esperar_dosis.prompt',
   // Se perdieron los dos dispositivos: no hay efecto que esperar, solo vigilar hasta que llegue la ambulancia.
-  omitirSi: 'naloxona_perdida', omitirA: 'vigilar',
+  omitirSi: 'naloxona_perdida', omitirA: 'vigilar', saltos: [SI_JADEA],
   options: [
     op('esperar_dosis', 'esperar', 'eval_dosis', 'correcta', {
       // Hasta completar los 3 minutos desde la última dosis (si un evento, como vomitar de lado, corta la espera, se
@@ -172,7 +201,7 @@ const respiraDormida: DecisionNode = {
 const otraDosis: DecisionNode = {
   id: 'otra_dosis', type: 'choice', promptKey: 'nodo.otra_dosis.prompt',
   // Todavía no pasan los 3 minutos (la espera se cortó): seguir esperando lo que falta.
-  omitirSi: 'falta_intervalo', omitirA: 'esperar_dosis',
+  omitirSi: 'falta_intervalo', omitirA: 'esperar_dosis', saltos: [SI_JADEA],
   options: [
     op('otra_dosis', 'segunda_dosis', 'esperar_dosis', 'correcta', {
       requiere: ['intervalo_dosis_cumplido', 'quedan_dispositivos'],
@@ -288,12 +317,12 @@ const nodos: DecisionNode[] = [
   de('seguridad', { options: v1.get('seguridad')?.options?.map((o) => ({ ...structuredClone(o), next: 'evaluar' })) }),
   evaluar, evalInicial,
   de('llamar'), llamarParo, operador, viaAerea, ventilarAntes, de('naloxona'),
-  // Después de la naloxona, de lado (recuperacion) aunque respire lento; sin respiración, RCP. "decidir" y "ventilar"
-  // del v1 (respiraciones después de la naloxona) no se usan en el v2.
+  // Después de la naloxona, de lado (recuperacion) aunque respire lento; si jadea y tiene pulso, respiraciones de rescate
+  // (ventilar); sin respiración ni pulso, RCP. "decidir" del v1 no se usa en el v2.
   de('apoyo', { routes: { no_respira: 'rcp', respira_anormal: 'recuperacion', respira_normal: 'recuperacion' } }),
-  recuperacion, esperarDosis, evalDosis, respiraDormida, otraDosis,
+  ventilar, recuperacion, esperarDosis, evalDosis, respiraDormida, otraDosis,
   rcp, de('reevaluar', { routes: { no_respira: 'rcp', respira_anormal: 'recuperacion', respira_normal: 'recuperacion' } }),
-  de('lateral'), de('vigilar'), de('eval_vigilar', { routes: { no_respira: 'rcp', respira_anormal: 'recuperacion', respira_normal: 'vigilar' } }),
+  de('lateral'), de('vigilar', { saltos: [SI_JADEA] }), de('eval_vigilar', { routes: { no_respira: 'rcp', respira_anormal: 'recuperacion', respira_normal: 'vigilar' } }),
   arcadas, vomito, paro, de('pulso'),
   de('despierta', { next: 'eval_transporte' }), evalTransporte, transporte,
   // Ya despertó: quedarse sigue siendo una decisión (protocolo DSPR, paso 7: no dejarla sola).
