@@ -50,6 +50,7 @@ El `index.html` de la raíz es el código fuente y solo funciona con `npm run de
 - Muebles y enseres dentro de `modelos/escenario_*.glb`: vienen de los paquetes "House Interior - Free" (nappin) y "Appliances - SnapNSet Starter" (Alstra Infinite) de la Unity Asset Store y siguen bajo la [licencia de esa tienda](https://unity.com/legal/as-terms). No se extraen ni se reutilizan en otros proyectos. **Por confirmar:** la licencia permite llevarlos integrados en un producto y no repartirlos sueltos; no dice qué pasa con un repositorio público que los lleva dentro de los escenarios.
 - Otros objetos de `modelos/objetos/`: los aportó la persona a cargo del proyecto. **Falta anotar de dónde salieron y con qué licencia:** `cigs_packet_1`, `pills_2_1`, `pills_3`, `pills_bottle_2`, `syringe_mp_1`, `toilet_paper_roll_mp_1`, `toilet_plunger_mp_1`, `rubiks_cube_mx_1` (el cubo se parece al de una marca registrada) y `glass_bottle_1`, que ya no se usa.
 - Teléfono, botella, saliva, bolsita, mascarilla y dispositivo de naloxona: hechos para este proyecto, sin la marca de nadie.
+- Sonidos grabados (`src/assets/sonido_*.mp3`, `modelos/sonidos/`): generados con inteligencia artificial (Higgsfield, modelo Mirelo SFX 2.0). Según su centro de ayuda, se pueden usar también con fines comerciales en cualquier plan.
 - Tipografías Poppins y Cinzel: licencia OFL. Las bibliotecas de código (three.js, React, Zod, Vite y otras) conservan sus propias licencias; están en `package.json`.
 
 ## Requisitos
