@@ -62,11 +62,6 @@ Lo que se agregó en diciembre de 2026 para publicarlo en el sitio de Salud, y l
 - `terminos.html`: herramienta educativa, no sustituye un curso certificado ni la atención médica, fuentes del contenido, contenido sensible con la Línea PAS, uso de la marca y licencias de los recursos.
 - **Antes de publicarlas en salud.pr.gov, la Oficina de Asuntos Legales o quien revise el contenido del sitio del Departamento debe revisar la privacidad y los términos.** Los textos describen lo que hace el código hoy; no son un documento legal aprobado.
 
-**Hoja de evaluación del equipo** (`evaluar.html`, 27 de diciembre de 2026; la pidió la persona a cargo para ver, puntuar y compartir el simulador):
-- Cada persona prueba el simulador, puntúa del 1 al 5 los puntos de `src/content/evaluacion.ts`, oye ahí los sonidos y descarga, copia o comparte su resultado. El CSV trae una fila por punto y la versión evaluada (el commit), para juntar las hojas de todo el equipo en Excel.
-- No hay servidor: nada se envía ni se guarda. Las respuestas van en `history.state`, que aguanta una recarga y se borra al cerrar la pestaña.
-- Es para el equipo: el simulador no la enlaza, lleva `noindex` y no va en el sitemap. Cualquiera con el enlace puede abrirla. Para quitarla del sitio público, se quita de `rollupOptions.input` en `vite.web.config.js`.
-
 **Buscadores:**
 - Cada página tiene su `<title>`, su descripción, `canonical`, Open Graph y `lang="es-PR"`. `arbol.html` apunta su `canonical` a la dirección principal, porque es la misma página.
 - El build escribe `sitemap.xml` y `robots.txt` con la dirección pública del sitio. Por omisión es la de GitHub Pages; para salud.pr.gov:

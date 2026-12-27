@@ -1,4 +1,3 @@
-import { execSync } from 'node:child_process';
 import { copyFileSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { defineConfig } from 'vite';
@@ -68,9 +67,6 @@ const csp = {
   transformIndexHtml: (html) => html.replace('<meta charset="utf-8">', `<meta charset="utf-8">\n<meta http-equiv="Content-Security-Policy" content="${CSP}">`),
 };
 
-// Versión que se evaluó, para la hoja del equipo (evaluar.html): el commit con que se construyó el sitio.
-try { process.env.VITE_VERSION ??= execSync('git rev-parse --short HEAD', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(); } catch { /* sin git: la hoja dice "desarrollo" */ }
-
 export default defineConfig({
   base: './',
   plugins: [react(), csp, sitio, paginas],
@@ -82,6 +78,6 @@ export default defineConfig({
     license: { fileName: 'licencias.md' },
     // three.js solo ya pesa unos 700 KB sin comprimir (190 KB con gzip); solo se baja al escoger un caso.
     chunkSizeWarningLimit: 800,
-    rollupOptions: { input: { index: 'index.html', privacidad: 'privacidad.html', terminos: 'terminos.html', evaluar: 'evaluar.html' } },
+    rollupOptions: { input: { index: 'index.html', privacidad: 'privacidad.html', terminos: 'terminos.html' } },
   },
 });
