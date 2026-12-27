@@ -4,7 +4,7 @@ import { useEffect, useRef } from 'react';
 import { CONTACTOS, FUENTES_DANO } from '../../content/recursos';
 import type { SimulationResult } from '../../sim/tipos';
 import { mmss, useT } from '../idioma';
-import { ICONOS_TRIADA } from './IconosTriada';
+import { FotoSigno } from './IlustracionNaloxona';
 
 export interface DecisionInforme { opcion: string; explicacion: string; calidad: 'correcta' | 'aceptable' | 'incorrecta' }
 
@@ -85,16 +85,16 @@ export function Triada() {
       <h2 id="triada-titulo" className="triada-titulo">{t('triada.titulo')}</h2>
       <div className="triad">
         <div>
-          {ICONOS_TRIADA.pupilas}
-          {t('triada.pupilas')}
+          <FotoSigno id="pupilas" />
+          <span>{t('triada.pupilas')}</span>
         </div>
         <div>
-          {ICONOS_TRIADA.respiracion}
-          {t('triada.respirar')}
+          <FotoSigno id="respiracion" />
+          <span>{t('triada.respirar')}</span>
         </div>
         <div>
-          {ICONOS_TRIADA.conciencia}
-          {t('triada.no_responde')}
+          <FotoSigno id="conciencia" />
+          <span>{t('triada.no_responde')}</span>
         </div>
       </div>
       <p className="triad-cap">{t('triada.otros')}</p>

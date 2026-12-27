@@ -242,6 +242,44 @@ test('se puede usar dentro de un iframe y avisa su altura a la página que lo co
   expect(errores).toEqual([]);
 });
 
+// Jadea y tiene pulso después de la naloxona: respiraciones de rescate y, cuando respira por su cuenta, de lado (persona a cargo, 27
+// de diciembre de 2026). Con las mejores respuestas solo pasa en el caso 3.
+test('caso 3: después de la naloxona jadea y tiene pulso; respiraciones de rescate y después de lado', async ({ page }) => {
+  const errores = vigilarConsola(page);
+  await page.goto('index.html?calidad=baja');
+  await entrar(page, /^Xilazina/);
+  for (const n of ['Continuar', 'Continuar', /Mirar rápido/, /frotarle el centro/, /^Verificar la respiración/, /^Continuar con los próximos pasos/, /^Llamar al 9-1-1 y poner/, 'Continuar', /inclinarle la cabeza/, /^Dar respiraciones de rescate/,
+    /^Pulgar en el émbolo/, 'Siguiente', /^Nada: viene/, 'Siguiente', /^Introducir/, 'Dar la naloxona'])
+    await page.getByRole('button', { name: n }).click();
+  const titulo = page.locator('#paso-titulo'), respirar = page.getByRole('button', { name: /^Dar respiraciones de rescate/ });
+  await expect(titulo).toHaveText('Sigue sin despertar y jadea, pero tiene pulso. ¿Qué hace usted?');
+  await expect(page.locator('.observa').first()).toContainText('Jadea de vez en cuando');
+  await expect(page.locator('.observa').first()).toContainText('Tiene pulso');
+  await revisarAccesibilidad(page, 'jadea y tiene pulso después de la naloxona');
+  // De lado mientras jadea: no resuelve nada, se vuelve a preguntar.
+  await page.getByRole('button', { name: /^Ponerla de lado, con/ }).click();
+  await expect(page.getByRole('button', { name: /^Ponerla de lado, con/ })).toHaveCount(0);
+  await expect(titulo).toContainText('jadea, pero tiene pulso');
+  await respirar.click();
+  await expect(titulo).toHaveText('Todavía no despierta. ¿Qué hace usted?');
+  await page.getByRole('button', { name: /^Ponerla de lado, con/ }).click();
+  await expect(titulo).toContainText('hay que esperar 3 minutos');
+  await jugarHastaInforme(page);
+  await expect(page.locator('.informe')).toContainText('Jadear no es respirar lo suficiente');
+  expect(errores).toEqual([]);
+});
+
+test('inicio: la tríada lleva las fotos de "Cómo usar la naloxona", con su texto alternativo', async ({ page }) => {
+  await page.goto('index.html');
+  const fotos = page.locator('.triad img');
+  await expect(fotos).toHaveCount(3);
+  for (const f of await fotos.all()) {
+    await expect(f).toHaveAttribute('alt', /\w{3,}/);
+    await expect.poll(() => f.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBe(960);
+  }
+  await expect(page.locator('.triad svg')).toHaveCount(0);
+});
+
 // Práctica de la naloxona: solo se confirma lo escogido, el foco pasa al botón para seguir y la explicación sale en el informe.
 const EXPLICACION = 'Así se sostiene: los dedos a cada lado de la boquilla y el pulgar listo para presionar.';
 async function hastaPractica(page: import('@playwright/test').Page) {

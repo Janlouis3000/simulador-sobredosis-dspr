@@ -19,6 +19,12 @@ export function MiniaturaSigno({ id }: { id: string }) {
   return <img src={IMAGENES[id]} alt="" width={960} height={720} loading="lazy" decoding="async" />;
 }
 
+/** Foto de un signo de la tríada, con su texto alternativo (página de inicio y paso 1). */
+export function FotoSigno({ id }: { id: (typeof TRIADA)[number] }) {
+  const { t } = useT();
+  return <img className="ilustracion" src={IMAGENES[`triada_${id}`]} alt={t(`naloxona.alt.triada.${id}`)} width={960} height={720} />;
+}
+
 export function IlustracionNaloxona({ id, alt }: { id: string; alt: string }) {
   const { t } = useT();
   if (id !== 'triada') return <img className="ilustracion" src={IMAGENES[id]} alt={alt} width={960} height={720} />;
@@ -26,7 +32,7 @@ export function IlustracionNaloxona({ id, alt }: { id: string; alt: string }) {
     <div className="fotos-triada" role="group" aria-label={alt}>
       {TRIADA.map((k) => (
         <figure key={k}>
-          <img className="ilustracion" src={IMAGENES[`triada_${k}`]} alt={t(`naloxona.alt.triada.${k}`)} width={960} height={720} />
+          <FotoSigno id={k} />
           <figcaption>{t(`folleto.triada.${k}`)}</figcaption>
         </figure>
       ))}
