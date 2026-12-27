@@ -6,14 +6,15 @@
 //   - o prestada (`TURNOS`), mientras se ve algo de cerca.
 // Quien la toma prestada la devuelve al terminar, a la vista que había antes del primer préstamo, aunque haya pasado de uno a
 // otro (la dosis llega cuando todavía se ve la boca, por ejemplo). Si mientras tanto la persona escogió otra vista o la movió, se queda
-// donde la dejó. Antes cada animación guardaba su propia vista de regreso y había que acordarse de pasarla de una a otra.
+// donde la dejó. Una excepción: si el vómito interrumpe la conversación, después vuelve a la conversación.
+// Antes cada animación guardaba su propia vista de regreso y había que acordarse de pasarla de una a otra.
 
 /** revisar: la última decisión (respiración, labios, pupilas, pulso, conversación). ayuda: las manos de quien ayuda y las compresiones. dosis: la mano con la naloxona. boca: la saliva antes del vómito. */
 export const TURNOS = ['revisar', 'ayuda', 'dosis', 'boca'];
 
 export function crearTurnos() {
-  let vista = 'wide', movida = false, turno = null, antes = null;
-  const dePersona = () => { turno = antes = null; };
+  let vista = 'wide', movida = false, turno = null, antes = null, charla = false;
+  const dePersona = () => { turno = antes = null; charla = false; };
   return {
     /** La última vista con nombre que se pidió: 'wide', 'chest', 'face' o 'talk'. */
     get vista() { return vista; },
@@ -31,11 +32,14 @@ export function crearTurnos() {
     tomar(quien, lugar) {
       if (!TURNOS.includes(quien)) throw new Error(`Turno desconocido: ${quien}`);
       antes ??= { ...lugar, vista, movida };
+      charla = quien === 'boca' && (charla || (turno === 'revisar' && vista === 'talk'));
       turno = quien; movida = false;
     },
     /** La devuelve: queda como la tenía la persona. Da a dónde volver, o null si ya no era suya (la tomó otro o la persona). */
     soltar(quien) {
+      if (quien === 'revisar' && turno !== quien) charla = false; // la conversación terminó mientras tanto
       if (turno !== quien) return null;
+      if (charla) { turno = 'revisar'; vista = 'talk'; movida = charla = false; return { vista, movida }; }
       const a = antes; dePersona(); ({ vista, movida } = a);
       return a;
     },

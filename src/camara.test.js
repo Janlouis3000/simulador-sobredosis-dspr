@@ -22,6 +22,16 @@ describe('quién tiene la cámara', () => {
     expect(c.turno).toBe('dosis');
     expect(c.soltar('dosis')).toMatchObject({ vista: 'wide', ...lugar(1) });
   });
+  it('si el vómito interrumpe la conversación, vuelve a la conversación y después a la vista de la persona', () => {
+    const c = crearTurnos();
+    c.tomar('revisar', lugar(1)); c.ver('talk'); c.tomar('boca', lugar(2));
+    expect(c.soltar('boca')).toEqual({ vista: 'talk', movida: false });
+    expect([c.turno, c.vista]).toEqual(['revisar', 'talk']);
+    expect(c.soltar('revisar')).toMatchObject({ vista: 'wide', ...lugar(1) });
+    // Si la conversación terminó mientras se veía la boca, ya no se vuelve a ella.
+    c.tomar('revisar', lugar(1)); c.ver('talk'); c.tomar('boca', lugar(2)); expect(c.soltar('revisar')).toBeNull();
+    expect(c.soltar('boca')).toMatchObject({ vista: 'wide', ...lugar(1) });
+  });
   it('si la persona la mueve o escoge otra vista, nadie la devuelve', () => {
     for (const hace of [(c) => c.mover(), (c) => c.escoger('chest')]) {
       const c = crearTurnos();
@@ -46,7 +56,7 @@ describe('quién tiene la cámara', () => {
       const c = crearTurnos(); let suya = { vista: 'wide', movida: false }, prestada = false, n = 0;
       for (let k = 0; k < 14; k++) {
         const que = azar();
-        if (que < 0.5) { c.tomar(uno(TURNOS), lugar(prestada ? 100 + k : n)); prestada = true; if (azar() < 0.5) c.ver(uno(['chest', 'face', 'talk'])); }
+        if (que < 0.5) { c.tomar(uno(TURNOS), lugar(prestada ? 100 + k : n)); prestada = true; if (azar() < 0.5) c.ver(uno(['chest', 'face'])); }
         else if (que < 0.8) { const a = c.soltar(uno(TURNOS)); if (a) { expect(a).toEqual({ ...suya, ...lugar(n) }); expect({ vista: c.vista, movida: c.movida }).toEqual(suya); prestada = false; } }
         else { n++; prestada = false; if (azar() < 0.5) { c.mover(); suya = { vista: c.vista, movida: true }; } else { const v = uno(['wide', 'chest', 'face']); c.escoger(v); suya = { vista: v, movida: false }; } }
         expect(c.turno !== null).toBe(prestada);
