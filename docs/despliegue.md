@@ -125,6 +125,33 @@ Lo que se agregó en diciembre de 2026 para publicarlo en el sitio de Salud, y l
 </script>
 ```
 
+## Publicar en GitHub Pages
+
+El sitio de prueba sale de la rama `gh-pages`, que solo tiene lo que genera `npm run build:web`.
+
+1. Pasar las pruebas (ver "Pruebas"), hacer commit en `main` y `git push origin main`.
+2. `npm run build:web`: genera `dist-web/`.
+3. `git fetch origin gh-pages` y `git worktree add --detach <carpeta temporal> origin/gh-pages`.
+4. En esa carpeta, borrar todo menos `.git` y `.nojekyll`, copiar dentro el contenido de `dist-web/`, hacer commit y `git push origin HEAD:gh-pages`.
+5. `git worktree remove <carpeta temporal>`. El sitio cambia en alrededor de un minuto.
+
+## Empezar en otra computadora
+
+1. Instalar Git y Node.js.
+2. `git clone https://github.com/Janlouis3000/simulador-sobredosis-dspr.git`, entrar en la carpeta y correr `npm ci`.
+3. `npm test` y `npm run dev` para comprobar que todo funciona.
+
+| Rama | Qué tiene |
+|---|---|
+| `main` | El simulador: código, textos, modelos 3D, sonidos y documentos |
+| `gh-pages` | El sitio publicado |
+| `respaldo` | Guía en Word para el equipo, película, fotos en 4K y versiones anteriores. Pesa unos 90 MB. Para bajar solo el simulador: `git clone --single-branch` |
+
+**Lo que no está en GitHub**, y solo hace falta para regenerar los modelos 3D (los modelos ya hechos sí están):
+
+- Los paquetes "House Interior - Free" y "Appliances - SnapNSet Starter" de la Unity Asset Store. Su licencia no permite ponerlos en un repositorio público; se bajan otra vez con la cuenta de Unity. Van en `%USERPROFILE%\UnityProjects\SimuladorDSPR-assets\Assets`, o en otra carpeta con `--unity`.
+- Blender, la extensión MPFB y sus paquetes CC0 (ver "Requisitos" en `README.md`).
+
 ## Analítica (desactivada)
 
 `src/analitica.ts` es un adaptador que por omisión no envía nada. Para conectarlo a un servicio del Departamento:
