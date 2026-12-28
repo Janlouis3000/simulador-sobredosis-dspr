@@ -1737,9 +1737,9 @@ vec2 pupila(vec2 uv, vec2 c) {
     k.fillStyle = '#fbfbf9'; k.fillRect(0, 0, 280, 360);
     k.fillStyle = ROSA; k.fillRect(236, 0, 44, 360);
     k.textAlign = 'left'; k.textBaseline = 'alphabetic';
-    k.font = '800 36px Arial, sans-serif'; k.fillText('NALOXONA', 14, 150, 214); // a 40 px la última A caía sobre la franja del mismo color
-    k.fillStyle = '#17203f'; k.font = '700 26px Arial, sans-serif'; k.fillText('SPRAY NASAL', 14, 186); k.fillText('4 mg', 14, 218);
-    k.font = '600 20px Arial, sans-serif'; k.fillText('2 dosis', 14, 300);
+    k.font = '700 36px Poppins, Arial, sans-serif'; k.fillText('NALOXONA', 14, 150, 214); // a 40 px la última A caía sobre la franja del mismo color
+    k.fillStyle = '#17203f'; k.font = '700 26px Poppins, Arial, sans-serif'; k.fillText('SPRAY NASAL', 14, 186); k.fillText('4 mg', 14, 218);
+    k.font = '600 20px Poppins, Arial, sans-serif'; k.fillText('2 dosis', 14, 300);
     k.fillStyle = ROSA; k.beginPath(); k.arc(34, 70, 20, 0, Math.PI * 2); k.fill();
     k.fillStyle = '#fbfbf9'; k.fillRect(30, 56, 8, 28); k.fillRect(20, 66, 28, 8);
     const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
@@ -1758,33 +1758,38 @@ vec2 pupila(vec2 uv, vec2 c) {
     if (pantallaTelefono) return pantallaTelefono;
     const W = 256, H = 548, c = document.createElement('canvas'); c.width = W; c.height = H;
     const k = c.getContext('2d');
-    const fondo = k.createLinearGradient(0, 0, 0, H); fondo.addColorStop(0, '#1c2854'); fondo.addColorStop(1, '#0c1128');
-    k.fillStyle = fondo; k.fillRect(0, 0, W, H);
-    k.textAlign = 'center'; k.textBaseline = 'alphabetic';
-    // Contacto: un círculo con una persona y el número.
-    k.fillStyle = '#3a4776'; k.beginPath(); k.arc(W / 2, 120, 44, 0, Math.PI * 2); k.fill();
-    k.fillStyle = '#c9d3f2'; k.beginPath(); k.arc(W / 2, 106, 15, 0, Math.PI * 2); k.fill();
-    k.beginPath(); k.ellipse(W / 2, 146, 26, 16, 0, Math.PI, 0); k.fill();
-    k.fillStyle = '#ffffff'; k.font = '700 52px Arial, sans-serif'; k.fillText('9-1-1', W / 2, 222);
-    k.fillStyle = '#8acff3'; k.font = '500 22px Arial, sans-serif'; k.fillText('Llamada · altavoz', W / 2, 256);
-    // Botones: silencio, teclado y altavoz (encendido), y colgar en rojo.
-    const boton = (x, y, encendido) => { k.fillStyle = encendido ? '#ffffff' : 'rgba(255,255,255,0.16)'; k.beginPath(); k.arc(x, y, 30, 0, Math.PI * 2); k.fill(); };
-    const fila = 360, xs = [W / 2 - 78, W / 2, W / 2 + 78];
-    boton(xs[0], fila, false); boton(xs[1], fila, false); boton(xs[2], fila, true);
-    k.fillStyle = '#ffffff'; // micrófono
-    k.fillRect(xs[0] - 6, fila - 16, 12, 20); k.fillRect(xs[0] - 1.5, fila + 6, 3, 9); k.fillRect(xs[0] - 8, fila + 14, 16, 3);
-    for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) { k.beginPath(); k.arc(xs[1] - 12 + i * 12, fila - 12 + j * 12, 3.2, 0, Math.PI * 2); k.fill(); } // teclado
-    k.fillStyle = '#1c2854'; // altavoz
-    k.beginPath(); k.moveTo(xs[2] - 14, fila - 6); k.lineTo(xs[2] - 6, fila - 6); k.lineTo(xs[2] + 4, fila - 15); k.lineTo(xs[2] + 4, fila + 15);
-    k.lineTo(xs[2] - 6, fila + 6); k.lineTo(xs[2] - 14, fila + 6); k.closePath(); k.fill();
-    k.strokeStyle = '#1c2854'; k.lineWidth = 3;
-    for (const r of [9, 15]) { k.beginPath(); k.arc(xs[2] + 4, fila, r, -0.7, 0.7); k.stroke(); }
-    k.fillStyle = '#e0453a'; k.beginPath(); k.arc(W / 2, 462, 34, 0, Math.PI * 2); k.fill();
-    k.strokeStyle = '#ffffff'; k.lineWidth = 9; k.lineCap = 'round';
-    k.beginPath(); k.moveTo(W / 2 - 16, 466); k.quadraticCurveTo(W / 2, 452, W / 2 + 16, 466); k.stroke();
+    const dibujar = () => {
+      const fondo = k.createLinearGradient(0, 0, 0, H); fondo.addColorStop(0, '#1c2854'); fondo.addColorStop(1, '#0c1128');
+      k.fillStyle = fondo; k.fillRect(0, 0, W, H);
+      k.textAlign = 'center'; k.textBaseline = 'alphabetic';
+      // Contacto: un círculo con una persona y el número.
+      k.fillStyle = '#3a4776'; k.beginPath(); k.arc(W / 2, 120, 44, 0, Math.PI * 2); k.fill();
+      k.fillStyle = '#c9d3f2'; k.beginPath(); k.arc(W / 2, 106, 15, 0, Math.PI * 2); k.fill();
+      k.beginPath(); k.ellipse(W / 2, 146, 26, 16, 0, Math.PI, 0); k.fill();
+      k.fillStyle = '#ffffff'; k.font = '700 52px Poppins, Arial, sans-serif'; k.fillText('9-1-1', W / 2, 222);
+      k.fillStyle = '#8acff3'; k.font = '500 22px Poppins, Arial, sans-serif'; k.fillText('Llamada · altavoz', W / 2, 256);
+      // Botones: silencio, teclado y altavoz (encendido), y colgar en rojo.
+      const boton = (x, y, encendido) => { k.fillStyle = encendido ? '#ffffff' : 'rgba(255,255,255,0.16)'; k.beginPath(); k.arc(x, y, 30, 0, Math.PI * 2); k.fill(); };
+      const fila = 360, xs = [W / 2 - 78, W / 2, W / 2 + 78];
+      boton(xs[0], fila, false); boton(xs[1], fila, false); boton(xs[2], fila, true);
+      k.fillStyle = '#ffffff'; // micrófono
+      k.fillRect(xs[0] - 6, fila - 16, 12, 20); k.fillRect(xs[0] - 1.5, fila + 6, 3, 9); k.fillRect(xs[0] - 8, fila + 14, 16, 3);
+      for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) { k.beginPath(); k.arc(xs[1] - 12 + i * 12, fila - 12 + j * 12, 3.2, 0, Math.PI * 2); k.fill(); } // teclado
+      k.fillStyle = '#1c2854'; // altavoz
+      k.beginPath(); k.moveTo(xs[2] - 14, fila - 6); k.lineTo(xs[2] - 6, fila - 6); k.lineTo(xs[2] + 4, fila - 15); k.lineTo(xs[2] + 4, fila + 15);
+      k.lineTo(xs[2] - 6, fila + 6); k.lineTo(xs[2] - 14, fila + 6); k.closePath(); k.fill();
+      k.strokeStyle = '#1c2854'; k.lineWidth = 3;
+      for (const r of [9, 15]) { k.beginPath(); k.arc(xs[2] + 4, fila, r, -0.7, 0.7); k.stroke(); }
+      k.fillStyle = '#e0453a'; k.beginPath(); k.arc(W / 2, 462, 34, 0, Math.PI * 2); k.fill();
+      k.strokeStyle = '#ffffff'; k.lineWidth = 9; k.lineCap = 'round';
+      k.beginPath(); k.moveTo(W / 2 - 16, 466); k.quadraticCurveTo(W / 2, 452, W / 2 + 16, 466); k.stroke();
+    };
+    dibujar();
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
     tex.flipY = false; // la UV del GLB (glTF) tiene v = 0 arriba, como el lienzo
+    // El lienzo no espera por la letra: se dibuja otra vez cuando llega Poppins. Si no llega, queda Arial.
+    Promise.all(['700 52px Poppins', '500 22px Poppins'].map((l) => document.fonts.load(l))).then(() => { dibujar(); tex.needsUpdate = true; }, () => {});
     pantallaTelefono = new THREE.MeshStandardMaterial({ color: '#000000', roughness: 0.12, metalness: 0, emissive: '#ffffff', emissiveMap: tex, emissiveIntensity: 1.05, name: 'Pantalla' });
     return pantallaTelefono;
   }
