@@ -218,10 +218,15 @@ Simulador educativo en español para adiestramiento comunitario. Lo desarrolla l
   - Se calla en la pausa, al acabarse el tiempo, con la pestaña escondida y al salir del caso. Con movimiento reducido sigue sonando (la dosis se oye aunque no se vea la mano). Si un archivo no llega, lo demás sigue igual. Sin WebGL no hay escena ni sonido.
   - No tiene reloj propio (`src/sonido.js`). `loop()` le pasa cada cuadro (`Scene3D.escuchar`): el aire suena según la velocidad con que se mueve el pecho; el ronquido, cuando empieza a entrar el aire; la compresión, cuando el pecho baja; la naloxona, al bajar el émbolo (`EMBOLO`, el mismo 0.55 de `animarNaloxona`). `crearSeguidor` es pura y con pruebas; `crearMezcla` la hace sonar.
   - Dice lo mismo que el texto: `EstadoEscena.sonido` sale de `obsSonido()`. Ronca (o hace gárgara, una de cada tres) solo cuando el texto lo dice, y deja de roncar al abrir las vías aéreas. En paro no se oye respirar.
-  - Grabados (`src/assets/sonido_*.mp3`, mono, 32 kHz): ronquido, gorgoteo, jadeo, arcada, vómito y tos. Los generó una IA (Higgsfield, modelo Mirelo SFX 2.0) con los créditos gratis de la cuenta, a partir de una descripción; no son de ninguna persona. Los originales están en `modelos/sonidos/` y los trabajos, en `blender/preparar_sonidos.py` (`npm run sonidos`), que los recorta y comprime.
-  - Con código: fondo de cada lugar, aire al respirar (el que se generó no servía: un zumbido de menos de 80 Hz), respiración de rescate con mascarilla, compresiones, llamada al 9-1-1 (teclas y un timbre), clic y rocío de la naloxona, respiración agitada y sorbo de nariz al despertar.
+  - Grabados (`src/assets/sonido_*.mp3`, mono, 32 kHz; originales en `modelos/sonidos/`; `blender/preparar_sonidos.py`, `npm run sonidos`, los recorta, mezcla y empareja con ponderación A). Desde el 28 de diciembre de 2026, a pedido de la persona a cargo, todos salen de grabaciones reales CC0 de BigSoundBank.com y Freesound.org (la lista está en el script); los de IA se quitaron.
+    - Ronquido, gorgoteo, jadeo, arcada, vómito, tos, sorbo, rocío, soplo del aire (`aire_entra`, `aire_sale`) y fondo de cada lugar (`fondo_<caso>`; se baja solo el del caso).
+    - El aire sigue el pecho cuadro a cuadro: es un soplo continuo armado con pedacitos de respiraciones reales, no una respiración ya hecha.
+    - Las voces son de personas sanas; el jadeo se acerca a uno agónico, no lo es. No usar grabaciones de personas muriendo (hay una en Freesound).
+    - Varias tomas por sonido, que van por turnos (`tomasDe`). El caso 2 usa las de mujer (`_m`, `VOZ`).
+    - `ECO`: el eco de cada lugar (`ConvolverNode` con una respuesta hecha con código).
+  - Con código: compresiones, aire por la mascarilla, clic del émbolo y llamada al 9-1-1 (teclas y un timbre).
   - Animación: con cada arcada la cabeza y el cuello se sacuden (`sacudida` en `movimiento.js`) y se repite cada 5 s mientras no vomita. Antes el cuerpo quedaba quieto.
-  - Pesa 76 KB más en el sitio (66 KB son los archivos, que solo se bajan al activarlo) y 96 KB más en `dist/index.html`.
+  - Se bajan unos 260 KB por caso, y solo al activarlo.
   - **Pendiente:** que el equipo clínico los escuche (`docs/revision-clinica.md`, sección 5): se midieron, pero nadie los ha oído. No se hizo la voz del 9-1-1: con un lector de pantalla se oirían dos voces a la vez.
   - Pruebas: `src/sonido.test.js` (qué suena y cuándo) y `e2e/sonido.spec.ts` (botón, pausa, los cuatro casos).
 - `src/`:

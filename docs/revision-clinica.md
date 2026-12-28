@@ -45,6 +45,7 @@ Son decisiones que se tomaron para completar el producto. Conviene que el equipo
 | Nadie comprime mientras se practican los pasos de la naloxona | El texto ya dice que, si hay otra persona, la dé ella |
 | El efecto de la naloxona no se pasa con el tiempo | Hay que cambiar el motor y su calibración. El informe ya dice que dura de 20 a 90 minutos |
 | Verificar el pulso sin ser personal de salud | Lo verifican todas las personas. Decidido por la persona a cargo el 23 de diciembre de 2026 y confirmado el 27. Se aparta de lo que la AHA recomienda al público |
+| Sin certificación en CPR (página del CPR) | "Siga solo las instrucciones del personal del 9-1-1". Se quitó "haga solo compresiones… Es mejor que no hacer nada" | Decidido por la persona a cargo el 27 de diciembre de 2026. Se aparta de la AHA, que recomienda compresiones a cualquier persona, con o sin capacitación. Dentro de los casos no cambió: quien no tiene capacitación hace las compresiones que le indica el personal del 9-1-1 |
 
 ## 4. Falta confirmar: lo que se ve en la escena
 
@@ -74,14 +75,16 @@ El sonido se añadió el 27 de diciembre de 2026. Está apagado al entrar y se a
 
 | Sonido | Cuándo se oye | De dónde salió | Qué hay que confirmar |
 |---|---|---|---|
-| Ronquido | Boca arriba con las vías aéreas cerradas, cuando el texto dice "Ronca fuerte o hace ruido de gárgara" | Generado con IA | Que suene a vías aéreas obstruidas y no a alguien dormido |
-| Gorgoteo | Una de cada tres respiraciones de quien ronca, y cuando el texto dice "Tos y gorgoteo" | Generado con IA | Que se reconozca como líquido en la garganta, y que convenga alternarlo con el ronquido |
-| Jadeo agónico | Con cada jadeo que se ve | Generado con IA | Que no se confunda con una respiración normal: es lo que decide si se verifica el pulso |
-| Arcada, vómito y tos | Con la sacudida, con el charco y si aspiró el vómito | Generados con IA | Que se reconozcan sin resultar excesivos |
-| Aire al respirar | Con el movimiento del pecho; más suave si es "Respiración muy débil" y más fuerte si despierta agitada | Hecho con código | Que la respiración débil se distinga de la normal |
+| Ronquido | Boca arriba con las vías aéreas cerradas, cuando el texto dice "Ronca fuerte o hace ruido de gárgara" | Grabación real de un hombre; en el caso 2, de una mujer | Que suene a vías aéreas obstruidas: las grabaciones son de personas dormidas |
+| Gorgoteo | Una de cada tres respiraciones de quien ronca, y cuando el texto dice "Tos y gorgoteo" | Grabaciones reales: un ronquido y agua burbujeando en la garganta | Que se reconozca como líquido en la garganta, y que convenga alternarlo con el ronquido |
+| Jadeo agónico | Con cada jadeo que se ve | Grabaciones reales de bocanadas de aire de un hombre sano, más graves, con un ronquido cortado. No es un jadeo agónico de verdad | Que no se confunda con una respiración normal: es lo que decide si se verifica el pulso |
+| Arcada, vómito y tos | Con la sacudida, con el charco y si aspiró el vómito | Grabaciones reales de un hombre; en el caso 2, la tos es de una mujer | Que se reconozcan sin resultar excesivos |
+| Aire al respirar | Con el movimiento del pecho; más suave si es "Respiración muy débil" y más fuerte si despierta agitada | Respiración real de un hombre, que sigue el movimiento del pecho | Que la respiración débil se distinga de la normal |
 | Paro | Nada: no se oye respirar | | |
 | Respiración de rescate y compresiones | Con la mascarilla y al bajar el pecho | Hechos con código | Que no enseñen un ritmo o una fuerza que no son |
-| Llamada al 9-1-1, clic y rocío de la naloxona | Al llamar y al bajar el émbolo | Hechos con código | |
-| Sorbo de nariz | Al frotarse la nariz después de la naloxona | Hecho con código | |
+| Llamada al 9-1-1 | Al llamar | Los tonos exactos de un teléfono, hechos con código | |
+| Clic y rocío de la naloxona | Al bajar el émbolo | Rocío: grabación real de un atomizador, no de un dispositivo de naloxona. Clic: hecho con código | Que se parezca al dispositivo |
+| Fondo de cada lugar | Siempre, muy bajito | Grabaciones reales: extractor, aire acondicionado, calle y abanico | |
+| Sorbo de nariz | Al frotarse la nariz después de la naloxona | Grabación real | |
 
-La inteligencia artificial solo recibió una descripción en inglés de cada sonido. No se usó la voz ni la grabación de ninguna persona.
+Las grabaciones vienen de BigSoundBank.com y Freesound.org, de dominio público (CC0), y la persona a cargo aprobó usarlas el 27 y el 28 de diciembre de 2026. Ya no se usa ningún sonido generado con inteligencia artificial. **Todas las voces son de personas sanas:** ninguna es de alguien con una sobredosis. Se descartó a propósito una grabación hospitalaria que parecía ser de una persona muriendo.

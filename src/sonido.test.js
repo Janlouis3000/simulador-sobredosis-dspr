@@ -3,7 +3,7 @@ import { createSim } from './engine.js';
 import { estadoEscena } from './arbol/estadoEscena';
 import { obsSonido } from './sim/observaciones';
 import { compresion, jadeo, respiracion, respiracionDeRescate, sacudida } from './movimiento.js';
-import { aVolumen, crearSeguidor } from './sonido.js';
+import { aVolumen, crearSeguidor, tomasDe } from './sonido.js';
 
 const QUIETO = { modo: 'nada', amp: 0, sq: 0, sonido: 'normal', despierta: false, agit: 0, telefono: false, nalox: null, dosis: 0,
   reducido: false, sacudida: 0, boca: false, charco: false, gesto: null };
@@ -111,6 +111,15 @@ describe('el sonido dice lo mismo que el texto (obs.sonido.*)', () => {
       expect(estadoEscena(p(sim), 'none', undefined).sonido, k).toBe(k);
     }
   });
+});
+
+it('cada sonido encuentra sus tomas, y la muchacha del caso 2, las de su voz', () => {
+  const n = ['ronquido_1', 'ronquido_2', 'ronquido_m_1', 'tos', 'tos_m', 'jadeo'];
+  expect(tomasDe('ronquido', n)).toEqual({ tomas: ['ronquido_1', 'ronquido_2'], propia: false });
+  expect(tomasDe('ronquido', n, '_m')).toEqual({ tomas: ['ronquido_m_1'], propia: true });
+  expect(tomasDe('tos', n)).toEqual({ tomas: ['tos'], propia: false });
+  expect(tomasDe('jadeo', n, '_m')).toEqual({ tomas: ['jadeo'], propia: false });
+  expect(tomasDe('vomito', n).tomas).toEqual([]);
 });
 
 it('el control de volumen va de nada a todo', () => {
